@@ -1,5 +1,5 @@
 import { ns, partOf, indexed, unique, hasContent, Ref, Enum, LocalDate, Money, Int } from "@i3cm/lib";
-import { Carrier, Person } from "@i3cm/base";
+import { Carrier } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
 @ns("accounting")
@@ -23,7 +23,7 @@ export class FiscalYear {
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and from then on nobody changes it.
  * Corrections are made by a reversing entry. The receipt is the entry's content. `enteredBy` is the
- * person who entered it; a clerk may change their own drafts.
+ * account that entered it; a clerk reads their own entries and changes their own drafts.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {
@@ -33,7 +33,7 @@ export class JournalEntry {
   text?: string;
   @indexed status!: Enum<"draft" | "finalized">;
   fiscalYear!: Ref<FiscalYear, "entries">;
-  enteredBy!: Ref<Person, "enteredEntries">;
+  enteredBy!: Ref<Carrier, "enteredEntries">;
 }
 
 /**
@@ -49,7 +49,10 @@ export class JournalLine {
   amount!: Money;
 }
 
-/** A tax advisor's mandate: which fiscal years the advisor may read. */
+/**
+ * A tax advisor's mandate: which fiscal years the advisor may read. The dates document the period;
+ * they do not end access by themselves. A mandate ends by unlinking its fiscal years or deleting it.
+ */
 @ns("accounting")
 export class Mandate {
   advisor!: Ref<Carrier, "mandates">;

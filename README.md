@@ -5,8 +5,8 @@ journal entries with their lines, and fiscal years. Debit and credit of an entry
 must balance. Entries can be finalized; until then their author may change them.
 A tax advisor reads only the fiscal years covered by their mandate.
 
-This repository will hold the declarative part of the module (types, aspects, views,
-texts) and, later, its code (`ops/`, a WebAssembly component).
+This repository holds the declarative part of the module (types, aspects, views,
+texts); its code (`ops/`, a WebAssembly component) follows.
 
 ## Layout
 

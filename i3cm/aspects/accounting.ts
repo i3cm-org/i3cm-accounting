@@ -7,7 +7,7 @@ const entryNode = {
   files: { "{_content.filename}": "_content" },
 };
 
-/** Journal: fiscal years with their entries, entries by month of posting. */
+/** Journal: fiscal years with their entries. */
 export const journal = aspect("journal", {
   entry: { type: "accounting:FiscalYear" },
   nodes: {
