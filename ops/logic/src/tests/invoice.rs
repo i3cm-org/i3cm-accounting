@@ -10,7 +10,7 @@ fn obj(t: &str, attrs: Value, refs: Value) -> Value {
 fn billed() -> Fake {
     let mut f = with_item(&[], "119.00", "open");
     f.objects.insert("iss".into(), obj(ISSUER, json!({ "name": "Agathe e.V.", "street": "Main St 1", "postcode": "12345", "city": "Springfield", "country": "DE",
-        "taxNumber": "12/345/67890", "registration": "VR 1234", "iban": "DE02 1203 0000 0000 2020 51", "bic": "BYLADEM1001", "paymentTerms": "Within 14 days",
+        "taxNumber": "12/345/67890", "registration": "VR 1234", "iban": "DE52 0000 0000 0012 3456 78", "bic": "EXMPDEXX", "paymentTerms": "Within 14 days",
         "contactName": "Treasurer" }), json!({})));
     f.objects.insert("p".into(), json!({ "room": "room-members", "parts": [
         { "type": PERSON, "attributes": { "firstName": "Erika", "lastName": "Example" } },
@@ -43,7 +43,7 @@ fn invoice_in_the_fixed_form() {
     assert_eq!(d["buyer"]["number"], "M-001");
     assert_eq!(d["buyer"]["country"], "DE");
     assert_eq!(d["payment"]["means"], "58");
-    assert_eq!(d["payment"]["bic"], "BYLADEM1001");
+    assert_eq!(d["payment"]["bic"], "EXMPDEXX");
     let lines = d["lines"].as_array().unwrap();
     assert_eq!(lines.len(), 1, "only credit lines on revenue accounts");
     assert_eq!(lines[0]["unitPrice"], "100.00");

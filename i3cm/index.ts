@@ -1,1 +1,1 @@
-export { Account, FiscalYear, JournalEntry, JournalLine, Mandate } from "./types/accounting";
+export { Account, FiscalYear, JournalEntry, JournalLine, Mandate, Debtor, Issuer, OpenItem, Clearing } from "./types/accounting";
