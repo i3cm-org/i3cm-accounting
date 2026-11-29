@@ -69,6 +69,7 @@ export const operations: OperationDef[] = [
   { name: "openItems", impersonates: ["system"] },
   { name: "syncItem", impersonates: ["system"] },
   { name: "checkClearing" },
+  { name: "guardClearing" },
 ];
 export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", on: "update", phase: "before", op: "guardFinalized" },
@@ -89,4 +90,8 @@ export const hooks: HookDef[] = [
   { filter: "@finalized", on: "enter", op: "openItems" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
   { type: "accounting:Clearing", on: "create", phase: "commit", op: "checkClearing" },
+  { type: "accounting:Clearing", on: "update", phase: "before", op: "guardClearing" },
+  { type: "accounting:Clearing", on: "delete", phase: "before", op: "guardClearing" },
+  { type: "accounting:Clearing", on: "unlink", end: "item", phase: "before", op: "guardClearing" },
+  { type: "accounting:Clearing", on: "unlink", end: "by", phase: "before", op: "guardClearing" },
 ];

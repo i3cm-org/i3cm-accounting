@@ -30,7 +30,8 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if !is_finalized(e) {
         return Ok(json!({ "created": 0 }));
     }
-    let due = e.get("dueDate").or_else(|| e.get("documentDate")).cloned().unwrap_or(Value::Null);
+    let set = |k: &str| e.get(k).filter(|v| v.as_str().is_some_and(|s| !s.is_empty())).cloned();
+    let due = set("dueDate").or_else(|| set("documentDate")).unwrap_or(Value::Null);
     let debtor = first_end(&view, "debtor");
     let room = view["room"].clone();
     let mut ops = vec![];
@@ -143,7 +144,35 @@ fn check_fit(host: &dyn Host, item: &str, line: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Commit hook on a new clearing: it names an open item and a fitting credit line.
+/// The amount of a credit line and what its clearings already settle.
+fn line_use(host: &dyn Host, line: &str) -> Result<(i128, i128), String> {
+    let view = host.get(line)?;
+    let (amount, _) = parse_money(part(&view, LINE).and_then(|l| l.get("amount")).unwrap_or(&Value::Null))
+        .map_err(|_| bad_clearing("the line has no valid amount", json!({ "line": line })))?;
+    let mut used = 0i128;
+    for c in end_of(host, &view, line, "clearings")? {
+        let cview = host.get(&c)?;
+        if let Some(cl) = part(&cview, CLEARING)
+            && let Ok((v, _)) = parse_money(cl.get("amount").unwrap_or(&Value::Null))
+        {
+            used += v;
+        }
+    }
+    Ok((amount, used))
+}
+
+fn line_exhausted(line: &str, amount: i128, used: i128) -> String {
+    error(
+        "accounting.line_exhausted",
+        409,
+        "the clearings of the credit line exceed its amount",
+        "Clear at most what the payment line has left; split a payment over several open items with several clearings.",
+        json!({ "line": line, "amount": money::format_decimal(amount), "cleared": money::format_decimal(used) }),
+    )
+}
+
+/// Commit hook on a new clearing: it names an open item and a fitting credit line, and the line's
+/// clearings stay within its amount.
 pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(id) = param(params, "id") else { return Ok(json!({})) };
     let Ok(view) = host.get(id) else { return Ok(json!({})) };
@@ -154,6 +183,10 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
         return Err(bad_clearing("it needs an open item and a credit line", json!({ "clearing": id })));
     };
     check_fit(host, &item, &line)?;
+    let (amount, used) = line_use(host, &line)?;
+    if used > amount || used < 0 {
+        return Err(line_exhausted(&line, amount, used));
+    }
     Ok(json!({}))
 }
 
@@ -165,15 +198,16 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     };
     let (total, open, currency, _) = open_of(host, item)?;
     check_fit(host, item, line)?;
-    let lview = host.get(line)?;
-    let (line_amount, _) = parse_money(part(&lview, LINE).and_then(|l| l.get("amount")).unwrap_or(&Value::Null))
-        .map_err(|_| bad_clearing("the line has no valid amount", json!({ "line": line })))?;
+    let (line_amount, used) = line_use(host, line)?;
     let amount = match params.get("amount").filter(|v| !v.is_null()) {
         Some(v) => money::parse_value(v).map_err(|r| bad_clearing("the amount is not a decimal number", json!({ "amount": v, "reason": r })))?,
-        None => open.min(line_amount),
+        None => open.min(line_amount - used),
     };
+    if amount == 0 {
+        return Err(bad_clearing("nothing to clear: the amount is zero, or the item or the line is settled", json!({ "item": item, "line": line })));
+    }
     // a positive amount settles at most what is open; a negative one reverses at most what was cleared
-    if amount == 0 || open - amount < 0 || open - amount > total {
+    if open - amount < 0 || open - amount > total {
         return Err(error(
             "accounting.overcleared",
             409,
@@ -181,6 +215,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "Clear at most the open amount; reverse at most what was cleared.",
             json!({ "item": item, "open": money::format_decimal(open), "amount": money::format_decimal(amount) }),
         ));
+    }
+    if used + amount > line_amount || used + amount < 0 {
+        return Err(line_exhausted(line, line_amount, used + amount));
     }
     let room = host.get(item)?["room"].clone();
     let mut values = json!({ "amount": money(amount, &currency) });
@@ -193,4 +230,16 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
         { "op": "link", "reference": "accounting:Clearing.by", "from": "c", "to": line },
     ]))?;
     Ok(json!({ "clearing": created.get("c").cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }))
+}
+
+/// Hook before `update` and `delete` of a clearing and before `unlink` at its ends: clearings are
+/// never changed, for every identity; a clearing with a negative amount reverses one.
+pub fn guard_clearing(_host: &dyn Host, params: &Value) -> Result<Value, String> {
+    Err(error(
+        "accounting.clearing_fixed",
+        409,
+        "a clearing is never changed or deleted",
+        "Reverse it with a clearing of the negative amount on the same open item and line.",
+        json!({ "id": params.get("id") }),
+    ))
 }

@@ -168,3 +168,24 @@ fn vat_rounds_half_away_from_zero() {
     assert_eq!(money::round_cents(c("0.999999")), c("1.00"));
     assert_eq!(money::round_cents(c("0.004")), 0);
 }
+
+#[test]
+fn the_buyer_name_is_the_debtors_own_or_the_persons() {
+    let mut f = billed();
+    f.objects.get_mut("p").unwrap()["parts"][1]["attributes"]["name"] = json!("Example household");
+    assert_eq!(invoice_data(&f, &json!({ "id": "oi" })).unwrap()["buyer"]["name"], "Example household");
+    // without a name of its own and without the person part readable, the name is missing: an error
+    let mut f = billed();
+    f.objects.get_mut("p").unwrap()["parts"].as_array_mut().unwrap().remove(0);
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.not_readable");
+}
+
+#[test]
+fn more_than_six_decimals_and_too_large_amounts_are_refused() {
+    let mut f = billed();
+    attrs(&mut f, "i2").insert("amount".into(), json!({ "amount": "100.0000001", "currency": "EUR" }));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.bad_line");
+    let mut f = billed();
+    attrs(&mut f, "i2").insert("amount".into(), json!({ "amount": "900000000000000000000000", "currency": "EUR" }));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.too_large");
+}

@@ -79,6 +79,8 @@ export class Mandate {
 export class Debtor {
   /** The debtor's number at the issuer, e.g. a customer or member number. */
   @indexed number?: string;
+  /** Name on invoices, if not the person's first and last name (e.g. a household or a firm). */
+  name?: string;
   street?: string;
   postcode?: string;
   city?: string;

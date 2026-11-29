@@ -57,6 +57,7 @@ impl Guest for Accounting {
             "openItems" => accounting_logic::items::open_items(&host, &params),
             "syncItem" => accounting_logic::items::sync_item(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
+            "guardClearing" => accounting_logic::items::guard_clearing(&host, &params),
             other => Err(accounting_logic::error("accounting.unknown_operation", 404, "no such operation", "See the operations in the module's README.", json!({ "op": other }))),
         };
         out.map(|v| v.to_string())

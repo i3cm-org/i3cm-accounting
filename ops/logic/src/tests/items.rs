@@ -163,11 +163,50 @@ fn clear_takes_the_smaller_amount_by_default() {
 
 #[test]
 fn clear_checks_amounts_and_params() {
-    let f = with_item(&[("c1", "100.00")], "19.00", "partial");
+    let mut f = with_item(&[("c1", "100.00")], "19.00", "partial");
+    f.objects.get_mut("p2").unwrap()["parts"][0]["attributes"]["amount"] = eur("200.00");
+    f.objects.get_mut("p2").unwrap()["references"]["clearings"] = json!(["c1"]);
     assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "20" })).unwrap_err()), "accounting.overcleared");
     assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "-101" })).unwrap_err()), "accounting.overcleared");
     clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "-100" })).unwrap();
     assert_eq!(error_id(&clear(&f, &json!({ "item": "oi" })).unwrap_err()), "accounting.missing_id");
     assert_eq!(error_id(&clear(&f, &json!({ "item": "inv", "line": "p2" })).unwrap_err()), "accounting.not_an_item");
     assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p1" })).unwrap_err()), "accounting.bad_clearing");
+}
+
+/// `with_item` where the payment line `p2` (50.00) already carries the clearings given.
+fn paid(clearings: &[(&str, &str)], open: &str, status: &str) -> Fake {
+    let mut f = with_item(clearings, open, status);
+    let ids: Vec<&str> = clearings.iter().map(|(id, _)| *id).collect();
+    f.objects.get_mut("p2").unwrap()["references"]["clearings"] = json!(ids);
+    f
+}
+
+#[test]
+fn a_payment_line_clears_at_most_its_amount() {
+    // 30 of the 50 are used: the default takes the 20 left, more is refused
+    let f = paid(&[("c1", "30.00")], "89.00", "partial");
+    assert_eq!(clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap()["amount"], eur("20.00"));
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "21" })).unwrap_err()), "accounting.line_exhausted");
+    let f = paid(&[("c1", "50.00")], "69.00", "partial");
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err()), "accounting.bad_clearing");
+    // on the end state as well
+    let f = paid(&[("c1", "30.00"), ("c2", "30.00")], "59.00", "partial");
+    assert_eq!(error_id(&check_clearing(&f, &json!({ "id": "c2" })).unwrap_err()), "accounting.line_exhausted");
+}
+
+#[test]
+fn clearings_are_never_changed() {
+    let f = paid(&[("c1", "30.00")], "89.00", "partial");
+    for on in ["update", "delete", "unlink"] {
+        assert_eq!(error_id(&guard_clearing(&f, &json!({ "phase": "before", "on": on, "id": "c1" })).unwrap_err()), "accounting.clearing_fixed");
+    }
+}
+
+#[test]
+fn an_empty_due_date_falls_back_to_the_document_date() {
+    let mut f = ledger();
+    f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"]["dueDate"] = Value::Null;
+    open_items(&f, &json!({ "id": "inv" })).unwrap();
+    assert_eq!(f.system_orders.borrow()[0][0]["types"][OPEN_ITEM]["dueDate"], "2026-11-29");
 }

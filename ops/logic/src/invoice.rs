@@ -98,12 +98,9 @@ fn buyer(host: &dyn Host, debtor: &str) -> Result<Value, String> {
     let view = host.get(debtor).map_err(|_| not_readable("debtor", debtor))?;
     let d = part(&view, DEBTOR).ok_or_else(|| not_readable("debtor", debtor))?;
     let mut b = Map::new();
-    if let Some(p) = part(&view, PERSON) {
-        let name = [text(p, "firstName"), text(p, "lastName")].into_iter().flatten().collect::<Vec<_>>().join(" ");
-        if !name.is_empty() {
-            b.insert("name".into(), json!(name));
-        }
-    }
+    let person = part(&view, PERSON).map(|p| [text(p, "firstName"), text(p, "lastName")].into_iter().flatten().collect::<Vec<_>>().join(" "));
+    let name = text(d, "name").map(String::from).or(person).filter(|n| !n.is_empty()).ok_or_else(|| not_readable("name of the debtor", debtor))?;
+    b.insert("name".into(), json!(name));
     copy(&mut b, d, &[("street", "street"), ("postcode", "postcode"), ("city", "city"), ("country", "country"),
         ("vatId", "vatId"), ("number", "number"), ("email", "email")]);
     Ok(Value::Object(b))
@@ -128,6 +125,9 @@ fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, 
     let (value, cur) = parse_money(l.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
         error("accounting.bad_line", 422, "a line has no valid amount", "Give every line an amount.", json!({ "line": line, "reason": reason }))
     })?;
+    if value % 10i128.pow(money::SCALE - 6) != 0 {
+        return Err(error("accounting.bad_line", 422, "a revenue line has more than 6 decimal places", "Invoice amounts with at most 6 decimal places.", json!({ "line": line })));
+    }
     if cur != currency {
         return Err(unprocessable("accounting.mixed_currencies", "the lines of the invoice are in another currency than the open item", "Invoice one currency per entry.", json!({ "line": line, "currency": cur, "expected": currency })));
     }
@@ -231,7 +231,7 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     let mut gross = 0i128;
     for ((_, rate), base) in &groups {
-        let tax = money::vat(*base, *rate).ok_or_else(|| unprocessable("accounting.invoice_mismatch", "the amounts are too large", "Split the invoice.", json!({ "entry": entry })))?;
+        let tax = money::vat(*base, *rate).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
         gross += base + tax;
     }
     if gross != amount {
