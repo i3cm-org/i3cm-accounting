@@ -231,3 +231,23 @@ fn identifiers_stay_on_one_line() {
     attrs(&mut f, "iss").insert("registration".into(), json!("VR 1234\nsecond line"));
     assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.bad_identifier");
 }
+
+#[test]
+fn exempt_revenue_e_is_invoiced_like_o_with_its_reason() {
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("vatCategory".into(), json!("E"));
+    attrs(&mut f, "rev").insert("vatRate".into(), json!("0"));
+    attrs(&mut f, "rev").insert("exemptionReason".into(), json!("Exempt from VAT"));
+    attrs(&mut f, "oi").insert("amount".into(), json!({ "amount": "100.00", "currency": "EUR" }));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["lines"][0]["vatCategory"], "E");
+    assert_eq!(d["lines"][0]["vatRate"], "0.00");
+    assert_eq!(d["invoice"]["exemptionReasons"], json!({ "E": "Exempt from VAT" }));
+    // E, unlike O, may stand beside a standard-rate line in one invoice
+    f.objects.insert("rev19".into(), obj(ACCOUNT, json!({ "number": "8401", "name": "Revenue", "kind": "revenue", "vatCategory": "S", "vatRate": "19" }), json!({})));
+    f.objects.insert("i4".into(), obj(LINE, json!({ "side": "credit", "amount": { "amount": "10.00", "currency": "EUR" } }), json!({ "entry": ["inv"], "account": ["rev19"] })));
+    f.objects.get_mut("inv").unwrap()["references"]["lines"] = json!(["i1", "i2", "i3", "i4"]);
+    attrs(&mut f, "oi").insert("amount".into(), json!({ "amount": "111.90", "currency": "EUR" }));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["lines"].as_array().unwrap().len(), 2);
+}
