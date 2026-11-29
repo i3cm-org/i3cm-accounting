@@ -33,7 +33,7 @@ fn invoice_in_the_fixed_form() {
     assert_eq!(d["invoice"]["currency"], "EUR");
     assert_eq!(d["invoice"]["type"], "380");
     assert_eq!(d["invoice"]["paymentTerms"], "Within 14 days");
-    assert_eq!(d["invoice"]["note"], "Workshop");
+    assert!(d["invoice"].get("note").is_none(), "the booking text is the line's name");
     assert!(d["invoice"].get("period").is_none());
     assert!(d["invoice"].get("exemptionReasons").is_none());
     assert_eq!(d["seller"]["name"], "Agathe e.V.");
@@ -188,4 +188,46 @@ fn more_than_six_decimals_and_too_large_amounts_are_refused() {
     let mut f = billed();
     attrs(&mut f, "i2").insert("amount".into(), json!({ "amount": "900000000000000000000000", "currency": "EUR" }));
     assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.too_large");
+}
+
+#[test]
+fn en16931_rules_on_the_parties_are_checked_first() {
+    // S needs a VAT identifier or a tax number
+    let mut f = billed();
+    attrs(&mut f, "iss").remove("taxNumber");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.issuer_incomplete");
+    // BR-CO-26: a seller identifier, a registration or a VAT identifier
+    let mut f = billed();
+    attrs(&mut f, "iss").remove("registration");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.issuer_incomplete");
+    attrs(&mut f, "iss").insert("vatId".into(), json!("DE123456789"));
+    invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    // AE needs the buyer's VAT identifier
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("vatCategory".into(), json!("AE"));
+    attrs(&mut f, "rev").insert("vatRate".into(), json!("0"));
+    attrs(&mut f, "rev").insert("exemptionReason".into(), json!("Reverse charge"));
+    attrs(&mut f, "oi").insert("amount".into(), json!({ "amount": "100.00", "currency": "EUR" }));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.debtor_incomplete");
+}
+
+#[test]
+fn rate_must_fit_the_category_and_lines_be_positive() {
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("vatRate".into(), json!("0"));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.bad_vat_rate");
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("vatCategory".into(), json!("E"));
+    attrs(&mut f, "rev").insert("exemptionReason".into(), json!("Exempt"));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.bad_vat_rate");
+    let mut f = billed();
+    attrs(&mut f, "i2").insert("amount".into(), json!({ "amount": "-100.00", "currency": "EUR" }));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.bad_line");
+}
+
+#[test]
+fn identifiers_stay_on_one_line() {
+    let mut f = billed();
+    attrs(&mut f, "iss").insert("registration".into(), json!("VR 1234\nsecond line"));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.bad_identifier");
 }

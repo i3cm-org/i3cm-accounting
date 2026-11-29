@@ -125,6 +125,9 @@ fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, 
     let (value, cur) = parse_money(l.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
         error("accounting.bad_line", 422, "a line has no valid amount", "Give every line an amount.", json!({ "line": line, "reason": reason }))
     })?;
+    if value <= 0 {
+        return Err(error("accounting.bad_line", 422, "a revenue line is not positive; credit notes are not invoiced", "Invoice positive revenue; correct with a reversing entry.", json!({ "line": line })));
+    }
     if value % 10i128.pow(money::SCALE - 6) != 0 {
         return Err(error("accounting.bad_line", 422, "a revenue line has more than 6 decimal places", "Invoice amounts with at most 6 decimal places.", json!({ "line": line })));
     }
@@ -146,6 +149,15 @@ fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, 
         None if category == "S" => return Err(no_category("VAT rate")),
         None => 0,
     };
+    // EN 16931: a standard rate is above 0, every other category has rate 0
+    if (category == "S") != (rate > 0) || !(0..=100 * 10i128.pow(money::SCALE)).contains(&rate) {
+        return Err(unprocessable(
+            "accounting.bad_vat_rate",
+            "the VAT rate of the revenue account does not fit its category",
+            "Category S needs a rate above 0 and at most 100; Z, E, AE, G and O need rate 0.",
+            json!({ "account": account, "number": number, "category": category }),
+        ));
+    }
     let account_name = text(a, "name").unwrap_or_default().to_string();
     Ok(Some(Position {
         value,
@@ -212,7 +224,8 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut groups: BTreeMap<(String, i128), i128> = BTreeMap::new();
     let mut reasons: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for p in &positions {
-        *groups.entry((p.category.clone(), p.rate)).or_insert(0) += round_cents(p.value);
+        let g = groups.entry((p.category.clone(), p.rate)).or_insert(0);
+        *g = g.checked_add(round_cents(p.value)).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
         if EXEMPT.contains(&p.category.as_str()) {
             let r = reasons.entry(p.category.clone()).or_default();
             match &p.reason {
@@ -232,7 +245,7 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut gross = 0i128;
     for ((_, rate), base) in &groups {
         let tax = money::vat(*base, *rate).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
-        gross += base + tax;
+        gross = gross.checked_add(*base).and_then(|g| g.checked_add(tax)).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
     }
     if gross != amount {
         return Err(unprocessable(
@@ -243,15 +256,16 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         ));
     }
 
+    let buyer = buyer(host, &debtor)?;
+    check_parties(&iss, &buyer, &groups)?;
+    check_identifiers(&[("invoice.number", Some(number))])?;
+
     let mut invoice = json!({ "number": number, "date": e.get("documentDate"), "currency": currency, "type": "380", "dueDate": it.get("dueDate") });
     if let Some(terms) = text(&iss, "paymentTerms") {
         invoice["paymentTerms"] = json!(terms);
     }
     if let (Some(start), Some(end)) = (text(&e, "serviceStart"), text(&e, "serviceEnd")) {
         invoice["period"] = json!({ "start": start, "end": end });
-    }
-    if let Some(t) = entry_text {
-        invoice["note"] = json!(t);
     }
     if !reasons.is_empty() {
         invoice["exemptionReasons"] = Value::Object(reasons.into_iter().map(|(c, r)| (c, json!(r.join("; ")))).collect());
@@ -267,7 +281,7 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut out = json!({
         "invoice": invoice,
         "seller": seller(&iss),
-        "buyer": buyer(host, &debtor)?,
+        "buyer": buyer,
         "lines": lines,
         "accounting": { "openItem": item, "openAmount": it.get("openAmount"), "status": it.get("status") },
     });
@@ -281,4 +295,62 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         out["payment"] = payment;
     }
     Ok(out)
+}
+
+/// The rules of EN 16931 on the parties that the data decide, checked before a job is made.
+fn check_parties(iss: &Map<String, Value>, buyer: &Value, groups: &BTreeMap<(String, i128), i128>) -> Result<(), String> {
+    let has = |k: &str| text(iss, k).is_some();
+    let incomplete = |rule: &str, what: &str| {
+        unprocessable(
+            "accounting.issuer_incomplete",
+            &format!("the issuer lacks what the invoice needs ({rule}): {what}"),
+            "Complete the accounting:Issuer.",
+            json!({ "rule": rule }),
+        )
+    };
+    let categories: Vec<&str> = groups.keys().map(|(c, _)| c.as_str()).collect();
+    if categories.iter().any(|c| ["S", "Z", "E"].contains(c)) && !has("vatId") && !has("taxNumber") {
+        return Err(incomplete("BR-S-02, BR-Z-02, BR-E-02", "a VAT identifier or a tax number"));
+    }
+    if categories.contains(&"AE") {
+        if !has("vatId") && !has("taxNumber") {
+            return Err(incomplete("BR-AE-02", "a VAT identifier or a tax number"));
+        }
+        if buyer["vatId"].as_str().is_none_or(|v| v.trim().is_empty()) {
+            return Err(unprocessable(
+                "accounting.debtor_incomplete",
+                "reverse charge (AE) needs the buyer's VAT identifier (BR-AE-02)",
+                "Set vatId on the debtor.",
+                json!({ "rule": "BR-AE-02" }),
+            ));
+        }
+    }
+    if categories.contains(&"G") && !has("vatId") {
+        return Err(incomplete("BR-G-02", "a VAT identifier"));
+    }
+    // with O the VAT identifier does not count
+    let vat_counts = !categories.contains(&"O");
+    if !has("sellerId") && !has("registration") && !(vat_counts && has("vatId")) {
+        return Err(incomplete("BR-CO-26", "a seller identifier, a registration or a VAT identifier"));
+    }
+    let ids = ["vatId", "taxNumber", "registration", "sellerId", "bic", "accountName"].map(|k| (k, text(iss, k)));
+    check_identifiers(&ids)?;
+    check_identifiers(&[("buyer.number", buyer["number"].as_str()), ("buyer.vatId", buyer["vatId"].as_str())])
+}
+
+/// Identifiers are written on one line and are at most 200 characters long.
+fn check_identifiers(ids: &[(&str, Option<&str>)]) -> Result<(), String> {
+    for (name, v) in ids {
+        if let Some(v) = v
+            && (v.contains(['\n', '\r']) || v.chars().count() > 200)
+        {
+            return Err(unprocessable(
+                "accounting.bad_identifier",
+                "an identifier of the invoice spans several lines or is longer than 200 characters",
+                "Keep identifiers such as numbers, registrations and the BIC on one line.",
+                json!({ "field": name }),
+            ));
+        }
+    }
+    Ok(())
 }

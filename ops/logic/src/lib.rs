@@ -39,8 +39,9 @@ pub trait Host {
     fn may(&self, id: &str, art: &str) -> Result<bool, String>;
     /// `{"where", "after"?, "limit"?}` on a type; answers `{"items": [...], "next": id | null}`.
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String>;
-    /// Apply operations in the open order as the module's carrier `system`.
-    fn order_as_system(&self, ops: &Value) -> Result<Value, String>;
+    /// A handle on the open order acting as the module's carrier `system` (profile `keeper`): it
+    /// reads what the hooks must see regardless of the caller's rights, and writes open items.
+    fn system(&self) -> Result<Box<dyn Host + '_>, String>;
 }
 
 /// A module error as the kernel expects it.

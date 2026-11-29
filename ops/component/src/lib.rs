@@ -37,9 +37,32 @@ impl Host for Kernel<'_> {
         parse(self.0.query(t, &filter.to_string()))
     }
 
-    fn order_as_system(&self, ops: &Value) -> Result<Value, String> {
-        let system = self.0.impersonate("system")?;
-        parse(system.order(&ops.to_string()))
+    fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(System(self.0.impersonate("system")?)))
+    }
+}
+
+/// The kernel's connection acting as the carrier `system`.
+struct System(Connection);
+
+impl Host for System {
+    fn get(&self, id: &str) -> Result<Value, String> {
+        Kernel(&self.0).get(id)
+    }
+    fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
+        Kernel(&self.0).ends(id, end, offset, limit)
+    }
+    fn order(&self, ops: &Value) -> Result<Value, String> {
+        Kernel(&self.0).order(ops)
+    }
+    fn may(&self, id: &str, art: &str) -> Result<bool, String> {
+        Kernel(&self.0).may(id, art)
+    }
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
+        Kernel(&self.0).query(t, filter)
+    }
+    fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(Kernel(&self.0)))
     }
 }
 
@@ -58,6 +81,9 @@ impl Guest for Accounting {
             "syncItem" => accounting_logic::items::sync_item(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "guardClearing" => accounting_logic::items::guard_clearing(&host, &params),
+            "checkItem" => accounting_logic::items::check_item(&host, &params),
+            "checkIssuer" => accounting_logic::items::check_issuer(&host, &params),
+            "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
             other => Err(accounting_logic::error("accounting.unknown_operation", 404, "no such operation", "See the operations in the module's README.", json!({ "op": other }))),
         };
         out.map(|v| v.to_string())

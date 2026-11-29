@@ -13,14 +13,54 @@ struct Fake {
     may_write: bool,
     orders: RefCell<Vec<Value>>,
     system_orders: RefCell<Vec<Value>>,
+    queries: RefCell<Vec<String>>,
+}
+
+impl Fake {
+    fn read(&self, id: &str, as_system: bool) -> Result<Value, String> {
+        if !as_system && self.hidden.iter().any(|h| h == id) {
+            return Err(error("object.not_found", 404, "not found", "", json!({})));
+        }
+        self.objects.get(id).cloned().ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
+    }
+    fn find(&self, t: &str, as_system: bool) -> Value {
+        let mut ids: Vec<&String> = self.objects.iter().filter(|(id, v)| (as_system || !self.hidden.contains(id)) && part(v, t).is_some()).map(|(id, _)| id).collect();
+        ids.sort();
+        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": null })
+    }
+}
+
+/// The fake acting as the carrier: sees hidden objects, records its orders apart.
+struct FakeSystem<'a>(&'a Fake);
+
+impl Host for FakeSystem<'_> {
+    fn get(&self, id: &str) -> Result<Value, String> {
+        self.0.read(id, true)
+    }
+    fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
+        let v = self.get(id)?;
+        let all: Vec<String> = v["references"][end].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+        Ok(all.into_iter().skip(offset as usize).take(limit as usize).collect())
+    }
+    fn order(&self, ops: &Value) -> Result<Value, String> {
+        self.0.system_orders.borrow_mut().push(ops.clone());
+        Ok(json!({}))
+    }
+    fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+    fn query(&self, t: &str, _filter: &Value) -> Result<Value, String> {
+        self.0.queries.borrow_mut().push(t.to_string());
+        Ok(self.0.find(t, true))
+    }
+    fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeSystem(self.0)))
+    }
 }
 
 impl Host for Fake {
     fn get(&self, id: &str) -> Result<Value, String> {
-        if self.hidden.iter().any(|h| h == id) {
-            return Err(error("object.not_found", 404, "not found", "", json!({})));
-        }
-        self.objects.get(id).cloned().ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
+        self.read(id, false)
     }
     fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
         let v = self.get(id)?;
@@ -35,12 +75,11 @@ impl Host for Fake {
         Ok(self.may_write)
     }
     fn query(&self, t: &str, _filter: &Value) -> Result<Value, String> {
-        let ids: Vec<&String> = self.objects.iter().filter(|(id, v)| !self.hidden.contains(id) && part(v, t).is_some()).map(|(id, _)| id).collect();
-        Ok(json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": null }))
+        self.queries.borrow_mut().push(t.to_string());
+        Ok(self.find(t, false))
     }
-    fn order_as_system(&self, ops: &Value) -> Result<Value, String> {
-        self.system_orders.borrow_mut().push(ops.clone());
-        Ok(json!({}))
+    fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeSystem(self)))
     }
 }
 
