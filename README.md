@@ -344,6 +344,38 @@ There is one issuer per tenant: `checkIssuer` runs at the end of an order (phase
 `commit`) for every issuer created, counts the issuers as the module's account and
 refuses a second one with `accounting.issuer_exists` (409).
 
+#### Revenue not subject to VAT or exempt: O and E
+
+The module supports both categories equally: `O` (not subject to VAT, outside the scope
+of VAT) and `E` (exempt from VAT). The choice is made per revenue account, with
+`vatCategory` and `exemptionReason`; there is no default.
+
+In general terms, and not as legal advice:
+
+- `O` is for revenue that is not a supply for consideration at all, for example a
+  genuine membership fee that buys no individual service.
+- `E` is for a supply that is taxable in principle but exempt by a rule of law, for
+  example certain educational or sports services, or a small business exemption. The
+  reason text names the rule.
+
+These are examples only. The VAT treatment depends on the country and on the facts; the
+association decides it with its tax advisor.
+
+`invoiceData` treats the two alike, with these differences:
+
+- Both need the rate 0 on the account (`vatRate` 0 or empty), else
+  `accounting.bad_vat_rate`, and an `exemptionReason`, else
+  `accounting.no_exemption_reason`. The reason is sent in `invoice.exemptionReasons`
+  under `O` or `E`, and the lines carry the rate `0.00`.
+- `O` stands alone in an invoice. An entry that mixes `O` with any other category, for
+  example a fee in `O` and a shop item in `S`, is refused with
+  `accounting.mixed_categories`; book them as separate entries. `E` may stand beside
+  other categories in one entry.
+- With `E` the issuer needs a `vatId` or a `taxNumber`; with `O` alone it does not.
+- The issuer always needs a `sellerId`, a `registration` or a `vatId`. With `O` the
+  `vatId` does not count, so a `sellerId` or a `registration` is needed. Both are
+  `accounting.issuer_incomplete` otherwise.
+
 #### Use in a template
 
 A template of `tpl` reads its data through this operation with the data rule
