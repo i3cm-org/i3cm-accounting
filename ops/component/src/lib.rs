@@ -32,6 +32,15 @@ impl Host for Kernel<'_> {
     fn may(&self, id: &str, art: &str) -> Result<bool, String> {
         self.0.may(id, art)
     }
+
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
+        parse(self.0.query(t, &filter.to_string()))
+    }
+
+    fn order_as_system(&self, ops: &Value) -> Result<Value, String> {
+        let system = self.0.impersonate("system")?;
+        parse(system.order(&ops.to_string()))
+    }
 }
 
 impl Guest for Accounting {
@@ -43,6 +52,11 @@ impl Guest for Accounting {
             "guardFinalized" => accounting_logic::guard_finalized(&host, &params),
             "guardLink" => accounting_logic::guard_link(&host, &params),
             "checkEntry" => accounting_logic::check_entry(&host, &params),
+            "clear" => accounting_logic::items::clear(&host, &params),
+            "invoiceData" => accounting_logic::invoice::invoice_data(&host, &params),
+            "openItems" => accounting_logic::items::open_items(&host, &params),
+            "syncItem" => accounting_logic::items::sync_item(&host, &params),
+            "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             other => Err(accounting_logic::error("accounting.unknown_operation", 404, "no such operation", "See the operations in the module's README.", json!({ "op": other }))),
         };
         out.map(|v| v.to_string())

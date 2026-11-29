@@ -7,6 +7,8 @@
 //! an order ends, every entry it touched must lie in an open fiscal year, and a finalized entry must
 //! balance debit and credit per currency.
 
+pub mod invoice;
+pub mod items;
 pub mod money;
 
 use serde_json::{Map, Value, json};
@@ -16,6 +18,12 @@ pub use money::{Amount, Balance};
 pub const ENTRY: &str = "accounting:JournalEntry";
 pub const LINE: &str = "accounting:JournalLine";
 pub const YEAR: &str = "accounting:FiscalYear";
+pub const ACCOUNT: &str = "accounting:Account";
+pub const OPEN_ITEM: &str = "accounting:OpenItem";
+pub const CLEARING: &str = "accounting:Clearing";
+pub const DEBTOR: &str = "accounting:Debtor";
+pub const ISSUER: &str = "accounting:Issuer";
+pub const PERSON: &str = "base:Person";
 
 /// What the code needs from the kernel. Every call is checked against the rights of the handle's
 /// identity.
@@ -29,6 +37,10 @@ pub trait Host {
     fn order(&self, ops: &Value) -> Result<Value, String>;
     /// May the identity do `art` on the object now?
     fn may(&self, id: &str, art: &str) -> Result<bool, String>;
+    /// `{"where", "after"?, "limit"?}` on a type; answers `{"items": [...], "next": id | null}`.
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String>;
+    /// Apply operations in the open order as the module's carrier `system`.
+    fn order_as_system(&self, ops: &Value) -> Result<Value, String>;
 }
 
 /// A module error as the kernel expects it.
@@ -36,15 +48,15 @@ pub fn error(id: &str, status: u16, description: &str, hint: &str, params: Value
     json!({ "error_id": id, "status": status, "description": description, "hint": hint, "params": params }).to_string()
 }
 
-fn part<'a>(view: &'a Value, t: &str) -> Option<&'a Map<String, Value>> {
+pub(crate) fn part<'a>(view: &'a Value, t: &str) -> Option<&'a Map<String, Value>> {
     view["parts"].as_array()?.iter().find(|p| p["type"] == t)?["attributes"].as_object()
 }
 
-fn first_end(view: &Value, end: &str) -> Option<String> {
+pub(crate) fn first_end(view: &Value, end: &str) -> Option<String> {
     view["references"][end].as_array()?.first()?.as_str().map(String::from)
 }
 
-fn all_ends(host: &dyn Host, id: &str, end: &str) -> Result<Vec<String>, String> {
+pub(crate) fn all_ends(host: &dyn Host, id: &str, end: &str) -> Result<Vec<String>, String> {
     let mut out = vec![];
     loop {
         let page = host.ends(id, end, out.len() as u32, 500)?;
@@ -56,7 +68,7 @@ fn all_ends(host: &dyn Host, id: &str, end: &str) -> Result<Vec<String>, String>
     }
 }
 
-fn end_of(host: &dyn Host, view: &Value, id: &str, end: &str) -> Result<Vec<String>, String> {
+pub(crate) fn end_of(host: &dyn Host, view: &Value, id: &str, end: &str) -> Result<Vec<String>, String> {
     let truncated = view["referencesTruncated"].as_array().is_some_and(|a| a.iter().any(|e| e == end));
     if truncated {
         return all_ends(host, id, end);
@@ -64,7 +76,7 @@ fn end_of(host: &dyn Host, view: &Value, id: &str, end: &str) -> Result<Vec<Stri
     Ok(view["references"][end].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default())
 }
 
-fn is_finalized(entry: &Map<String, Value>) -> bool {
+pub(crate) fn is_finalized(entry: &Map<String, Value>) -> bool {
     entry.get("status").and_then(Value::as_str) == Some("finalized")
 }
 
@@ -101,7 +113,7 @@ fn refuse_if_finalized(host: &dyn Host, entry: &str) -> Result<(), String> {
     }
 }
 
-fn param<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
     params[key].as_str().filter(|s| !s.is_empty())
 }
 

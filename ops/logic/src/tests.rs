@@ -1,4 +1,7 @@
 use super::*;
+
+mod items;
+mod invoice;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -9,6 +12,7 @@ struct Fake {
     hidden: Vec<String>,
     may_write: bool,
     orders: RefCell<Vec<Value>>,
+    system_orders: RefCell<Vec<Value>>,
 }
 
 impl Host for Fake {
@@ -29,6 +33,14 @@ impl Host for Fake {
     }
     fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
         Ok(self.may_write)
+    }
+    fn query(&self, t: &str, _filter: &Value) -> Result<Value, String> {
+        let ids: Vec<&String> = self.objects.iter().filter(|(id, v)| !self.hidden.contains(id) && part(v, t).is_some()).map(|(id, _)| id).collect();
+        Ok(json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": null }))
+    }
+    fn order_as_system(&self, ops: &Value) -> Result<Value, String> {
+        self.system_orders.borrow_mut().push(ops.clone());
+        Ok(json!({}))
     }
 }
 

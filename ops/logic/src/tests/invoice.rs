@@ -1,0 +1,170 @@
+use super::items::with_item;
+use super::*;
+use crate::invoice::invoice_data;
+
+fn obj(t: &str, attrs: Value, refs: Value) -> Value {
+    json!({ "room": "room-acc", "parts": [{ "type": t, "attributes": attrs }], "references": refs, "_version": 1 })
+}
+
+/// The invoice of `with_item` with an issuer and a debtor.
+fn billed() -> Fake {
+    let mut f = with_item(&[], "119.00", "open");
+    f.objects.insert("iss".into(), obj(ISSUER, json!({ "name": "Agathe e.V.", "street": "Main St 1", "postcode": "12345", "city": "Springfield", "country": "DE",
+        "taxNumber": "12/345/67890", "registration": "VR 1234", "iban": "DE02 1203 0000 0000 2020 51", "bic": "BYLADEM1001", "paymentTerms": "Within 14 days",
+        "contactName": "Treasurer" }), json!({})));
+    f.objects.insert("p".into(), json!({ "room": "room-members", "parts": [
+        { "type": PERSON, "attributes": { "firstName": "Erika", "lastName": "Example" } },
+        { "type": DEBTOR, "attributes": { "number": "M-001", "street": "Side St 2", "postcode": "12345", "city": "Springfield", "country": "DE" } } ],
+        "references": {}, "_version": 1 }));
+    f
+}
+
+fn attrs<'a>(f: &'a mut Fake, id: &str) -> &'a mut serde_json::Map<String, Value> {
+    f.objects.get_mut(id).unwrap()["parts"][0]["attributes"].as_object_mut().unwrap()
+}
+
+#[test]
+fn invoice_in_the_fixed_form() {
+    let f = billed();
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["invoice"]["number"], "R-1");
+    assert_eq!(d["invoice"]["date"], "2026-11-29");
+    assert_eq!(d["invoice"]["dueDate"], "2026-12-13");
+    assert_eq!(d["invoice"]["currency"], "EUR");
+    assert_eq!(d["invoice"]["type"], "380");
+    assert_eq!(d["invoice"]["paymentTerms"], "Within 14 days");
+    assert_eq!(d["invoice"]["note"], "Workshop");
+    assert!(d["invoice"].get("period").is_none());
+    assert!(d["invoice"].get("exemptionReasons").is_none());
+    assert_eq!(d["seller"]["name"], "Agathe e.V.");
+    assert_eq!(d["seller"]["registration"], "VR 1234");
+    assert_eq!(d["seller"]["contact"]["name"], "Treasurer");
+    assert_eq!(d["buyer"]["name"], "Erika Example");
+    assert_eq!(d["buyer"]["number"], "M-001");
+    assert_eq!(d["buyer"]["country"], "DE");
+    assert_eq!(d["payment"]["means"], "58");
+    assert_eq!(d["payment"]["bic"], "BYLADEM1001");
+    let lines = d["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 1, "only credit lines on revenue accounts");
+    assert_eq!(lines[0]["unitPrice"], "100.00");
+    assert_eq!(lines[0]["quantity"], "1");
+    assert_eq!(lines[0]["unit"], "C62");
+    assert_eq!(lines[0]["vatCategory"], "S");
+    assert_eq!(lines[0]["vatRate"], "19.00");
+    assert_eq!(lines[0]["name"], "Workshop");
+    assert_eq!(lines[0]["description"], "Revenue 19 %");
+    assert!(d.get("totals").is_none() && lines[0].get("total").is_none());
+    assert_eq!(d["accounting"]["openItem"], "oi");
+    assert_eq!(d["accounting"]["status"], "open");
+}
+
+#[test]
+fn an_entry_with_one_item_stands_for_it() {
+    let f = billed();
+    assert_eq!(invoice_data(&f, &json!({ "id": "inv" })).unwrap()["accounting"]["openItem"], "oi");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "pay" })).unwrap_err()), "accounting.not_an_item");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "rev" })).unwrap_err()), "accounting.not_an_item");
+    assert_eq!(error_id(&invoice_data(&f, &json!({})).unwrap_err()), "accounting.missing_id");
+}
+
+#[test]
+fn period_and_seller_id_when_given_no_payment_without_iban() {
+    let mut f = billed();
+    attrs(&mut f, "inv").insert("serviceStart".into(), json!("2026-01-01"));
+    attrs(&mut f, "inv").insert("serviceEnd".into(), json!("2026-12-31"));
+    attrs(&mut f, "iss").insert("sellerId".into(), json!("4000001000005"));
+    attrs(&mut f, "iss").remove("iban");
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["invoice"]["period"], json!({ "start": "2026-01-01", "end": "2026-12-31" }));
+    assert_eq!(d["seller"]["id"], "4000001000005");
+    assert!(d.get("payment").is_none());
+}
+
+#[test]
+fn two_rates_round_per_rate_on_the_summed_base() {
+    // 1216.00 at 19 % gives 231.04; 10.00 at 7 % gives 0.70
+    let mut f = billed();
+    f.objects.insert("rev7".into(), obj(ACCOUNT, json!({ "number": "8300", "name": "Revenue 7 %", "kind": "revenue", "vatCategory": "S", "vatRate": "7" }), json!({})));
+    attrs(&mut f, "i2").insert("amount".into(), json!({ "amount": "1216.00", "currency": "EUR" }));
+    f.objects.insert("i4".into(), obj(LINE, json!({ "side": "credit", "amount": { "amount": "10.00", "currency": "EUR" } }), json!({ "entry": ["inv"], "account": ["rev7"] })));
+    f.objects.get_mut("inv").unwrap()["references"]["lines"] = json!(["i1", "i2", "i3", "i4"]);
+    attrs(&mut f, "oi").insert("amount".into(), json!({ "amount": "1457.74", "currency": "EUR" }));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["lines"].as_array().unwrap().len(), 2);
+    attrs(&mut f, "oi").insert("amount".into(), json!({ "amount": "1457.75", "currency": "EUR" }));
+    let e = invoice_data(&f, &json!({ "id": "oi" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.invoice_mismatch");
+    assert!(e.contains("1457.74"), "{e}");
+}
+
+#[test]
+fn exempt_revenue_needs_its_reason_and_o_stays_alone() {
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("vatCategory".into(), json!("O"));
+    attrs(&mut f, "rev").remove("vatRate");
+    attrs(&mut f, "oi").insert("amount".into(), json!({ "amount": "100.00", "currency": "EUR" }));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_exemption_reason");
+    attrs(&mut f, "rev").insert("exemptionReason".into(), json!("Membership fee, not subject to VAT"));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["invoice"]["exemptionReasons"]["O"], "Membership fee, not subject to VAT");
+    assert_eq!(d["lines"][0]["vatRate"], "0.00");
+
+    f.objects.insert("rev19".into(), obj(ACCOUNT, json!({ "number": "8400", "name": "Revenue", "kind": "revenue", "vatCategory": "S", "vatRate": "19" }), json!({})));
+    f.objects.insert("i4".into(), obj(LINE, json!({ "side": "credit", "amount": { "amount": "1.00", "currency": "EUR" } }), json!({ "entry": ["inv"], "account": ["rev19"] })));
+    f.objects.get_mut("inv").unwrap()["references"]["lines"] = json!(["i1", "i2", "i3", "i4"]);
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.mixed_categories");
+}
+
+#[test]
+fn missing_parts_are_errors_not_empty_fields() {
+    let mut f = billed();
+    attrs(&mut f, "rev").remove("vatCategory");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_vat_category");
+
+    let mut f = billed();
+    attrs(&mut f, "rev").remove("vatRate");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_vat_category");
+
+    let mut f = billed();
+    f.objects.remove("iss");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_issuer");
+
+    let mut f = billed();
+    f.objects.insert("iss2".into(), obj(ISSUER, json!({ "name": "Other", "country": "DE" }), json!({})));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.issuer_ambiguous");
+
+    let mut f = billed();
+    f.objects.get_mut("oi").unwrap()["references"]["debtor"] = json!([]);
+    f.objects.get_mut("inv").unwrap()["references"]["debtor"] = json!([]);
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_debtor");
+
+    let mut f = billed();
+    f.hidden.push("p".into());
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.not_readable");
+
+    let mut f = billed();
+    f.hidden.push("rev".into());
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.not_readable");
+
+    let mut f = billed();
+    attrs(&mut f, "inv").insert("documentNumber".into(), json!(" "));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_document_number");
+
+    let mut f = billed();
+    attrs(&mut f, "i2").insert("amount".into(), json!({ "amount": "100.00", "currency": "USD" }));
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.mixed_currencies");
+
+    let mut f = billed();
+    f.objects.get_mut("rev").unwrap()["parts"][0]["attributes"]["kind"] = json!("asset");
+    assert_eq!(error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()), "accounting.no_lines");
+}
+
+#[test]
+fn vat_rounds_half_away_from_zero() {
+    let c = |s: &str| money::parse_decimal(s).unwrap();
+    assert_eq!(money::vat(c("1216.00"), c("19")), Some(c("231.04")));
+    assert_eq!(money::vat(c("0.50"), c("1")), Some(c("0.01")));
+    assert_eq!(money::vat(c("-0.50"), c("1")), Some(c("-0.01")));
+    assert_eq!(money::round_cents(c("0.999999")), c("1.00"));
+    assert_eq!(money::round_cents(c("0.004")), 0);
+}

@@ -89,3 +89,50 @@ impl Balance {
         self.0.iter().filter(|(_, v)| **v != 0).map(|(c, v)| (c.clone(), format_decimal(*v))).collect()
     }
 }
+
+/// One cent in units of 10^-SCALE.
+pub const CENT: i128 = 10i128.pow(SCALE - 2);
+
+/// `n / d` rounded half away from zero (`d > 0`).
+fn div_round(n: i128, d: i128) -> i128 {
+    let (q, r) = (n / d, n % d);
+    if r.abs() * 2 >= d { q + n.signum() } else { q }
+}
+
+/// Round units of 10^-SCALE to whole cents, half away from zero.
+pub fn round_cents(v: i128) -> i128 {
+    div_round(v, CENT) * CENT
+}
+
+/// VAT on `base` at `rate` percent (both in units of 10^-SCALE), rounded once from the exact product
+/// to whole cents, half away from zero. `None` if the product does not fit.
+pub fn vat(base: i128, rate: i128) -> Option<i128> {
+    let exact = base.checked_mul(rate)?; // units of 10^-2·SCALE
+    let per_cent = 10i128.pow(SCALE).checked_mul(100)?.checked_mul(CENT)?;
+    Some(div_round(exact, per_cent) * CENT)
+}
+
+/// Money as the kernel writes it: `{"amount", "currency"}`.
+pub fn money(v: i128, currency: &str) -> Value {
+    serde_json::json!({ "amount": format_decimal(v), "currency": currency })
+}
+
+/// Amount and currency of a `Money` value.
+pub fn parse_money(m: &Value) -> Result<(i128, String), String> {
+    let currency = m["currency"].as_str().filter(|c| !c.is_empty()).ok_or("no currency")?.to_string();
+    let value = match &m["amount"] {
+        Value::String(s) => parse_decimal(s)?,
+        Value::Number(n) => parse_decimal(&n.to_string())?,
+        _ => return Err("no amount".into()),
+    };
+    Ok((value, currency))
+}
+
+/// A decimal attribute (string or number).
+pub fn parse_value(v: &Value) -> Result<i128, String> {
+    match v {
+        Value::String(s) => parse_decimal(s),
+        Value::Number(n) => parse_decimal(&n.to_string()),
+        _ => Err("not a number".into()),
+    }
+}

@@ -1,0 +1,173 @@
+use super::*;
+use crate::items::*;
+
+fn obj(t: &str, attrs: Value, refs: Value) -> Value {
+    json!({ "room": "room-acc", "parts": [{ "type": t, "attributes": attrs }], "references": refs, "_version": 1 })
+}
+
+fn eur(a: &str) -> Value {
+    json!({ "amount": a, "currency": "EUR" })
+}
+
+/// A finalized invoice entry `inv` (debit receivables 119, credit revenue 100 and VAT 19) and a
+/// finalized payment entry `pay` (debit bank 50, credit receivables 50).
+pub(super) fn ledger() -> Fake {
+    let mut f = Fake { may_write: true, ..Default::default() };
+    f.objects.insert("y".into(), year("open"));
+    f.objects.insert("recv".into(), obj(ACCOUNT, json!({ "number": "1400", "name": "Receivables", "kind": "asset", "openItems": true }), json!({})));
+    f.objects.insert("bank".into(), obj(ACCOUNT, json!({ "number": "1200", "name": "Bank", "kind": "asset" }), json!({})));
+    f.objects.insert("rev".into(), obj(ACCOUNT, json!({ "number": "8400", "name": "Revenue 19 %", "kind": "revenue", "vatCategory": "S", "vatRate": "19.00" }), json!({})));
+    f.objects.insert("tax".into(), obj(ACCOUNT, json!({ "number": "1776", "name": "VAT 19 %", "kind": "liability" }), json!({})));
+    f.objects.insert("inv".into(), obj(ENTRY, json!({ "status": "finalized", "documentNumber": "R-1", "documentDate": "2026-11-29", "dueDate": "2026-12-13", "text": "Workshop" }),
+        json!({ "fiscalYear": ["y"], "lines": ["i1", "i2", "i3"], "debtor": ["p"] })));
+    f.objects.insert("i1".into(), obj(LINE, json!({ "side": "debit", "amount": eur("119.00") }), json!({ "entry": ["inv"], "account": ["recv"] })));
+    f.objects.insert("i2".into(), obj(LINE, json!({ "side": "credit", "amount": eur("100.00") }), json!({ "entry": ["inv"], "account": ["rev"] })));
+    f.objects.insert("i3".into(), obj(LINE, json!({ "side": "credit", "amount": eur("19.00") }), json!({ "entry": ["inv"], "account": ["tax"] })));
+    f.objects.insert("pay".into(), obj(ENTRY, json!({ "status": "finalized", "documentNumber": "B-1" }), json!({ "fiscalYear": ["y"], "lines": ["p1", "p2"] })));
+    f.objects.insert("p1".into(), obj(LINE, json!({ "side": "debit", "amount": eur("50.00") }), json!({ "entry": ["pay"], "account": ["bank"] })));
+    f.objects.insert("p2".into(), obj(LINE, json!({ "side": "credit", "amount": eur("50.00") }), json!({ "entry": ["pay"], "account": ["recv"] })));
+    f
+}
+
+/// `ledger` with the open item `oi` of `i1` and the given clearings (id, amount).
+pub(super) fn with_item(clearings: &[(&str, &str)], open: &str, status: &str) -> Fake {
+    let mut f = ledger();
+    let ids: Vec<&str> = clearings.iter().map(|(id, _)| *id).collect();
+    f.objects.insert("oi".into(), obj(OPEN_ITEM, json!({ "dueDate": "2026-12-13", "amount": eur("119.00"), "openAmount": eur(open), "status": status }),
+        json!({ "line": ["i1"], "debtor": ["p"], "clearings": ids })));
+    f.objects.get_mut("i1").unwrap()["references"]["openItem"] = json!(["oi"]);
+    for (id, a) in clearings {
+        f.objects.insert((*id).into(), obj(CLEARING, json!({ "amount": eur(a) }), json!({ "item": ["oi"], "by": ["p2"] })));
+    }
+    f
+}
+
+#[test]
+fn finalizing_creates_one_item_per_debit_line_on_open_item_accounts() {
+    let f = ledger();
+    let out = open_items(&f, &json!({ "on": "enter", "filter": "@finalized", "id": "inv" })).unwrap();
+    assert_eq!(out["created"], 1);
+    let orders = f.system_orders.borrow();
+    let ops = orders[0].as_array().unwrap();
+    let item = &ops[0]["types"][OPEN_ITEM];
+    assert_eq!(item["amount"], eur("119.00"));
+    assert_eq!(item["openAmount"], eur("119.00"));
+    assert_eq!(item["status"], "open");
+    assert_eq!(item["dueDate"], "2026-12-13");
+    assert_eq!(ops[0]["room"], "room-acc");
+    assert!(ops.iter().any(|o| o["reference"] == "accounting:OpenItem.line" && o["to"] == "i1"));
+    assert!(ops.iter().any(|o| o["reference"] == "accounting:OpenItem.debtor" && o["to"] == "p"));
+    assert!(f.orders.borrow().is_empty(), "open items are written only as the carrier");
+}
+
+#[test]
+fn payments_and_other_accounts_make_no_items() {
+    let f = ledger();
+    // credit on receivables (a payment) and debit on the bank
+    assert_eq!(open_items(&f, &json!({ "id": "pay" })).unwrap()["created"], 0);
+    assert!(f.system_orders.borrow().is_empty());
+}
+
+#[test]
+fn due_date_falls_back_to_the_document_date_and_items_are_made_once() {
+    let mut f = ledger();
+    f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"].as_object_mut().unwrap().remove("dueDate");
+    open_items(&f, &json!({ "id": "inv" })).unwrap();
+    assert_eq!(f.system_orders.borrow()[0][0]["types"][OPEN_ITEM]["dueDate"], "2026-11-29");
+    let f = with_item(&[], "119.00", "open");
+    assert_eq!(open_items(&f, &json!({ "id": "inv" })).unwrap()["created"], 0);
+}
+
+#[test]
+fn drafts_make_no_items() {
+    let mut f = ledger();
+    f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"]["status"] = json!("draft");
+    assert_eq!(open_items(&f, &json!({ "id": "inv" })).unwrap()["created"], 0);
+}
+
+#[test]
+fn sync_sets_partial_cleared_and_back() {
+    let f = with_item(&[("c1", "50.00")], "119.00", "open");
+    let out = sync_item(&f, &json!({ "on": "link", "end": "item", "id": "c1", "other": "oi" })).unwrap();
+    assert_eq!(out["status"], "partial");
+    let o = f.system_orders.borrow();
+    assert_eq!(o[0][0]["types"][OPEN_ITEM]["openAmount"], eur("69.00"));
+    assert_eq!(o[0][0]["types"][OPEN_ITEM]["status"], "partial");
+    drop(o);
+
+    let f = with_item(&[("c1", "50.00"), ("c2", "69.00")], "69.00", "partial");
+    assert_eq!(sync_item(&f, &json!({ "id": "c2", "other": "oi" })).unwrap()["status"], "cleared");
+
+    // a reversal brings it back to open
+    let f = with_item(&[("c1", "50.00"), ("c2", "-50.00")], "69.00", "partial");
+    assert_eq!(sync_item(&f, &json!({ "id": "c2", "other": "oi" })).unwrap()["status"], "open");
+}
+
+#[test]
+fn sync_writes_nothing_when_nothing_changes() {
+    let f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    sync_item(&f, &json!({ "id": "c1", "other": "oi" })).unwrap();
+    assert!(f.system_orders.borrow().is_empty());
+}
+
+#[test]
+fn sync_refuses_too_much_and_reversing_too_much() {
+    let f = with_item(&[("c1", "100.00"), ("c2", "20.00")], "19.00", "partial");
+    assert_eq!(error_id(&sync_item(&f, &json!({ "id": "c2", "other": "oi" })).unwrap_err()), "accounting.overcleared");
+    let f = with_item(&[("c1", "-1.00")], "119.00", "open");
+    assert_eq!(error_id(&sync_item(&f, &json!({ "id": "c1", "other": "oi" })).unwrap_err()), "accounting.overcleared");
+}
+
+#[test]
+fn sync_refuses_another_currency() {
+    let mut f = with_item(&[("c1", "50.00")], "119.00", "open");
+    f.objects.get_mut("c1").unwrap()["parts"][0]["attributes"]["amount"] = json!({ "amount": "50", "currency": "USD" });
+    assert_eq!(error_id(&sync_item(&f, &json!({ "id": "c1", "other": "oi" })).unwrap_err()), "accounting.bad_clearing");
+}
+
+#[test]
+fn check_clearing_accepts_a_payment_on_the_same_account() {
+    let f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    check_clearing(&f, &json!({ "phase": "commit", "on": "create", "id": "c1" })).unwrap();
+}
+
+#[test]
+fn check_clearing_refuses_what_does_not_fit() {
+    // debit line, other account, draft entry
+    for (by, change) in [("p1", None), ("i2", None), ("p2", Some("draft"))] {
+        let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+        f.objects.get_mut("c1").unwrap()["references"]["by"] = json!([by]);
+        if let Some(status) = change {
+            f.objects.get_mut("pay").unwrap()["parts"][0]["attributes"]["status"] = json!(status);
+        }
+        let e = check_clearing(&f, &json!({ "id": "c1" })).unwrap_err();
+        assert_eq!(error_id(&e), "accounting.bad_clearing", "{by}: {e}");
+    }
+    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    f.objects.get_mut("c1").unwrap()["references"]["by"] = json!([]);
+    assert_eq!(error_id(&check_clearing(&f, &json!({ "id": "c1" })).unwrap_err()), "accounting.bad_clearing");
+}
+
+#[test]
+fn clear_takes_the_smaller_amount_by_default() {
+    let f = with_item(&[], "119.00", "open");
+    let out = clear(&f, &json!({ "item": "oi", "line": "p2", "date": "2026-12-01" })).unwrap();
+    assert_eq!(out["amount"], eur("50.00"));
+    let orders = f.orders.borrow();
+    let ops = orders[0].as_array().unwrap();
+    assert_eq!(ops[0]["types"][CLEARING]["amount"], eur("50.00"));
+    assert_eq!(ops[0]["types"][CLEARING]["date"], "2026-12-01");
+    assert!(ops.iter().any(|o| o["reference"] == "accounting:Clearing.item" && o["to"] == "oi"));
+    assert!(ops.iter().any(|o| o["reference"] == "accounting:Clearing.by" && o["to"] == "p2"));
+}
+
+#[test]
+fn clear_checks_amounts_and_params() {
+    let f = with_item(&[("c1", "100.00")], "19.00", "partial");
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "20" })).unwrap_err()), "accounting.overcleared");
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "-101" })).unwrap_err()), "accounting.overcleared");
+    clear(&f, &json!({ "item": "oi", "line": "p2", "amount": "-100" })).unwrap();
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "oi" })).unwrap_err()), "accounting.missing_id");
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "inv", "line": "p2" })).unwrap_err()), "accounting.not_an_item");
+    assert_eq!(error_id(&clear(&f, &json!({ "item": "oi", "line": "p1" })).unwrap_err()), "accounting.bad_clearing");
+}

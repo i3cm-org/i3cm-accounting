@@ -43,3 +43,14 @@ export const mandates = aspect("mandates", {
     },
   },
 });
+
+/** Open items not yet cleared, by month due. */
+export const openItems = aspect("openItems", {
+  entry: { type: "accounting:OpenItem", groupBy: ["dueDate.toString().substring(0, 7)"], where: "@unpaid" },
+  nodes: {
+    "accounting:OpenItem": {
+      attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status" },
+      tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount" } } },
+    },
+  },
+});
