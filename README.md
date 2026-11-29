@@ -60,7 +60,8 @@ person and lives where the person lives.
   `number` is the debtor's number at the issuer, e.g. a customer or member number;
   `name` is the name on invoices, if it is not the person's first and last name (e.g. a
   household or a firm); `country` is an ISO 3166 code of two capital letters.
-- The `Issuer` is who issues the invoices: one per tenant. `registration` is an entry
+- The `Issuer` is who issues the invoices: one per tenant (hook `checkIssuer`, see
+  [Invoice data](#invoice-data)). `registration` is an entry
   in a register, `sellerId` a legal registration identifier of the seller; `iban`, `bic`
   and `accountName` name the account to pay to.
 - An `OpenItem` is what a debit line on an account with open items still claims:
@@ -79,8 +80,8 @@ both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`.
   deletes the entries the account created (`_createdBy = %me`). It creates and deletes
   lines; lines are read and written with the rights on their entry, so a clerk reaches
   only the lines of their own entries. A clerk reads open items and clearings and
-  creates clearings. A clerk also
-  reads, creates and writes debtors (`accounting:Debtor` in the root room). Two blocks
+  creates clearings. A clerk also reads debtors (`accounting:Debtor` in the root room).
+  Two blocks
   apply to every holder: no write, delete or remove on a finalized entry
   (`@finalized`), nor on a line of a finalized entry (`entry.status = 'finalized'`).
 - `accounting:chief` (includes `clerk`), the head of accounting: reads, writes, creates,
@@ -88,17 +89,24 @@ both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`.
   journal entries and lines. The blocks of `clerk` apply here too, so a chief changes drafts only.
   Mandates are administered with this profile; tax advisors do not get it. To link the
   advisor of a mandate, the profile also reads carriers (`base:Carrier` in the root room).
+  The head of accounting keeps the debtors: the profile reads, creates and writes
+  `accounting:Debtor` in the root room.
 - `accounting:advisor`, a tax advisor: reads the chart of accounts, the mandates whose
   advisor the account is (`advisor = %me`), the fiscal years of those mandates
   (`mandates.advisor = %me`), and the finalized entries of those fiscal years
   (`fiscalYear.mandates.advisor = %me and @finalized`) with their lines.
 - `accounting:keeper` is only for the module's own account. It reads accounts, journal
-  entries, lines and clearings, reads, creates and writes open items, and reads debtors
-  (`accounting:Debtor` in the root room).
+  entries, lines, clearings and the issuer, reads, creates and writes open items, and
+  reads debtors (`accounting:Debtor` in the root room).
 
 The module has one account of its own, `system`, with the profile `accounting:keeper`.
-The hooks `openItems` and `syncItem` write open items as this account; no other profile
-of the module may create or write them.
+The hooks `openItems`, `syncItem`, `checkClearing`, `checkItem` and `checkIssuer` read
+as this account, so their checks do not depend on what the caller can read; `openItems`
+and `syncItem` also write open items as it, and so does the operation
+`backfillOpenItems`. No other profile of the module may create or write open items.
+
+These five hooks are not operations for callers: called directly, without the kernel's
+`phase`, they refuse with `accounting.hook_only` (400).
 
 ## Operations and hooks
 
@@ -129,9 +137,10 @@ their holders, and hooks refuse it for every identity, administrators included, 
 - `guardFinalized` runs before `update`, `delete` and new content of an entry, and
   before `update` and `delete` of a line. It refuses when the entry concerned is
   finalized before the change.
-- `guardLink` runs before a link at the ends `entry` or `account` of a line is made or
-  ended. It refuses when a finalized entry is involved: no line is added to or taken
-  from a finalized entry, and the account of its lines stays.
+- `guardLink` runs before a link at the ends `entry` or `account` of a line, or at the
+  ends `debtor` or `fiscalYear` of an entry, is made or ended. It refuses when a
+  finalized entry is involved: no line is added to or taken from a finalized entry, the
+  account of its lines stays, and the entry keeps its debtor and its fiscal year.
 
 An entry the caller cannot read is left to the rights check.
 
@@ -153,15 +162,34 @@ Drafts are not checked for balance. Amounts are summed exactly as decimal number
 ### Open items
 
 `openItems` runs when an entry enters the filter `@finalized`, that is, when it is
-finalized. For every debit line of the entry on an account with `openItems` set that
-has no open item yet, it creates one open item in the room of the entry, as the
-module's account:
+finalized. For every debit line of the entry with an amount above zero, on an account
+with `openItems` set, that has no open item yet, it creates one open item in the room
+of the entry, as the module's account:
 
 - `amount` and `openAmount` are the amount of the line, `status` is `open`;
 - `dueDate` is the entry's `dueDate`, or its document date if the due date is empty;
 - `line` points to the debit line, `debtor` to the debtor of the entry, if it has one.
 
-Credit lines, lines on other accounts and drafts make no open items.
+Credit lines, debit lines of zero or less, lines on other accounts and drafts make no
+open items.
+
+An open item keeps its line and its debtor. `checkItem` runs at the end of an order
+(phase `commit`) for every open item that was created, or linked or unlinked at `line`
+or `debtor`. It checks the end state: the item has a line, the line belongs to a
+finalized entry, and the debtor of the item is the debtor of that entry (or both have
+none). Otherwise it refuses with `accounting.item_fixed` (409), for every identity. The
+debtor is corrected before the entry is finalized.
+
+`POST /v1/modules/accounting/ops/backfillOpenItems` with `{ "after"?, "limit"? }` makes
+the missing open items of entries that were finalized before, e.g. before the account
+was marked with `openItems`. It goes through the finalized entries, at most `limit` per
+call (default 100, at least 1, at most 500), and creates for each the open items it
+lacks, by the rules above. The answer is `{ "created", "entries", "next" }`: the number
+of open items created, the number of entries looked at, and the value to pass as
+`after` in the next call (`null` at the end). The caller must be allowed to write an
+account with `openItems` set, as the head of accounting is; otherwise the answer is
+`accounting.not_allowed` (422). If the caller reads no such account, nothing is done
+and the answer is `{ "created": 0, "entries": 0, "next": null }`.
 
 ### Clearing
 
@@ -175,7 +203,10 @@ to the item (`item`) and the line (`by`), with the caller's rights, and answers
   clearing takes the smaller of what the item still claims and what the line has left:
   its amount minus the clearings it already carries.
 - A positive amount settles at most what is open. A negative amount reverses earlier
-  clearings, at most what was cleared.
+  clearings, at most what was cleared, and at most what this line cleared on this open
+  item: the clearings between one open item and one line never sum below zero.
+- If the amount of the open item is in whole cents, the amount of the clearing is too.
+  This holds for clearings made any other way as well.
 - A credit line clears at most its amount, over all its clearings. One payment is
   split over several open items with several clearings.
 - An amount of zero is refused, also when nothing is given and the item or the line
@@ -183,7 +214,9 @@ to the item (`item`) and the line (`by`), with the caller's rights, and answers
 - `date` (optional) becomes the `date` of the clearing.
 
 The line must fit the open item: a credit line, on the account of the item's debit
-line, of a finalized entry, in the currency of the item.
+line, of a finalized entry, in the currency of the item. The operation reads with the
+caller's rights, so the caller needs read on the open item and its line, and on the
+credit line and its entry.
 
 Clearings are never changed. `guardClearing` runs before `update` and `delete` of a
 clearing and before a link at its ends `item` or `by` is ended, and refuses it for every
@@ -195,11 +228,13 @@ Two more hooks keep open items and lines right, also for a clearing created with
 the operation:
 
 - `checkClearing` runs at the end of an order (phase `commit`) for every clearing
-  created. It checks the end state: it refuses a clearing without an open item or a
-  line, one whose line does not fit as described above, and one that brings the
-  clearings of its line above the amount of the line or below zero.
+  created. It checks the end state, reading as the module's account: it refuses a
+  clearing without an open item or a line, one whose line does not fit as described
+  above, one that brings the clearings of its line above the amount of the line or
+  below zero, one that brings the clearings between its open item and its line
+  below zero, and one with fractions of a cent on an open item in whole cents.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
-  clearings of the item and sets, as the module's account, `openAmount` (amount minus
+  clearings of the item, reading as the module's account, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
   otherwise `partial`. It refuses clearings that exceed the amount of the item or
   reverse more than was cleared, and a clearing in another currency.
@@ -207,11 +242,13 @@ the operation:
 | Error | Status | When |
 |---|---|---|
 | `accounting.missing_id` | 400 | `item` or `line` is not given |
-| `accounting.not_an_item` | 404 | `item` is not an open item |
-| `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared |
+| `accounting.not_an_item` | 404 | `item` is not an open item, or cannot be read |
+| `accounting.not_readable` | 404 | the line of the open item, the credit line, its entry or a clearing cannot be read; `params.part` says which |
+| `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared, on the open item as a whole or between the open item and the line |
 | `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and what is `cleared` |
 | `accounting.clearing_fixed` | 409 | a clearing is updated or deleted, or unlinked from its open item or its line |
-| `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line cannot be read, is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; `description` says which |
+| `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
+| `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
 
 ### Invoice data
 
@@ -227,7 +264,7 @@ carries `accounting`, which `tpl` leaves alone. Example:
 
 ```json
 { "invoice": { "number": "R-1", "date": "2026-11-29", "currency": "EUR", "type": "380",
-               "dueDate": "2026-12-13", "paymentTerms": "Within 14 days", "note": "Workshop" },
+               "dueDate": "2026-12-13", "paymentTerms": "Within 14 days" },
   "seller": { "name": "Agathe e.V.", "street": "Main St 1", "postcode": "12345",
               "city": "Springfield", "country": "DE", "taxNumber": "12/345/67890",
               "registration": "VR 1234", "contact": { "name": "Treasurer" } },
@@ -249,7 +286,6 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `invoice.dueDate` | `dueDate` of the open item |
 | `invoice.paymentTerms` | `paymentTerms` of the issuer, if set |
 | `invoice.period` | `{ "start", "end" }` from `serviceStart` and `serviceEnd` of the entry, if both are set |
-| `invoice.note` | `text` of the entry, if set |
 | `invoice.exemptionReasons` | per VAT category `E`, `AE`, `G`, `O` among the lines: the `exemptionReason` of the revenue accounts of that category, different reasons joined by `; ` |
 | `seller` | the issuer: `name`, `street`, `postcode`, `city`, `country`, `vatId`, `taxNumber`, `registration`, `email` under the same names, `sellerId` as `id` |
 | `seller.contact` | `contactName`, `contactPhone`, `contactEmail` of the issuer as `name`, `phone`, `email`, if one of them is set |
@@ -261,8 +297,8 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `lines[].name` | `text` of the entry, or the name of the revenue account if the entry has no text |
 | `lines[].description` | name of the revenue account |
 | `lines[].quantity`, `lines[].unit` | always `1` and `C62` (one) |
-| `lines[].unitPrice` | amount of the credit line, the net amount |
-| `lines[].vatCategory`, `lines[].vatRate` | `vatCategory` and `vatRate` of the revenue account; the rate is `0.00` if the account has none |
+| `lines[].unitPrice` | amount of the credit line, the net amount; it must be above zero |
+| `lines[].vatCategory`, `lines[].vatRate` | `vatCategory` and `vatRate` of the revenue account; the rate is `0.00` for every category but `S` |
 | `accounting` | `openItem` (the ID), `openAmount` and `status` of the open item |
 
 The debtor is the debtor of the open item, or else of the entry. Fields of the issuer and the
@@ -282,7 +318,7 @@ answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
 | `accounting.missing_id` | 400 | no `id` given |
 | `accounting.not_an_item` | 404 | the object is neither an open item nor a journal entry, or the entry does not have exactly one open item (`params.openItems` lists them) |
 | `accounting.not_readable` | 404 | the caller cannot read the open item, its line, the entry, an account of a credit line or the debtor, or the debtor has no `name` and the person's first and last name cannot be read or are empty (`name of the debtor`); `params.part` says which |
-| `accounting.bad_line` | 422 | the open item or a revenue line has no valid amount, or a revenue line has more than 6 decimal places |
+| `accounting.bad_line` | 422 | the open item or a revenue line has no valid amount, or a revenue line is zero or negative (credit notes are not invoiced) or has more than 6 decimal places |
 | `accounting.no_document_number` | 422 | the entry has no document number, or it spans several lines |
 | `accounting.no_debtor` | 422 | neither the open item nor the entry has a debtor |
 | `accounting.no_issuer` | 422 | there is no issuer, or the caller cannot read it: the issuer is searched among the objects the caller can read |
@@ -290,10 +326,23 @@ answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
 | `accounting.no_lines` | 422 | the entry has no credit line on a revenue account |
 | `accounting.mixed_currencies` | 422 | a revenue line is in another currency than the open item |
 | `accounting.no_vat_category` | 422 | a revenue account has no `vatCategory`, has category `S` without `vatRate`, or its `vatRate` is not a valid number |
+| `accounting.bad_vat_rate` | 422 | the `vatRate` of a revenue account does not fit its category: `S` needs a rate above 0 and at most 100, every other category the rate 0 (or none) |
 | `accounting.no_exemption_reason` | 422 | a revenue account of category `E`, `AE`, `G` or `O` has no `exemptionReason` |
 | `accounting.mixed_categories` | 422 | category `O` together with another category in one entry |
 | `accounting.invoice_mismatch` | 422 | net amounts and VAT of the revenue lines do not add up to the amount of the open item |
 | `accounting.too_large` | 422 | the amounts of the invoice are too large to compute |
+| `accounting.issuer_incomplete` | 422 | the issuer lacks what the invoice needs; `params.rule` names the rule of EN 16931. With category `S`, `Z` or `E`: `vatId` or `taxNumber` (BR-S-02, BR-Z-02, BR-E-02). With `AE`: `vatId` or `taxNumber` (BR-AE-02). With `G`: `vatId` (BR-G-02). Always: `sellerId`, `registration` or `vatId`; with category `O` the `vatId` does not count (BR-CO-26) |
+| `accounting.debtor_incomplete` | 422 | category `AE` and the debtor has no `vatId` (BR-AE-02) |
+| `accounting.bad_identifier` | 422 | an identifier spans several lines or is longer than 200 characters: the document number, `vatId`, `taxNumber`, `registration`, `sellerId`, `bic` or `accountName` of the issuer, `number` or `vatId` of the debtor; `params.field` says which |
+
+Nothing of the invoice is frozen at the open item. The operation reads the issuer, the
+debtor and the revenue accounts with their VAT category and rate at the time of the
+call, so a later change of them changes the invoice data of entries booked before. A
+new VAT rate therefore means a new revenue account.
+
+There is one issuer per tenant: `checkIssuer` runs at the end of an order (phase
+`commit`) for every issuer created, counts the issuers as the module's account and
+refuses a second one with `accounting.issuer_exists` (409).
 
 #### Use in a template
 
@@ -313,7 +362,7 @@ Without that entry `tpl` refuses the request.
 
 `tpl` checks the data against its invoice form and the rules of EN 16931 when it makes
 the document, and reports what does not fit with its own errors; see its documentation
-for the form and the rules. This operation does not repeat those checks.
+for the form and the rules. This operation checks beforehand only what is listed above.
 
 ### Errors
 
