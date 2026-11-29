@@ -350,16 +350,13 @@ The module supports both categories equally: `O` (not subject to VAT, outside th
 of VAT) and `E` (exempt from VAT). The choice is made per revenue account, with
 `vatCategory` and `exemptionReason`; there is no default.
 
-In general terms, and not as legal advice:
+Their meaning is that of EN 16931:
 
-- `O` is for revenue that is not a supply for consideration at all, for example a
-  genuine membership fee that buys no individual service.
-- `E` is for a supply that is taxable in principle but exempt by a rule of law, for
-  example certain educational or sports services, or a small business exemption. The
-  reason text names the rule.
+- `O`: not subject to VAT, that is, outside the scope of VAT.
+- `E`: exempt from VAT. The reason text names the rule that exempts the revenue.
 
-These are examples only. The VAT treatment depends on the country and on the facts; the
-association decides it with its tax advisor.
+The module recommends no category for any kind of revenue. Which one applies depends on
+the country and on the facts; the tenant decides it with its tax advisor.
 
 `invoiceData` treats the two alike, with these differences:
 
@@ -368,7 +365,7 @@ association decides it with its tax advisor.
   `accounting.no_exemption_reason`. The reason is sent in `invoice.exemptionReasons`
   under `O` or `E`, and the lines carry the rate `0.00`.
 - `O` stands alone in an invoice. An entry that mixes `O` with any other category, for
-  example a fee in `O` and a shop item in `S`, is refused with
+  example revenue in `O` and revenue in `S`, is refused with
   `accounting.mixed_categories`; book them as separate entries. `E` may stand beside
   other categories in one entry.
 - With `E` the issuer needs a `vatId` or a `taxNumber`; with `O` alone it does not.
