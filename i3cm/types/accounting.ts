@@ -1,4 +1,4 @@
-import { ns, partOf, indexed, unique, hasContent, Ref, Enum, LocalDate, Money, Int } from "@i3cm/lib";
+import { ns, partOf, inheritsRights, indexed, unique, hasContent, Ref, Enum, LocalDate, Money, Int } from "@i3cm/lib";
 import { Carrier } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
@@ -22,8 +22,8 @@ export class FiscalYear {
 /**
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and from then on nobody changes it.
- * Corrections are made by a reversing entry. The receipt is the entry's content. `enteredBy` is the
- * account that entered it; a clerk reads their own entries and changes their own drafts.
+ * Corrections are made by a reversing entry. The receipt is the entry's content. A clerk reads the
+ * entries they created and changes their own drafts.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {
@@ -33,17 +33,12 @@ export class JournalEntry {
   text?: string;
   @indexed status!: Enum<"draft" | "finalized">;
   fiscalYear!: Ref<FiscalYear, "entries">;
-  enteredBy!: Ref<Carrier, "enteredEntries">;
 }
 
-/**
- * One debit or credit line of a journal entry. `fiscalYear` repeats the entry's fiscal year so that a
- * tax advisor's right can reach the line within three steps.
- */
+/** One debit or credit line of a journal entry. It is read and written with the rights on its entry. */
 @ns("accounting")
 export class JournalLine {
-  @partOf entry!: Ref<JournalEntry, "lines", "1..n">;
-  fiscalYear!: Ref<FiscalYear, "lines">;
+  @partOf @inheritsRights entry!: Ref<JournalEntry, "lines", "1..n">;
   account!: Ref<Account, "lines">;
   side!: Enum<"debit" | "credit">;
   amount!: Money;

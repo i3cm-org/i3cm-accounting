@@ -1,0 +1,52 @@
+//! The accounting module's code as a WebAssembly component (world `i3cm:module`): dispatches
+//! operations and hooks by name to `accounting-logic`, with the kernel's connection as host.
+
+wit_bindgen::generate!({ path: "../wit", world: "module" });
+
+use accounting_logic::Host;
+use serde_json::{Value, json};
+
+struct Accounting;
+
+/// The kernel's connection of the call.
+struct Kernel<'a>(&'a Connection);
+
+fn parse(text: Result<String, String>) -> Result<Value, String> {
+    serde_json::from_str(&text?).map_err(|e| e.to_string())
+}
+
+impl Host for Kernel<'_> {
+    fn get(&self, id: &str) -> Result<Value, String> {
+        parse(self.0.get(id))
+    }
+
+    fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
+        let v = parse(self.0.ends(id, end, offset, limit))?;
+        Ok(v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default())
+    }
+
+    fn order(&self, ops: &Value) -> Result<Value, String> {
+        parse(self.0.order(&ops.to_string()))
+    }
+
+    fn may(&self, id: &str, art: &str) -> Result<bool, String> {
+        self.0.may(id, art)
+    }
+}
+
+impl Guest for Accounting {
+    fn run(conn: &Connection, op: String, params: String) -> Result<String, String> {
+        let params: Value = serde_json::from_str(&params).unwrap_or(Value::Null);
+        let host = Kernel(conn);
+        let out = match op.as_str() {
+            "finalize" => accounting_logic::finalize(&host, &params),
+            "guardFinalized" => accounting_logic::guard_finalized(&host, &params),
+            "guardLink" => accounting_logic::guard_link(&host, &params),
+            "checkEntry" => accounting_logic::check_entry(&host, &params),
+            other => Err(accounting_logic::error("accounting.unknown_operation", 404, "no such operation", "See the operations in the module's README.", json!({ "op": other }))),
+        };
+        out.map(|v| v.to_string())
+    }
+}
+
+export!(Accounting);

@@ -59,3 +59,4 @@ accounting-mandates--label-endDate = Bis
 accounting-mandates--label-advisor = Steuerberater
 accounting-mandates--label-fiscalYears = Geschäftsjahre
 accounting-mandates--label-year = Jahr
+accounting-drafts--label-finalizeAction = Festschreiben

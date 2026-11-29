@@ -1,0 +1,10 @@
+[package]
+name = "accounting-logic"
+description = "Finalizing and balance checks of the accounting module, free of host bindings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1"

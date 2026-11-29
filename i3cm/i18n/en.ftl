@@ -59,3 +59,4 @@ accounting-mandates--label-endDate = Until
 accounting-mandates--label-advisor = Advisor
 accounting-mandates--label-fiscalYears = Fiscal years
 accounting-mandates--label-year = Year
+accounting-drafts--label-finalizeAction = Finalize

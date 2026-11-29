@@ -1,4 +1,4 @@
-import type { ProfileDef, FilterDef } from "@i3cm/lib";
+import type { ProfileDef, FilterDef, OperationDef, HookDef } from "@i3cm/lib";
 
 export const module = { name: "accounting", requires: ["base"] };
 export const rooms: string[] = ["accounting"];
@@ -7,44 +7,61 @@ export const profiles: ProfileDef[] = [
   { name: "reader", rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear"], room: "accounting" } ] },
   /**
-   * A clerk creates entries, reads their own entries and changes their own drafts until they are
-   * finalized. Reading carriers is needed to link `enteredBy` to oneself; it goes away once a hook
-   * sets `enteredBy`.
+   * A clerk creates entries, reads the entries they created and changes them until they are
+   * finalized. Lines are read and written with the rights on their entry. Finalized entries and
+   * their lines are blocked for every holder of this profile; the module's hooks keep them unchanged
+   * for everyone else as well.
    */
   { name: "clerk", includes: ["accounting:reader"],
-    selfService: "writing status can only end the clerk's own write access (finalizing); enteredBy and lines can only be set on entries the clerk may already write",
+    selfService: "writing status can only end the clerk's own write access (finalizing); lines reach only entries the clerk can read, which are the entries they created",
     rights: [
-    { sign: "+", art: ["create"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
-    { sign: "+", art: ["read"], types: ["accounting:JournalEntry"], room: "accounting", when: "enteredBy = %me" },
-    { sign: "+", art: ["read"], types: ["accounting:JournalLine"], room: "accounting", when: "entry.enteredBy = %me" },
-    { sign: "+", art: ["write", "delete"], types: ["accounting:JournalEntry"], room: "accounting",
-      when: "enteredBy = %me and status != 'finalized'" },
-    { sign: "+", art: ["write", "delete"], types: ["accounting:JournalLine"], room: "accounting",
-      when: "entry.enteredBy = %me and entry.status != 'finalized'" },
-    { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
+    { sign: "+", art: ["create"], types: ["accounting:JournalEntry"], room: "accounting" },
+    { sign: "+", art: ["read", "write", "delete"], types: ["accounting:JournalEntry"], room: "accounting", when: "_createdBy = %me" },
+    { sign: "+", art: ["create", "delete"], types: ["accounting:JournalLine"], room: "accounting" },
+    { sign: "block", art: ["write", "delete", "remove"], types: ["accounting:JournalEntry"], room: "accounting", when: "@finalized" },
+    { sign: "block", art: ["write", "delete", "remove"], types: ["accounting:JournalLine"], room: "accounting", when: "entry.status = 'finalized'" } ] },
   /**
    * Head of accounting: chart of accounts, fiscal years and mandates; reads all entries and changes
-   * drafts. Finalized entries stay unchanged for everyone.
+   * drafts. The blocks of the clerk profile apply here too.
    */
   { name: "chief", includes: ["accounting:clerk"],
     selfService: "the head of accounting administers mandates; tax advisors do not get this profile",
     rights: [
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Mandate"], room: "accounting" },
-    { sign: "+", art: ["read"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
-    { sign: "+", art: ["write", "delete"], types: ["accounting:JournalEntry"], room: "accounting", when: "status != 'finalized'" },
-    { sign: "+", art: ["write", "delete"], types: ["accounting:JournalLine"], room: "accounting", when: "entry.status != 'finalized'" },
+    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["place", "remove"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Mandate", "accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" } ] },
-  /** A tax advisor reads the chart of accounts and the fiscal years of their mandates with their finalized entries. */
+  /** A tax advisor reads the chart of accounts and the fiscal years of their mandates with their finalized entries and lines. */
   { name: "advisor", rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account"], room: "accounting" },
     { sign: "+", art: ["read"], types: ["accounting:Mandate"], room: "accounting", when: "advisor = %me" },
     { sign: "+", art: ["read"], types: ["accounting:FiscalYear"], room: "accounting", when: "mandates.advisor = %me" },
     { sign: "+", art: ["read"], types: ["accounting:JournalEntry"], room: "accounting",
-      when: "fiscalYear.mandates.advisor = %me and status = 'finalized'" },
-    { sign: "+", art: ["read"], types: ["accounting:JournalLine"], room: "accounting",
-      when: "fiscalYear.mandates.advisor = %me and entry.status = 'finalized'" } ] },
+      when: "fiscalYear.mandates.advisor = %me and @finalized" } ] },
 ];
 export const filters: Record<string, FilterDef> = {
   draft: { type: "accounting:JournalEntry", where: "status = 'draft'" },
   finalized: { type: "accounting:JournalEntry", where: "status = 'finalized'" },
 };
+export const operations: OperationDef[] = [
+  { name: "finalize" },
+  { name: "guardFinalized" },
+  { name: "guardLink" },
+  { name: "checkEntry" },
+];
+export const hooks: HookDef[] = [
+  { type: "accounting:JournalEntry", on: "update", phase: "before", op: "guardFinalized" },
+  { type: "accounting:JournalEntry", on: "delete", phase: "before", op: "guardFinalized" },
+  { type: "accounting:JournalEntry", on: "content", phase: "before", op: "guardFinalized" },
+  { type: "accounting:JournalLine", on: "update", phase: "before", op: "guardFinalized" },
+  { type: "accounting:JournalLine", on: "delete", phase: "before", op: "guardFinalized" },
+  { type: "accounting:JournalLine", on: "link", end: "entry", phase: "before", op: "guardLink" },
+  { type: "accounting:JournalLine", on: "unlink", end: "entry", phase: "before", op: "guardLink" },
+  { type: "accounting:JournalLine", on: "link", end: "account", phase: "before", op: "guardLink" },
+  { type: "accounting:JournalLine", on: "unlink", end: "account", phase: "before", op: "guardLink" },
+  { type: "accounting:JournalEntry", on: "create", phase: "commit", op: "checkEntry" },
+  { type: "accounting:JournalEntry", on: "update", phase: "commit", op: "checkEntry" },
+  { type: "accounting:JournalLine", on: "create", phase: "commit", op: "checkEntry" },
+  { type: "accounting:JournalLine", on: "update", phase: "commit", op: "checkEntry" },
+  { type: "accounting:JournalLine", on: "link", end: "entry", phase: "commit", op: "checkEntry" },
+  { type: "accounting:JournalLine", on: "unlink", end: "entry", phase: "commit", op: "checkEntry" },
+];
