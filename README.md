@@ -47,7 +47,8 @@ both on `JournalEntry`.
 - `accounting:chief` (includes `clerk`), the head of accounting: reads, writes, creates,
   deletes, places and removes accounts, fiscal years, mandates, and all journal entries
   and lines. The blocks of `clerk` apply here too, so a chief changes drafts only.
-  Mandates are administered with this profile; tax advisors do not get it.
+  Mandates are administered with this profile; tax advisors do not get it. To link the
+  advisor of a mandate, the profile also reads carriers (`base:Carrier` in the root room).
 - `accounting:advisor`, a tax advisor: reads the chart of accounts, the mandates whose
   advisor the account is (`advisor = %me`), the fiscal years of those mandates
   (`mandates.advisor = %me`), and the finalized entries of those fiscal years

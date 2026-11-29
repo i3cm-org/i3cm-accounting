@@ -29,7 +29,9 @@ export const profiles: ProfileDef[] = [
     rights: [
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Mandate"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
-    { sign: "+", art: ["place", "remove"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Mandate", "accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" } ] },
+    { sign: "+", art: ["place", "remove"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Mandate", "accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
+    /* the advisor of a mandate is a carrier; linking it needs read on the carrier */
+    { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
   /** A tax advisor reads the chart of accounts and the fiscal years of their mandates with their finalized entries and lines. */
   { name: "advisor", rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account"], room: "accounting" },
