@@ -319,3 +319,9 @@ fn backfill_makes_the_missing_items_for_the_chief_only() {
     assert_eq!(error_id(&backfill(&f, &json!({})).unwrap_err()), "accounting.not_allowed");
     assert!(f.system_orders.borrow().is_empty());
 }
+
+#[test]
+fn a_clearing_in_fractions_of_a_cent_is_refused_on_the_end_state() {
+    let f = paid(&[("c1", "10.005")], "108.995", "partial");
+    assert_eq!(error_id(&check_clearing(&f, &json!({ "phase": "commit", "id": "c1" })).unwrap_err()), "accounting.bad_clearing");
+}

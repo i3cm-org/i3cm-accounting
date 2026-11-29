@@ -287,9 +287,15 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
     if used > amount || used < 0 {
         return Err(line_exhausted(&line, amount, used));
     }
-    let (_, _, currency, _) = open_of(sys.as_ref(), &item)?;
+    let (total, _, currency, _) = open_of(sys.as_ref(), &item)?;
     if pair_net(sys.as_ref(), &item, &line, &currency)? < 0 {
         return Err(pair_reversed(&item, &line));
+    }
+    if let Some((v, _)) = clearing_of(sys.as_ref(), id, &currency)?
+        && total % CENT == 0
+        && v % CENT != 0
+    {
+        return Err(bad_clearing("the amount has more decimal places than the open item", json!({ "clearing": id })));
     }
     Ok(json!({}))
 }
