@@ -108,6 +108,11 @@ fn sync_writes_nothing_when_nothing_changes() {
     let f = with_item(&[("c1", "50.00")], "69.00", "partial");
     sync_item(&f, &json!({ "phase": "after", "id": "c1", "other": "oi" })).unwrap();
     assert!(f.system_orders.borrow().is_empty());
+    // the right number in the wrong currency is rewritten
+    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["openAmount"] = json!({ "amount": "69.00", "currency": "USD" });
+    sync_item(&f, &json!({ "phase": "after", "id": "c1", "other": "oi" })).unwrap();
+    assert_eq!(f.system_orders.borrow()[0][0]["types"][OPEN_ITEM]["openAmount"], eur("69.00"));
 }
 
 #[test]
@@ -320,7 +325,11 @@ fn the_amounts_of_an_open_item_count_with_their_currency_and_scale() {
     assert_eq!(error_id(&check_item(&f, &update).unwrap_err()), "accounting.item_fixed");
     let mut f = with_item(&[], "119.00", "open");
     f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["amount"] = json!({ "amount": "119.00", "currency": "USD" });
-    assert!(check_item(&f, &update).is_err());
+    assert_eq!(error_id(&check_item(&f, &update).unwrap_err()), "accounting.item_fixed");
+    // refused: the line's amount is missing, so nothing matches it
+    let mut f = with_item(&[], "119.00", "open");
+    f.objects.get_mut("i1").unwrap()["parts"][0]["attributes"].as_object_mut().unwrap().remove("amount");
+    assert_eq!(error_id(&check_item(&f, &update).unwrap_err()), "accounting.item_fixed");
     // refused: open amount or status missing
     for key in ["openAmount", "status"] {
         let mut f = with_item(&[], "119.00", "open");

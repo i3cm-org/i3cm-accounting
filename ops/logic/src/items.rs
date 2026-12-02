@@ -197,8 +197,9 @@ pub fn sync_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let (_, open, currency, status) = open_of(sys.as_ref(), &item)?;
     let view = sys.get(&item)?;
     let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(&item))?;
-    let current = i.get("openAmount").and_then(|m| parse_money(m).ok()).map(|(v, _)| v);
-    if current == Some(open) && i.get("status").and_then(Value::as_str) == Some(status) {
+    // value and currency: a right number in the wrong currency is rewritten as well
+    let current = i.get("openAmount").and_then(|m| parse_money(m).ok());
+    if current.as_ref() == Some(&(open, currency.clone())) && i.get("status").and_then(Value::as_str) == Some(status) {
         return Ok(json!({ "id": item, "status": status }));
     }
     sys.order(&json!([{ "op": "update", "id": item, "types": { OPEN_ITEM: {
