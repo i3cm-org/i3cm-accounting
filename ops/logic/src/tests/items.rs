@@ -306,6 +306,30 @@ fn an_open_item_keeps_the_amounts_of_its_line_and_clearings() {
 }
 
 #[test]
+fn the_amounts_of_an_open_item_count_with_their_currency_and_scale() {
+    let update = json!({ "phase": "commit", "on": "update", "id": "oi" });
+    // accepted: fully cleared; cleared and reversed again; the same amount written with another scale
+    check_item(&with_item(&[("c1", "50.00"), ("c2", "69.00")], "0.00", "cleared"), &update).unwrap();
+    check_item(&with_item(&[("c1", "50.00"), ("c2", "-50.00")], "119.00", "open"), &update).unwrap();
+    let mut f = with_item(&[], "119", "open");
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["amount"] = eur("119");
+    check_item(&f, &update).unwrap();
+    // refused: open amount in another currency, the item's amount in another currency
+    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["openAmount"] = json!({ "amount": "69.00", "currency": "USD" });
+    assert_eq!(error_id(&check_item(&f, &update).unwrap_err()), "accounting.item_fixed");
+    let mut f = with_item(&[], "119.00", "open");
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["amount"] = json!({ "amount": "119.00", "currency": "USD" });
+    assert!(check_item(&f, &update).is_err());
+    // refused: open amount or status missing
+    for key in ["openAmount", "status"] {
+        let mut f = with_item(&[], "119.00", "open");
+        f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"].as_object_mut().unwrap().remove(key);
+        assert_eq!(error_id(&check_item(&f, &update).unwrap_err()), "accounting.item_fixed", "{key}");
+    }
+}
+
+#[test]
 fn the_debtor_and_year_of_a_finalized_entry_stay() {
     let f = ledger();
     for end in ["debtor", "fiscalYear"] {

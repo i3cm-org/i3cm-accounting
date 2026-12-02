@@ -383,7 +383,7 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "accounting.item_fixed",
             409,
             &format!("an open item follows its line, its entry and its clearings: {reason}"),
-            "Correct the debtor before the entry is finalized, a finalized entry with a reversing entry, an open amount with a clearing.",
+            "Open items are written only by the module: correct the debtor before the entry is finalized, a finalized entry with a reversing entry, and what an item still claims with a clearing.",
             json!({ "item": item }),
         )
     };
@@ -400,12 +400,14 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     // the amounts follow the line and the clearings, so a hand-written change by any identity is refused
     let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(&item))?;
+    // value and currency both count; a missing or unreadable amount never matches
     let money_of = |v: Option<&Value>| v.and_then(|m| parse_money(m).ok());
-    if money_of(i.get("amount")) != money_of(part(&lview, LINE).and_then(|l| l.get("amount"))) {
+    let line_amount = money_of(part(&lview, LINE).and_then(|l| l.get("amount")));
+    if line_amount.is_none() || money_of(i.get("amount")) != line_amount {
         return Err(fixed("its amount differs from the amount of its line"));
     }
-    let (_, open, _, status) = open_of(sys.as_ref(), &item)?;
-    if money_of(i.get("openAmount")).map(|(v, _)| v) != Some(open) || i.get("status").and_then(Value::as_str) != Some(status) {
+    let (_, open, currency, status) = open_of(sys.as_ref(), &item)?;
+    if money_of(i.get("openAmount")) != Some((open, currency)) || i.get("status").and_then(Value::as_str) != Some(status) {
         return Err(fixed("its open amount and status follow its clearings"));
     }
     Ok(json!({}))
