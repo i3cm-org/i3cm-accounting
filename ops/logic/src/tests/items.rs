@@ -290,6 +290,22 @@ fn an_open_item_keeps_its_debtor_and_line() {
 }
 
 #[test]
+fn an_open_item_keeps_the_amounts_of_its_line_and_clearings() {
+    // consistent: 50 of 119 cleared
+    let f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    check_item(&f, &json!({ "phase": "commit", "on": "update", "id": "oi" })).unwrap();
+    // open amount and status written by hand
+    for (open, status) in [("0.00", "cleared"), ("69.00", "cleared"), ("119.00", "partial")] {
+        let f = with_item(&[("c1", "50.00")], open, status);
+        assert_eq!(error_id(&check_item(&f, &json!({ "phase": "commit", "on": "update", "id": "oi" })).unwrap_err()), "accounting.item_fixed", "{open} {status}");
+    }
+    // amount differs from the line
+    let mut f = with_item(&[], "100.00", "open");
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["amount"] = eur("100.00");
+    assert_eq!(error_id(&check_item(&f, &json!({ "phase": "commit", "on": "update", "id": "oi" })).unwrap_err()), "accounting.item_fixed");
+}
+
+#[test]
 fn the_debtor_and_year_of_a_finalized_entry_stay() {
     let f = ledger();
     for end in ["debtor", "fiscalYear"] {

@@ -103,6 +103,7 @@ export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", on: "link", end: "fiscalYear", phase: "before", op: "guardLink" },
   { type: "accounting:JournalEntry", on: "unlink", end: "fiscalYear", phase: "before", op: "guardLink" },
   { type: "accounting:OpenItem", on: "create", phase: "commit", op: "checkItem" },
+  { type: "accounting:OpenItem", on: "update", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "link", end: "debtor", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "unlink", end: "debtor", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "link", end: "line", phase: "commit", op: "checkItem" },

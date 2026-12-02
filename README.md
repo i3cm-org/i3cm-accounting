@@ -173,12 +173,14 @@ of the entry, as the module's account:
 Credit lines, debit lines of zero or less, lines on other accounts and drafts make no
 open items.
 
-An open item keeps its line and its debtor. `checkItem` runs at the end of an order
-(phase `commit`) for every open item that was created, or linked or unlinked at `line`
-or `debtor`. It checks the end state: the item has a line, the line belongs to a
-finalized entry, and the debtor of the item is the debtor of that entry (or both have
-none). Otherwise it refuses with `accounting.item_fixed` (409), for every identity. The
-debtor is corrected before the entry is finalized.
+An open item keeps its line, its debtor and its amounts. `checkItem` runs at the end
+of an order (phase `commit`) for every open item that was created or updated, or linked
+or unlinked at `line` or `debtor`. It checks the end state: the item has a line, the
+line belongs to a finalized entry, the debtor of the item is the debtor of that entry
+(or both have none), `amount` is the amount of the line, and `openAmount` and `status`
+match the item's clearings. Otherwise it refuses with `accounting.item_fixed` (409), for
+every identity, a tenant administrator included. The debtor is corrected before the
+entry is finalized; what an item still claims changes only through clearings.
 
 `POST /v1/modules/accounting/ops/backfillOpenItems` with `{ "after"?, "limit"? }` makes
 the missing open items of entries that were finalized before, e.g. before the account

@@ -361,9 +361,10 @@ pub fn guard_clearing(_host: &dyn Host, params: &Value) -> Result<Value, String>
     ))
 }
 
-/// Commit hook on an open item (created, or linked or unlinked at `line` or `debtor`), on the end
-/// state and as the carrier: it belongs to one debit line of a finalized entry and names the same
-/// debtor as that entry. So nobody moves an open item to another debtor or line.
+/// Commit hook on an open item (created, updated, or linked or unlinked at `line` or `debtor`), on
+/// the end state and as the carrier: it belongs to one debit line of a finalized entry, names the same
+/// debtor as that entry, carries the amount of that line, and its open amount and status follow its
+/// clearings. So nobody moves an open item to another debtor or line or writes its amounts by hand.
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
     let sys = host.system()?;
@@ -381,8 +382,8 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
         error(
             "accounting.item_fixed",
             409,
-            &format!("an open item keeps its line and its debtor: {reason}"),
-            "Correct the debtor before the entry is finalized; a finalized entry is corrected with a reversing entry.",
+            &format!("an open item follows its line, its entry and its clearings: {reason}"),
+            "Correct the debtor before the entry is finalized, a finalized entry with a reversing entry, an open amount with a clearing.",
             json!({ "item": item }),
         )
     };
@@ -396,6 +397,16 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     if first_end(&view, "debtor") != first_end(&eview, "debtor") {
         return Err(fixed("its debtor differs from the debtor of its entry"));
+    }
+    // the amounts follow the line and the clearings, so a hand-written change by any identity is refused
+    let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(&item))?;
+    let money_of = |v: Option<&Value>| v.and_then(|m| parse_money(m).ok());
+    if money_of(i.get("amount")) != money_of(part(&lview, LINE).and_then(|l| l.get("amount"))) {
+        return Err(fixed("its amount differs from the amount of its line"));
+    }
+    let (_, open, _, status) = open_of(sys.as_ref(), &item)?;
+    if money_of(i.get("openAmount")).map(|(v, _)| v) != Some(open) || i.get("status").and_then(Value::as_str) != Some(status) {
+        return Err(fixed("its open amount and status follow its clearings"));
     }
     Ok(json!({}))
 }
