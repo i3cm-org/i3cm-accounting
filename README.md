@@ -20,6 +20,8 @@ turned into an application with rights, checks and a user interface, while the f
 same objects. An existing wiki is brought in with one tool, and a mere pile of documents is
 first turned into such a wiki the way agents already do well.
 
+**Quickstart.** One command starts i3cm on your machine: `podman run --rm -it -v $XDG_RUNTIME_DIR/podman/podman.sock:/run/podman.sock ghcr.io/i3cm-org/i3cm-start:<version> up single`. Details, Docker, macOS and Windows, and the start prompts for agents are in [i3cm-start](https://github.com/i3cm-org/i3cm-start).
+
 **Under heavy development.** i3cm is young and moves fast. Interfaces, data formats and module
 contracts are not stable yet, and by design they will change until 1.0. Pin exact versions and
 expect breaking changes.
