@@ -39,7 +39,8 @@ commercial licenses. Apache-2.0 allows both, and its explicit patent grant prote
 uses or contributes to i3cm.
 
 **Contributions welcome.** Ideas, questions, bug reports and code are all welcome. Topics where
-help is especially wanted are collected as Discussions. The wiki explains the concepts.
+help is especially wanted will be collected as Discussions, and a wiki will explain the
+concepts; both are being set up.
 
 **This repository** is the `accounting` module of [i3cm](https://github.com/i3cm-org/i3cm-base).
 Modules bring the business functions, such as tasks, documents and mail. The kernel provides
