@@ -20,7 +20,7 @@ turned into an application with rights, checks and a user interface, while the f
 same objects. An existing wiki is brought in with one tool, and a mere pile of documents is
 first turned into such a wiki the way agents already do well.
 
-**Quickstart.** One command starts i3cm on your machine: `podman run --rm -it -v $XDG_RUNTIME_DIR/podman/podman.sock:/run/podman.sock ghcr.io/i3cm-org/i3cm-start:<version> up single`. Details, Docker, macOS and Windows, and the start prompts for agents are in [i3cm-start](https://github.com/i3cm-org/i3cm-start).
+**Quickstart.** One command starts i3cm on your machine: `podman run --rm -it -v $XDG_RUNTIME_DIR/podman/podman.sock:/run/podman.sock ghcr.io/i3cm-org/i3cm-start:<version> up single`. Details, Docker, macOS and Windows, and the start prompts for agents are in [i3cm-start](https://github.com/i3cm-org/i3cm-start) ([start prompts](https://github.com/i3cm-org/i3cm-start/tree/main/prompts)).
 
 **Under heavy development.** i3cm is young and moves fast. Interfaces, data formats and module
 contracts are not stable yet, and by design they will change until 1.0. Pin exact versions and
@@ -39,8 +39,9 @@ commercial licenses. Apache-2.0 allows both, and its explicit patent grant prote
 uses or contributes to i3cm.
 
 **Contributions welcome.** Ideas, questions, bug reports and code are all welcome. Topics where
-help is especially wanted will be collected as Discussions, and a wiki will explain the
-concepts; both are being set up.
+help is especially wanted are collected in the
+[Discussions](https://github.com/i3cm-org/i3cm-base/discussions). The
+[documentation](https://github.com/i3cm-org/i3cm-base/tree/main/docs) explains the concepts.
 
 **This repository** is the `accounting` module of [i3cm](https://github.com/i3cm-org/i3cm-base).
 Modules bring the business functions, such as tasks, documents and mail. The kernel provides
