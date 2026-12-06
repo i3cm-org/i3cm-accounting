@@ -6,7 +6,10 @@
 use serde_json::{Value, json};
 
 use crate::money::{self, CENT, money, parse_money};
-use crate::{ACCOUNT, CLEARING, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, end_of, error, first_end, is_finalized, param, part};
+use crate::{
+    ACCOUNT, CLEARING, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, end_of, error, first_end,
+    is_finalized, param, part,
+};
 
 fn bad_clearing(reason: &str, params: Value) -> String {
     error(
@@ -19,15 +22,33 @@ fn bad_clearing(reason: &str, params: Value) -> String {
 }
 
 fn not_an_item(id: &str) -> String {
-    error("accounting.not_an_item", 404, "the object is not an open item", "Pass the ID of an accounting:OpenItem.", json!({ "id": id }))
+    error(
+        "accounting.not_an_item",
+        404,
+        "the object is not an open item",
+        "Pass the ID of an accounting:OpenItem.",
+        json!({ "id": id }),
+    )
 }
 
 fn not_readable(what: &str, id: &str) -> String {
-    error("accounting.not_readable", 404, &format!("the {what} cannot be read"), "Ask someone who may read it.", json!({ "part": what, "id": id }))
+    error(
+        "accounting.not_readable",
+        404,
+        &format!("the {what} cannot be read"),
+        "Ask someone who may read it.",
+        json!({ "part": what, "id": id }),
+    )
 }
 
 fn too_large() -> String {
-    error("accounting.too_large", 422, "the amounts are too large", "Split the amounts over several entries.", json!({}))
+    error(
+        "accounting.too_large",
+        422,
+        "the amounts are too large",
+        "Split the amounts over several entries.",
+        json!({}),
+    )
 }
 
 /// Hooks are also operations; called directly, without the kernel's `phase`, they refuse.
@@ -35,7 +56,13 @@ fn hook_only(params: &Value, op: &str) -> Result<(), String> {
     if params.get("phase").and_then(Value::as_str).is_some() {
         return Ok(());
     }
-    Err(error("accounting.hook_only", 400, "this operation runs only as a hook of the module", "Use the module's operations instead.", json!({ "op": op })))
+    Err(error(
+        "accounting.hook_only",
+        400,
+        "this operation runs only as a hook of the module",
+        "Use the module's operations instead.",
+        json!({ "op": op }),
+    ))
 }
 
 fn checked_sum(a: i128, b: i128) -> Result<i128, String> {
@@ -44,36 +71,60 @@ fn checked_sum(a: i128, b: i128) -> Result<i128, String> {
 
 /// The open items a finalized entry is missing, created as the carrier. Returns how many.
 fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
-    let Ok(view) = sys.get(entry) else { return Ok(0) };
-    let Some(e) = part(&view, ENTRY) else { return Ok(0) };
+    let Ok(view) = sys.get(entry) else {
+        return Ok(0);
+    };
+    let Some(e) = part(&view, ENTRY) else {
+        return Ok(0);
+    };
     if !is_finalized(e) {
         return Ok(0);
     }
-    let set = |k: &str| e.get(k).filter(|v| v.as_str().is_some_and(|s| !s.is_empty())).cloned();
-    let due = set("dueDate").or_else(|| set("documentDate")).unwrap_or(Value::Null);
+    let set = |k: &str| {
+        e.get(k)
+            .filter(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+            .cloned()
+    };
+    let due = set("dueDate")
+        .or_else(|| set("documentDate"))
+        .unwrap_or(Value::Null);
     let debtor = first_end(&view, "debtor");
     let room = view["room"].clone();
     let mut ops = vec![];
     for line in end_of(sys, &view, entry, "lines")? {
         let lview = sys.get(&line)?;
-        let Some(l) = part(&lview, LINE) else { continue };
-        if l.get("side").and_then(Value::as_str) != Some("debit") || first_end(&lview, "openItem").is_some() {
+        let Some(l) = part(&lview, LINE) else {
+            continue;
+        };
+        if l.get("side").and_then(Value::as_str) != Some("debit")
+            || first_end(&lview, "openItem").is_some()
+        {
             continue;
         }
         // a debit of zero or less claims nothing and could never be cleared
         if !parse_money(l.get("amount").unwrap_or(&Value::Null)).is_ok_and(|(v, _)| v > 0) {
             continue;
         }
-        let Some(account) = first_end(&lview, "account") else { continue };
+        let Some(account) = first_end(&lview, "account") else {
+            continue;
+        };
         let aview = sys.get(&account)?;
-        if part(&aview, ACCOUNT).and_then(|a| a.get("openItems")).and_then(Value::as_bool) != Some(true) {
+        if part(&aview, ACCOUNT)
+            .and_then(|a| a.get("openItems"))
+            .and_then(Value::as_bool)
+            != Some(true)
+        {
             continue;
         }
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);
         let r = format!("item{}", ops.len());
-        ops.push(json!({ "op": "create", "ref": r, "room": room, "types": { OPEN_ITEM: {
-            "dueDate": due, "amount": amount, "openAmount": amount, "status": "open" } } }));
-        ops.push(json!({ "op": "link", "reference": "accounting:OpenItem.line", "from": r, "to": line }));
+        ops.push(
+            json!({ "op": "create", "ref": r, "room": room, "types": { OPEN_ITEM: {
+            "dueDate": due, "amount": amount, "openAmount": amount, "status": "open" } } }),
+        );
+        ops.push(
+            json!({ "op": "link", "reference": "accounting:OpenItem.line", "from": r, "to": line }),
+        );
         if let Some(d) = &debtor {
             ops.push(json!({ "op": "link", "reference": "accounting:OpenItem.debtor", "from": r, "to": d }));
         }
@@ -89,7 +140,9 @@ fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
 /// has none yet.
 pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "openItems")?;
-    let Some(entry) = param(params, "id") else { return Ok(json!({ "created": 0 })) };
+    let Some(entry) = param(params, "id") else {
+        return Ok(json!({ "created": 0 }));
+    };
     let sys = host.system()?;
     Ok(json!({ "created": open_items_for(sys.as_ref(), entry)? }))
 }
@@ -99,7 +152,12 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
 /// most 500) finalized entries per call, continue with `next`.
 pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let accounts = host.query(ACCOUNT, &json!({ "where": "openItems = true", "limit": 1 }))?;
-    let Some(account) = accounts["items"].as_array().and_then(|a| a.first()).and_then(|i| i["id"].as_str()).map(String::from) else {
+    let Some(account) = accounts["items"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|i| i["id"].as_str())
+        .map(String::from)
+    else {
         return Ok(json!({ "created": 0, "entries": 0, "next": null }));
     };
     if !host.may(&account, &format!("write@{ACCOUNT}"))? {
@@ -111,7 +169,11 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
             json!({}),
         ));
     }
-    let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100).clamp(1, 500);
+    let limit = params
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(100)
+        .clamp(1, 500);
     let mut q = json!({ "where": "status = 'finalized'", "limit": limit });
     if let Some(after) = param(params, "after") {
         q["after"] = json!(after);
@@ -120,7 +182,12 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let page = sys.query(ENTRY, &q)?;
     let mut created = 0;
     let mut entries = 0;
-    for id in page["items"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str()) {
+    for id in page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|i| i["id"].as_str())
+    {
         created += open_items_for(sys.as_ref(), id)?;
         entries += 1;
     }
@@ -128,13 +195,26 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
 }
 
 /// One clearing as `(amount, line)`.
-fn clearing_of(r: &dyn Host, c: &str, currency: &str) -> Result<Option<(i128, Option<String>)>, String> {
+fn clearing_of(
+    r: &dyn Host,
+    c: &str,
+    currency: &str,
+) -> Result<Option<(i128, Option<String>)>, String> {
     let cview = r.get(c).map_err(|_| not_readable("clearing", c))?;
-    let Some(cl) = part(&cview, CLEARING) else { return Ok(None) };
-    let (v, cur) = parse_money(cl.get("amount").unwrap_or(&Value::Null))
-        .map_err(|reason| bad_clearing("a clearing has no valid amount", json!({ "clearing": c, "reason": reason })))?;
+    let Some(cl) = part(&cview, CLEARING) else {
+        return Ok(None);
+    };
+    let (v, cur) = parse_money(cl.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
+        bad_clearing(
+            "a clearing has no valid amount",
+            json!({ "clearing": c, "reason": reason }),
+        )
+    })?;
     if cur != currency {
-        return Err(bad_clearing("other currency", json!({ "clearing": c, "currency": cur, "expected": currency })));
+        return Err(bad_clearing(
+            "other currency",
+            json!({ "clearing": c, "currency": cur, "expected": currency }),
+        ));
     }
     Ok(Some((v, first_end(&cview, "by"))))
 }
@@ -143,8 +223,13 @@ fn clearing_of(r: &dyn Host, c: &str, currency: &str) -> Result<Option<(i128, Op
 pub fn open_of(r: &dyn Host, item: &str) -> Result<(i128, i128, String, &'static str), String> {
     let view = r.get(item).map_err(|_| not_an_item(item))?;
     let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
-    let (amount, currency) = parse_money(i.get("amount").unwrap_or(&Value::Null))
-        .map_err(|reason| bad_clearing("the open item has no valid amount", json!({ "item": item, "reason": reason })))?;
+    let (amount, currency) =
+        parse_money(i.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
+            bad_clearing(
+                "the open item has no valid amount",
+                json!({ "item": item, "reason": reason }),
+            )
+        })?;
     let mut cleared = 0i128;
     for c in end_of(r, &view, item, "clearings")? {
         if let Some((v, _)) = clearing_of(r, &c, &currency)? {
@@ -161,7 +246,13 @@ pub fn open_of(r: &dyn Host, item: &str) -> Result<(i128, i128, String, &'static
             json!({ "item": item, "amount": money::format_decimal(amount), "cleared": money::format_decimal(cleared) }),
         ));
     }
-    let status = if open == 0 { "cleared" } else if open == amount { "open" } else { "partial" };
+    let status = if open == 0 {
+        "cleared"
+    } else if open == amount {
+        "open"
+    } else {
+        "partial"
+    };
     Ok((amount, open, currency, status))
 }
 
@@ -187,23 +278,32 @@ pub fn sync_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut item = None;
     for key in ["other", "id"] {
         if let Some(id) = param(params, key)
-            && sys.get(id).ok().is_some_and(|v| part(&v, OPEN_ITEM).is_some())
+            && sys
+                .get(id)
+                .ok()
+                .is_some_and(|v| part(&v, OPEN_ITEM).is_some())
         {
             item = Some(id.to_string());
             break;
         }
     }
-    let Some(item) = item else { return Ok(json!({})) };
+    let Some(item) = item else {
+        return Ok(json!({}));
+    };
     let (_, open, currency, status) = open_of(sys.as_ref(), &item)?;
     let view = sys.get(&item)?;
     let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(&item))?;
     // value and currency: a right number in the wrong currency is rewritten as well
     let current = i.get("openAmount").and_then(|m| parse_money(m).ok());
-    if current.as_ref() == Some(&(open, currency.clone())) && i.get("status").and_then(Value::as_str) == Some(status) {
+    if current.as_ref() == Some(&(open, currency.clone()))
+        && i.get("status").and_then(Value::as_str) == Some(status)
+    {
         return Ok(json!({ "id": item, "status": status }));
     }
-    sys.order(&json!([{ "op": "update", "id": item, "types": { OPEN_ITEM: {
-        "openAmount": money(open, &currency), "status": status } } }]))?;
+    sys.order(
+        &json!([{ "op": "update", "id": item, "types": { OPEN_ITEM: {
+        "openAmount": money(open, &currency), "status": status } } }]),
+    )?;
     Ok(json!({ "id": item, "status": status }))
 }
 
@@ -212,9 +312,15 @@ fn check_fit(r: &dyn Host, item: &str, line: &str) -> Result<(), String> {
     let p = json!({ "item": item, "line": line });
     let iview = r.get(item).map_err(|_| not_an_item(item))?;
     let i = part(&iview, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
-    let (_, currency) = parse_money(i.get("amount").unwrap_or(&Value::Null)).map_err(|_| bad_clearing("the open item has no valid amount", p.clone()))?;
-    let item_line = first_end(&iview, "line").ok_or_else(|| bad_clearing("the open item has no line", p.clone()))?;
-    let item_account = first_end(&r.get(&item_line).map_err(|_| not_readable("line of the open item", &item_line))?, "account");
+    let (_, currency) = parse_money(i.get("amount").unwrap_or(&Value::Null))
+        .map_err(|_| bad_clearing("the open item has no valid amount", p.clone()))?;
+    let item_line = first_end(&iview, "line")
+        .ok_or_else(|| bad_clearing("the open item has no line", p.clone()))?;
+    let item_account = first_end(
+        &r.get(&item_line)
+            .map_err(|_| not_readable("line of the open item", &item_line))?,
+        "account",
+    );
     let lview = r.get(line).map_err(|_| not_readable("credit line", line))?;
     let l = part(&lview, LINE).ok_or_else(|| bad_clearing("not a journal line", p.clone()))?;
     if l.get("side").and_then(Value::as_str) != Some("credit") {
@@ -223,12 +329,16 @@ fn check_fit(r: &dyn Host, item: &str, line: &str) -> Result<(), String> {
     if item_account.is_none() || first_end(&lview, "account") != item_account {
         return Err(bad_clearing("other account", p));
     }
-    let entry = first_end(&lview, "entry").ok_or_else(|| bad_clearing("the line has no entry", p.clone()))?;
-    let eview = r.get(&entry).map_err(|_| not_readable("entry of the credit line", &entry))?;
+    let entry = first_end(&lview, "entry")
+        .ok_or_else(|| bad_clearing("the line has no entry", p.clone()))?;
+    let eview = r
+        .get(&entry)
+        .map_err(|_| not_readable("entry of the credit line", &entry))?;
     if !part(&eview, ENTRY).is_some_and(is_finalized) {
         return Err(bad_clearing("the entry of the line is not finalized", p));
     }
-    let (_, cur) = parse_money(l.get("amount").unwrap_or(&Value::Null)).map_err(|_| bad_clearing("the line has no valid amount", p.clone()))?;
+    let (_, cur) = parse_money(l.get("amount").unwrap_or(&Value::Null))
+        .map_err(|_| bad_clearing("the line has no valid amount", p.clone()))?;
     if cur != currency {
         return Err(bad_clearing("other currency", p));
     }
@@ -238,8 +348,12 @@ fn check_fit(r: &dyn Host, item: &str, line: &str) -> Result<(), String> {
 /// The amount of a credit line and what its clearings already settle.
 fn line_use(r: &dyn Host, line: &str) -> Result<(i128, i128), String> {
     let view = r.get(line).map_err(|_| not_readable("credit line", line))?;
-    let (amount, currency) = parse_money(part(&view, LINE).and_then(|l| l.get("amount")).unwrap_or(&Value::Null))
-        .map_err(|_| bad_clearing("the line has no valid amount", json!({ "line": line })))?;
+    let (amount, currency) = parse_money(
+        part(&view, LINE)
+            .and_then(|l| l.get("amount"))
+            .unwrap_or(&Value::Null),
+    )
+    .map_err(|_| bad_clearing("the line has no valid amount", json!({ "line": line })))?;
     let mut used = 0i128;
     for c in end_of(r, &view, line, "clearings")? {
         if let Some((v, _)) = clearing_of(r, &c, &currency)? {
@@ -274,14 +388,19 @@ fn pair_reversed(item: &str, line: &str) -> String {
 /// reverses more than it cleared.
 pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkClearing")?;
-    let Some(id) = param(params, "id") else { return Ok(json!({})) };
+    let Some(id) = param(params, "id") else {
+        return Ok(json!({}));
+    };
     let sys = host.system()?;
     let view = sys.get(id).map_err(|_| not_readable("clearing", id))?;
     if part(&view, CLEARING).is_none() {
         return Ok(json!({}));
     }
     let (Some(item), Some(line)) = (first_end(&view, "item"), first_end(&view, "by")) else {
-        return Err(bad_clearing("it needs an open item and a credit line", json!({ "clearing": id })));
+        return Err(bad_clearing(
+            "it needs an open item and a credit line",
+            json!({ "clearing": id }),
+        ));
     };
     check_fit(sys.as_ref(), &item, &line)?;
     let (amount, used) = line_use(sys.as_ref(), &line)?;
@@ -296,7 +415,10 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
         && total % CENT == 0
         && v % CENT != 0
     {
-        return Err(bad_clearing("the amount has more decimal places than the open item", json!({ "clearing": id })));
+        return Err(bad_clearing(
+            "the amount has more decimal places than the open item",
+            json!({ "clearing": id }),
+        ));
     }
     Ok(json!({}))
 }
@@ -305,20 +427,37 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
 /// an amount, the smaller of what the item still claims and what the line has left.
 pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let (Some(item), Some(line)) = (param(params, "item"), param(params, "line")) else {
-        return Err(error("accounting.missing_id", 400, "the operation needs the open item and the line", "Pass {\"item\": \"<open item>\", \"line\": \"<credit line>\"}.", json!({})));
+        return Err(error(
+            "accounting.missing_id",
+            400,
+            "the operation needs the open item and the line",
+            "Pass {\"item\": \"<open item>\", \"line\": \"<credit line>\"}.",
+            json!({}),
+        ));
     };
     let (total, open, currency, _) = open_of(host, item)?;
     check_fit(host, item, line)?;
     let (line_amount, used) = line_use(host, line)?;
     let amount = match params.get("amount").filter(|v| !v.is_null()) {
-        Some(v) => money::parse_value(v).map_err(|r| bad_clearing("the amount is not a decimal number", json!({ "amount": v, "reason": r })))?,
+        Some(v) => money::parse_value(v).map_err(|r| {
+            bad_clearing(
+                "the amount is not a decimal number",
+                json!({ "amount": v, "reason": r }),
+            )
+        })?,
         None => open.min(line_amount - used),
     };
     if amount == 0 {
-        return Err(bad_clearing("nothing to clear: the amount is zero, or the item or the line is settled", json!({ "item": item, "line": line })));
+        return Err(bad_clearing(
+            "nothing to clear: the amount is zero, or the item or the line is settled",
+            json!({ "item": item, "line": line }),
+        ));
     }
     if total % CENT == 0 && amount % CENT != 0 {
-        return Err(bad_clearing("the amount has more decimal places than the open item", json!({ "item": item, "amount": money::format_decimal(amount) })));
+        return Err(bad_clearing(
+            "the amount has more decimal places than the open item",
+            json!({ "item": item, "amount": money::format_decimal(amount) }),
+        ));
     }
     // a positive amount settles at most what is open; a negative one reverses at most what was cleared
     if open - amount < 0 || open - amount > total {
@@ -347,7 +486,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
         { "op": "link", "reference": "accounting:Clearing.item", "from": "c", "to": item },
         { "op": "link", "reference": "accounting:Clearing.by", "from": "c", "to": line },
     ]))?;
-    Ok(json!({ "clearing": created.get("c").cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }))
+    Ok(
+        json!({ "clearing": created.get("c").cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }),
+    )
 }
 
 /// Hook before `update` and `delete` of a clearing and before `unlink` at its ends: clearings are
@@ -372,13 +513,18 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut item = None;
     for key in ["id", "other"] {
         if let Some(id) = param(params, key)
-            && sys.get(id).ok().is_some_and(|v| part(&v, OPEN_ITEM).is_some())
+            && sys
+                .get(id)
+                .ok()
+                .is_some_and(|v| part(&v, OPEN_ITEM).is_some())
         {
             item = Some(id.to_string());
             break;
         }
     }
-    let Some(item) = item else { return Ok(json!({})) };
+    let Some(item) = item else {
+        return Ok(json!({}));
+    };
     let fixed = |reason: &str| {
         error(
             "accounting.item_fixed",
@@ -408,7 +554,9 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
         return Err(fixed("its amount differs from the amount of its line"));
     }
     let (_, open, currency, status) = open_of(sys.as_ref(), &item)?;
-    if money_of(i.get("openAmount")) != Some((open, currency)) || i.get("status").and_then(Value::as_str) != Some(status) {
+    if money_of(i.get("openAmount")) != Some((open, currency))
+        || i.get("status").and_then(Value::as_str) != Some(status)
+    {
         return Err(fixed("its open amount and status follow its clearings"));
     }
     Ok(json!({}))

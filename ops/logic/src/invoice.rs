@@ -7,7 +7,10 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 use crate::money::{self, format_decimal, parse_money, parse_value, round_cents};
-use crate::{ACCOUNT, DEBTOR, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, PERSON, end_of, error, first_end, param, part};
+use crate::{
+    ACCOUNT, DEBTOR, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, PERSON, end_of, error, first_end, param,
+    part,
+};
 
 /// Categories that carry no VAT and need a reason.
 const EXEMPT: [&str; 4] = ["E", "AE", "G", "O"];
@@ -52,42 +55,95 @@ fn item_of(host: &dyn Host, id: &str) -> Result<String, String> {
             json!({ "id": id, "openItems": items }),
         ));
     }
-    Err(error("accounting.not_an_item", 404, "the object is not an open item", "Pass the ID of an accounting:OpenItem.", json!({ "id": id })))
+    Err(error(
+        "accounting.not_an_item",
+        404,
+        "the object is not an open item",
+        "Pass the ID of an accounting:OpenItem.",
+        json!({ "id": id }),
+    ))
 }
 
 /// Copy the non-blank text attributes `keys` of `from` into `to`, renamed by `(from, to)`.
 fn copy(to: &mut Map<String, Value>, from: &Map<String, Value>, keys: &[(&str, &str)]) {
     for (k, name) in keys {
-        if let Some(v) = from.get(*k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(v) = from
+            .get(*k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             to.insert((*name).to_string(), json!(v));
         }
     }
 }
 
 fn text<'a>(m: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    m.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+    m.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 /// The one issuer of the tenant.
 fn issuer(host: &dyn Host) -> Result<Map<String, Value>, String> {
     let page = host.query(ISSUER, &json!({ "where": "name.exists()", "limit": 2 }))?;
-    let ids: Vec<String> = page["items"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str().map(String::from)).collect();
+    let ids: Vec<String> = page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|i| i["id"].as_str().map(String::from))
+        .collect();
     match ids.as_slice() {
-        [] => Err(unprocessable("accounting.no_issuer", "there is no issuer of invoices", "Create the accounting:Issuer with the data of the seller.", json!({}))),
+        [] => Err(unprocessable(
+            "accounting.no_issuer",
+            "there is no issuer of invoices",
+            "Create the accounting:Issuer with the data of the seller.",
+            json!({}),
+        )),
         [id] => {
             let view = host.get(id).map_err(|_| not_readable("issuer", id))?;
-            part(&view, ISSUER).cloned().ok_or_else(|| not_readable("issuer", id))
+            part(&view, ISSUER)
+                .cloned()
+                .ok_or_else(|| not_readable("issuer", id))
         }
-        _ => Err(unprocessable("accounting.issuer_ambiguous", "there is more than one issuer of invoices", "Keep exactly one accounting:Issuer.", json!({ "issuers": ids }))),
+        _ => Err(unprocessable(
+            "accounting.issuer_ambiguous",
+            "there is more than one issuer of invoices",
+            "Keep exactly one accounting:Issuer.",
+            json!({ "issuers": ids }),
+        )),
     }
 }
 
 fn seller(i: &Map<String, Value>) -> Value {
     let mut s = Map::new();
-    copy(&mut s, i, &[("name", "name"), ("street", "street"), ("postcode", "postcode"), ("city", "city"), ("country", "country"),
-        ("vatId", "vatId"), ("taxNumber", "taxNumber"), ("registration", "registration"), ("sellerId", "id"), ("email", "email")]);
+    copy(
+        &mut s,
+        i,
+        &[
+            ("name", "name"),
+            ("street", "street"),
+            ("postcode", "postcode"),
+            ("city", "city"),
+            ("country", "country"),
+            ("vatId", "vatId"),
+            ("taxNumber", "taxNumber"),
+            ("registration", "registration"),
+            ("sellerId", "id"),
+            ("email", "email"),
+        ],
+    );
     let mut contact = Map::new();
-    copy(&mut contact, i, &[("contactName", "name"), ("contactPhone", "phone"), ("contactEmail", "email")]);
+    copy(
+        &mut contact,
+        i,
+        &[
+            ("contactName", "name"),
+            ("contactPhone", "phone"),
+            ("contactEmail", "email"),
+        ],
+    );
     if !contact.is_empty() {
         s.insert("contact".into(), Value::Object(contact));
     }
@@ -95,14 +151,37 @@ fn seller(i: &Map<String, Value>) -> Value {
 }
 
 fn buyer(host: &dyn Host, debtor: &str) -> Result<Value, String> {
-    let view = host.get(debtor).map_err(|_| not_readable("debtor", debtor))?;
+    let view = host
+        .get(debtor)
+        .map_err(|_| not_readable("debtor", debtor))?;
     let d = part(&view, DEBTOR).ok_or_else(|| not_readable("debtor", debtor))?;
     let mut b = Map::new();
-    let person = part(&view, PERSON).map(|p| [text(p, "firstName"), text(p, "lastName")].into_iter().flatten().collect::<Vec<_>>().join(" "));
-    let name = text(d, "name").map(String::from).or(person).filter(|n| !n.is_empty()).ok_or_else(|| not_readable("name of the debtor", debtor))?;
+    let person = part(&view, PERSON).map(|p| {
+        [text(p, "firstName"), text(p, "lastName")]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    let name = text(d, "name")
+        .map(String::from)
+        .or(person)
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| not_readable("name of the debtor", debtor))?;
     b.insert("name".into(), json!(name));
-    copy(&mut b, d, &[("street", "street"), ("postcode", "postcode"), ("city", "city"), ("country", "country"),
-        ("vatId", "vatId"), ("number", "number"), ("email", "email")]);
+    copy(
+        &mut b,
+        d,
+        &[
+            ("street", "street"),
+            ("postcode", "postcode"),
+            ("city", "city"),
+            ("country", "country"),
+            ("vatId", "vatId"),
+            ("number", "number"),
+            ("email", "email"),
+        ],
+    );
     Ok(Value::Object(b))
 }
 
@@ -116,23 +195,55 @@ struct Position {
     account_name: String,
 }
 
-fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, entry_text: Option<&str>, currency: &str) -> Result<Option<Position>, String> {
-    let aview = host.get(account).map_err(|_| not_readable("account", account))?;
+fn position(
+    host: &dyn Host,
+    line: &str,
+    l: &Map<String, Value>,
+    account: &str,
+    entry_text: Option<&str>,
+    currency: &str,
+) -> Result<Option<Position>, String> {
+    let aview = host
+        .get(account)
+        .map_err(|_| not_readable("account", account))?;
     let a = part(&aview, ACCOUNT).ok_or_else(|| not_readable("account", account))?;
     if a.get("kind").and_then(Value::as_str) != Some("revenue") {
         return Ok(None);
     }
     let (value, cur) = parse_money(l.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
-        error("accounting.bad_line", 422, "a line has no valid amount", "Give every line an amount.", json!({ "line": line, "reason": reason }))
+        error(
+            "accounting.bad_line",
+            422,
+            "a line has no valid amount",
+            "Give every line an amount.",
+            json!({ "line": line, "reason": reason }),
+        )
     })?;
     if value <= 0 {
-        return Err(error("accounting.bad_line", 422, "a revenue line is not positive; credit notes are not invoiced", "Invoice positive revenue; correct with a reversing entry.", json!({ "line": line })));
+        return Err(error(
+            "accounting.bad_line",
+            422,
+            "a revenue line is not positive; credit notes are not invoiced",
+            "Invoice positive revenue; correct with a reversing entry.",
+            json!({ "line": line }),
+        ));
     }
     if value % 10i128.pow(money::SCALE - 6) != 0 {
-        return Err(error("accounting.bad_line", 422, "a revenue line has more than 6 decimal places", "Invoice amounts with at most 6 decimal places.", json!({ "line": line })));
+        return Err(error(
+            "accounting.bad_line",
+            422,
+            "a revenue line has more than 6 decimal places",
+            "Invoice amounts with at most 6 decimal places.",
+            json!({ "line": line }),
+        ));
     }
     if cur != currency {
-        return Err(unprocessable("accounting.mixed_currencies", "the lines of the invoice are in another currency than the open item", "Invoice one currency per entry.", json!({ "line": line, "currency": cur, "expected": currency })));
+        return Err(unprocessable(
+            "accounting.mixed_currencies",
+            "the lines of the invoice are in another currency than the open item",
+            "Invoice one currency per entry.",
+            json!({ "line": line, "currency": cur, "expected": currency }),
+        ));
     }
     let number = a.get("number").cloned().unwrap_or(Value::Null);
     let no_category = |what: &str| {
@@ -143,7 +254,9 @@ fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, 
             json!({ "account": account, "number": number }),
         )
     };
-    let category = text(a, "vatCategory").ok_or_else(|| no_category("VAT category"))?.to_string();
+    let category = text(a, "vatCategory")
+        .ok_or_else(|| no_category("VAT category"))?
+        .to_string();
     let rate = match a.get("vatRate").filter(|v| !v.is_null()) {
         Some(v) => parse_value(v).map_err(|_| no_category("valid VAT rate"))?,
         None if category == "S" => return Err(no_category("VAT rate")),
@@ -162,7 +275,9 @@ fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, 
     Ok(Some(Position {
         value,
         reason: text(a, "exemptionReason").map(String::from),
-        name: entry_text.map(String::from).unwrap_or_else(|| account_name.clone()),
+        name: entry_text
+            .map(String::from)
+            .unwrap_or_else(|| account_name.clone()),
         account_name,
         category,
         rate,
@@ -172,27 +287,66 @@ fn position(host: &dyn Host, line: &str, l: &Map<String, Value>, account: &str, 
 /// Operation `invoiceData` (`{id}`: an open item, or an entry with exactly one open item).
 pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(id) = param(params, "id") else {
-        return Err(error("accounting.missing_id", 400, "the operation needs the open item's id", "Pass {\"id\": \"<open item>\"}.", json!({})));
+        return Err(error(
+            "accounting.missing_id",
+            400,
+            "the operation needs the open item's id",
+            "Pass {\"id\": \"<open item>\"}.",
+            json!({}),
+        ));
     };
     let item = item_of(host, id)?;
-    let iview = host.get(&item).map_err(|_| not_readable("open item", &item))?;
-    let it = part(&iview, OPEN_ITEM).ok_or_else(|| not_readable("open item", &item))?.clone();
-    let (amount, currency) = parse_money(it.get("amount").unwrap_or(&Value::Null))
-        .map_err(|reason| error("accounting.bad_line", 422, "the open item has no valid amount", "Report this to the operator.", json!({ "item": item, "reason": reason })))?;
+    let iview = host
+        .get(&item)
+        .map_err(|_| not_readable("open item", &item))?;
+    let it = part(&iview, OPEN_ITEM)
+        .ok_or_else(|| not_readable("open item", &item))?
+        .clone();
+    let (amount, currency) =
+        parse_money(it.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
+            error(
+                "accounting.bad_line",
+                422,
+                "the open item has no valid amount",
+                "Report this to the operator.",
+                json!({ "item": item, "reason": reason }),
+            )
+        })?;
     let line = first_end(&iview, "line").ok_or_else(|| not_readable("line", &item))?;
     let lview = host.get(&line).map_err(|_| not_readable("line", &line))?;
     let entry = first_end(&lview, "entry").ok_or_else(|| not_readable("entry", &line))?;
-    let eview = host.get(&entry).map_err(|_| not_readable("entry", &entry))?;
-    let e = part(&eview, ENTRY).ok_or_else(|| not_readable("entry", &entry))?.clone();
+    let eview = host
+        .get(&entry)
+        .map_err(|_| not_readable("entry", &entry))?;
+    let e = part(&eview, ENTRY)
+        .ok_or_else(|| not_readable("entry", &entry))?
+        .clone();
     let number = text(&e, "documentNumber").ok_or_else(|| {
-        unprocessable("accounting.no_document_number", "the entry has no document number", "Give the entry a document number; it becomes the invoice number.", json!({ "entry": entry }))
+        unprocessable(
+            "accounting.no_document_number",
+            "the entry has no document number",
+            "Give the entry a document number; it becomes the invoice number.",
+            json!({ "entry": entry }),
+        )
     })?;
     if number.contains('\n') {
-        return Err(unprocessable("accounting.no_document_number", "the document number spans several lines", "Use a document number on one line.", json!({ "entry": entry })));
+        return Err(unprocessable(
+            "accounting.no_document_number",
+            "the document number spans several lines",
+            "Use a document number on one line.",
+            json!({ "entry": entry }),
+        ));
     }
-    let debtor = first_end(&iview, "debtor").or_else(|| first_end(&eview, "debtor")).ok_or_else(|| {
-        unprocessable("accounting.no_debtor", "the open item has no debtor", "Link the entry to the debtor (accounting:Debtor) before it is finalized.", json!({ "item": item }))
-    })?;
+    let debtor = first_end(&iview, "debtor")
+        .or_else(|| first_end(&eview, "debtor"))
+        .ok_or_else(|| {
+            unprocessable(
+                "accounting.no_debtor",
+                "the open item has no debtor",
+                "Link the entry to the debtor (accounting:Debtor) before it is finalized.",
+                json!({ "item": item }),
+            )
+        })?;
     let iss = issuer(host)?;
 
     let entry_text = text(&e, "text");
@@ -203,13 +357,20 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         if lp.get("side").and_then(Value::as_str) != Some("credit") {
             continue;
         }
-        let Some(account) = first_end(&v, "account") else { continue };
+        let Some(account) = first_end(&v, "account") else {
+            continue;
+        };
         if let Some(p) = position(host, &l, lp, &account, entry_text, &currency)? {
             positions.push(p);
         }
     }
     if positions.is_empty() {
-        return Err(unprocessable("accounting.no_lines", "the entry has no credit line on a revenue account", "Book the revenue on accounts of the kind revenue.", json!({ "entry": entry })));
+        return Err(unprocessable(
+            "accounting.no_lines",
+            "the entry has no credit line on a revenue account",
+            "Book the revenue on accounts of the kind revenue.",
+            json!({ "entry": entry }),
+        ));
     }
     if positions.iter().any(|p| p.category == "O") && positions.iter().any(|p| p.category != "O") {
         return Err(unprocessable(
@@ -225,7 +386,14 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut reasons: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for p in &positions {
         let g = groups.entry((p.category.clone(), p.rate)).or_insert(0);
-        *g = g.checked_add(round_cents(p.value)).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
+        *g = g.checked_add(round_cents(p.value)).ok_or_else(|| {
+            unprocessable(
+                "accounting.too_large",
+                "the amounts of the invoice are too large",
+                "Split the invoice.",
+                json!({ "entry": entry }),
+            )
+        })?;
         if EXEMPT.contains(&p.category.as_str()) {
             let r = reasons.entry(p.category.clone()).or_default();
             match &p.reason {
@@ -244,8 +412,25 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     let mut gross = 0i128;
     for ((_, rate), base) in &groups {
-        let tax = money::vat(*base, *rate).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
-        gross = gross.checked_add(*base).and_then(|g| g.checked_add(tax)).ok_or_else(|| unprocessable("accounting.too_large", "the amounts of the invoice are too large", "Split the invoice.", json!({ "entry": entry })))?;
+        let tax = money::vat(*base, *rate).ok_or_else(|| {
+            unprocessable(
+                "accounting.too_large",
+                "the amounts of the invoice are too large",
+                "Split the invoice.",
+                json!({ "entry": entry }),
+            )
+        })?;
+        gross = gross
+            .checked_add(*base)
+            .and_then(|g| g.checked_add(tax))
+            .ok_or_else(|| {
+                unprocessable(
+                    "accounting.too_large",
+                    "the amounts of the invoice are too large",
+                    "Split the invoice.",
+                    json!({ "entry": entry }),
+                )
+            })?;
     }
     if gross != amount {
         return Err(unprocessable(
@@ -268,7 +453,12 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         invoice["period"] = json!({ "start": start, "end": end });
     }
     if !reasons.is_empty() {
-        invoice["exemptionReasons"] = Value::Object(reasons.into_iter().map(|(c, r)| (c, json!(r.join("; ")))).collect());
+        invoice["exemptionReasons"] = Value::Object(
+            reasons
+                .into_iter()
+                .map(|(c, r)| (c, json!(r.join("; "))))
+                .collect(),
+        );
     }
     let lines: Vec<Value> = positions
         .iter()
@@ -298,7 +488,11 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
 }
 
 /// The rules of EN 16931 on the parties that the data decide, checked before a job is made.
-fn check_parties(iss: &Map<String, Value>, buyer: &Value, groups: &BTreeMap<(String, i128), i128>) -> Result<(), String> {
+fn check_parties(
+    iss: &Map<String, Value>,
+    buyer: &Value,
+    groups: &BTreeMap<(String, i128), i128>,
+) -> Result<(), String> {
     let has = |k: &str| text(iss, k).is_some();
     let incomplete = |rule: &str, what: &str| {
         unprocessable(
@@ -309,8 +503,12 @@ fn check_parties(iss: &Map<String, Value>, buyer: &Value, groups: &BTreeMap<(Str
         )
     };
     let categories: Vec<&str> = groups.keys().map(|(c, _)| c.as_str()).collect();
-    if categories.iter().any(|c| ["S", "Z", "E"].contains(c)) && !has("vatId") && !has("taxNumber") {
-        return Err(incomplete("BR-S-02, BR-Z-02, BR-E-02", "a VAT identifier or a tax number"));
+    if categories.iter().any(|c| ["S", "Z", "E"].contains(c)) && !has("vatId") && !has("taxNumber")
+    {
+        return Err(incomplete(
+            "BR-S-02, BR-Z-02, BR-E-02",
+            "a VAT identifier or a tax number",
+        ));
     }
     if categories.contains(&"AE") {
         if !has("vatId") && !has("taxNumber") {
@@ -331,11 +529,25 @@ fn check_parties(iss: &Map<String, Value>, buyer: &Value, groups: &BTreeMap<(Str
     // with O the VAT identifier does not count
     let vat_counts = !categories.contains(&"O");
     if !has("sellerId") && !has("registration") && !(vat_counts && has("vatId")) {
-        return Err(incomplete("BR-CO-26", "a seller identifier, a registration or a VAT identifier"));
+        return Err(incomplete(
+            "BR-CO-26",
+            "a seller identifier, a registration or a VAT identifier",
+        ));
     }
-    let ids = ["vatId", "taxNumber", "registration", "sellerId", "bic", "accountName"].map(|k| (k, text(iss, k)));
+    let ids = [
+        "vatId",
+        "taxNumber",
+        "registration",
+        "sellerId",
+        "bic",
+        "accountName",
+    ]
+    .map(|k| (k, text(iss, k)));
     check_identifiers(&ids)?;
-    check_identifiers(&[("buyer.number", buyer["number"].as_str()), ("buyer.vatId", buyer["vatId"].as_str())])
+    check_identifiers(&[
+        ("buyer.number", buyer["number"].as_str()),
+        ("buyer.vatId", buyer["vatId"].as_str()),
+    ])
 }
 
 /// Identifiers are written on one line and are at most 200 characters long.

@@ -54,7 +54,11 @@ pub(crate) fn part<'a>(view: &'a Value, t: &str) -> Option<&'a Map<String, Value
 }
 
 pub(crate) fn first_end(view: &Value, end: &str) -> Option<String> {
-    view["references"][end].as_array()?.first()?.as_str().map(String::from)
+    view["references"][end]
+        .as_array()?
+        .first()?
+        .as_str()
+        .map(String::from)
 }
 
 pub(crate) fn all_ends(host: &dyn Host, id: &str, end: &str) -> Result<Vec<String>, String> {
@@ -69,12 +73,26 @@ pub(crate) fn all_ends(host: &dyn Host, id: &str, end: &str) -> Result<Vec<Strin
     }
 }
 
-pub(crate) fn end_of(host: &dyn Host, view: &Value, id: &str, end: &str) -> Result<Vec<String>, String> {
-    let truncated = view["referencesTruncated"].as_array().is_some_and(|a| a.iter().any(|e| e == end));
+pub(crate) fn end_of(
+    host: &dyn Host,
+    view: &Value,
+    id: &str,
+    end: &str,
+) -> Result<Vec<String>, String> {
+    let truncated = view["referencesTruncated"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|e| e == end));
     if truncated {
         return all_ends(host, id, end);
     }
-    Ok(view["references"][end].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default())
+    Ok(view["references"][end]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default())
 }
 
 pub(crate) fn is_finalized(entry: &Map<String, Value>) -> bool {
@@ -107,7 +125,9 @@ fn entry_of(host: &dyn Host, id: &str) -> Option<String> {
 /// Refuse when the entry is finalized. An entry the identity cannot read is left to the kernel's
 /// rights check.
 fn refuse_if_finalized(host: &dyn Host, entry: &str) -> Result<(), String> {
-    let Ok(view) = host.get(entry) else { return Ok(()) };
+    let Ok(view) = host.get(entry) else {
+        return Ok(());
+    };
     match part(&view, ENTRY) {
         Some(e) if is_finalized(e) => Err(finalized_error(entry)),
         _ => Ok(()),
@@ -121,7 +141,9 @@ pub(crate) fn param<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
 /// Hook `before` on `update`, `delete` and `content` of an entry and on `update` and `delete` of a
 /// line: refuse when the entry is finalized before the change.
 pub fn guard_finalized(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    let Some(id) = param(params, "id") else { return Ok(json!({})) };
+    let Some(id) = param(params, "id") else {
+        return Ok(json!({}));
+    };
     if let Some(entry) = entry_of(host, id) {
         refuse_if_finalized(host, &entry)?;
     }
@@ -146,9 +168,17 @@ fn amounts(host: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Amount>, St
     let mut out = vec![];
     for line in end_of(host, view, entry, "lines")? {
         let lview = host.get(&line)?;
-        let Some(l) = part(&lview, LINE) else { continue };
+        let Some(l) = part(&lview, LINE) else {
+            continue;
+        };
         let amount = Amount::from_line(l).map_err(|reason| {
-            error("accounting.bad_line", 422, "a line has no valid side or amount", "Give every line a side and an amount.", json!({ "line": line, "reason": reason }))
+            error(
+                "accounting.bad_line",
+                422,
+                "a line has no valid side or amount",
+                "Give every line a side and an amount.",
+                json!({ "line": line, "reason": reason }),
+            )
         })?;
         out.push(amount);
     }
@@ -157,8 +187,12 @@ fn amounts(host: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Amount>, St
 
 /// Check one entry on the end state of the order.
 pub fn check_one(host: &dyn Host, entry: &str) -> Result<(), String> {
-    let Ok(view) = host.get(entry) else { return Ok(()) };
-    let Some(e) = part(&view, ENTRY) else { return Ok(()) };
+    let Ok(view) = host.get(entry) else {
+        return Ok(());
+    };
+    let Some(e) = part(&view, ENTRY) else {
+        return Ok(());
+    };
     if let Some(year) = first_end(&view, "fiscalYear")
         && let Ok(yview) = host.get(&year)
         && let Some(y) = part(&yview, YEAR)
@@ -221,14 +255,32 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
 /// it was read. The commit hook checks the balance.
 pub fn finalize(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(id) = param(params, "id") else {
-        return Err(error("accounting.missing_id", 400, "the operation needs the entry's id", "Pass {\"id\": \"<journal entry>\"}.", json!({})));
+        return Err(error(
+            "accounting.missing_id",
+            400,
+            "the operation needs the entry's id",
+            "Pass {\"id\": \"<journal entry>\"}.",
+            json!({}),
+        ));
     };
     let view = host.get(id)?;
     let Some(e) = part(&view, ENTRY) else {
-        return Err(error("accounting.not_an_entry", 404, "the object is not a journal entry", "Pass the ID of an accounting:JournalEntry.", json!({ "id": id })));
+        return Err(error(
+            "accounting.not_an_entry",
+            404,
+            "the object is not a journal entry",
+            "Pass the ID of an accounting:JournalEntry.",
+            json!({ "id": id }),
+        ));
     };
     if is_finalized(e) {
-        return Err(error("accounting.already_finalized", 409, "the journal entry is already finalized", "Nothing to do.", json!({ "id": id })));
+        return Err(error(
+            "accounting.already_finalized",
+            409,
+            "the journal entry is already finalized",
+            "Nothing to do.",
+            json!({ "id": id }),
+        ));
     }
     if !host.may(id, &format!("write@{ENTRY}"))? {
         return Err(error(

@@ -33,8 +33,16 @@ pub fn parse_decimal(s: &str) -> Result<i128, String> {
     if int.len() > 24 {
         return Err(format!("too large: {s:?}"));
     }
-    let int: i128 = if int.is_empty() { 0 } else { int.parse().map_err(|_| format!("not a number: {s:?}"))? };
-    let mut f: i128 = if frac.is_empty() { 0 } else { frac.parse().map_err(|_| format!("not a number: {s:?}"))? };
+    let int: i128 = if int.is_empty() {
+        0
+    } else {
+        int.parse().map_err(|_| format!("not a number: {s:?}"))?
+    };
+    let mut f: i128 = if frac.is_empty() {
+        0
+    } else {
+        frac.parse().map_err(|_| format!("not a number: {s:?}"))?
+    };
     f *= 10i128.pow(SCALE - frac.len() as u32);
     let v = int * 10i128.pow(SCALE) + f;
     Ok(if neg { -v } else { v })
@@ -61,13 +69,20 @@ impl Amount {
             other => return Err(format!("side {other:?}")),
         };
         let money = line.get("amount").ok_or("no amount")?;
-        let currency = money["currency"].as_str().filter(|c| !c.is_empty()).ok_or("no currency")?.to_string();
+        let currency = money["currency"]
+            .as_str()
+            .filter(|c| !c.is_empty())
+            .ok_or("no currency")?
+            .to_string();
         let value = match &money["amount"] {
             Value::String(s) => parse_decimal(s)?,
             Value::Number(n) => parse_decimal(&n.to_string())?,
             _ => return Err("no amount".into()),
         };
-        Ok(Amount { currency, value: sign * value })
+        Ok(Amount {
+            currency,
+            value: sign * value,
+        })
     }
 }
 
@@ -86,7 +101,11 @@ impl Balance {
 
     /// Currencies whose debit and credit differ, with debit minus credit.
     pub fn unbalanced(&self) -> Vec<(String, String)> {
-        self.0.iter().filter(|(_, v)| **v != 0).map(|(c, v)| (c.clone(), format_decimal(*v))).collect()
+        self.0
+            .iter()
+            .filter(|(_, v)| **v != 0)
+            .map(|(c, v)| (c.clone(), format_decimal(*v)))
+            .collect()
     }
 }
 
@@ -119,7 +138,11 @@ pub fn money(v: i128, currency: &str) -> Value {
 
 /// Amount and currency of a `Money` value.
 pub fn parse_money(m: &Value) -> Result<(i128, String), String> {
-    let currency = m["currency"].as_str().filter(|c| !c.is_empty()).ok_or("no currency")?.to_string();
+    let currency = m["currency"]
+        .as_str()
+        .filter(|c| !c.is_empty())
+        .ok_or("no currency")?
+        .to_string();
     let value = match &m["amount"] {
         Value::String(s) => parse_decimal(s)?,
         Value::Number(n) => parse_decimal(&n.to_string())?,
