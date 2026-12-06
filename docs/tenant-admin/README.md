@@ -1,0 +1,77 @@
+# Setting up the accounting module in a tenant
+
+## Activation
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/activate
+```
+
+Activating needs the right to grant rights at the root room. It creates the room `accounting`, the
+module's profiles and its own account `system` (see below).
+
+## Profiles
+
+- `accounting:reader` reads the chart of accounts, the fiscal years and the issuer.
+- `accounting:clerk` (includes `reader`) creates journal entries, and reads, writes and
+  deletes the entries the account created (`_createdBy = %me`). It creates and deletes
+  lines; lines are read and written with the rights on their entry, so a clerk reaches
+  only the lines of their own entries. A clerk reads open items and clearings and
+  creates clearings. A clerk also reads debtors (`accounting:Debtor` in the root room).
+  Two blocks
+  apply to every holder: no write, delete or remove on a finalized entry
+  (`@finalized`), nor on a line of a finalized entry (`entry.status = 'finalized'`).
+- `accounting:chief` (includes `clerk`), the head of accounting: reads, writes, creates,
+  deletes, places and removes accounts, fiscal years, mandates, the issuer, and all
+  journal entries and lines. The blocks of `clerk` apply here too, so a chief changes drafts only.
+  Mandates are administered with this profile; tax advisors do not get it. To link the
+  advisor of a mandate, the profile also reads carriers (`base:Carrier` in the root room).
+  The head of accounting keeps the debtors: the profile reads, creates and writes
+  `accounting:Debtor` in the root room.
+- `accounting:advisor`, a tax advisor: reads the chart of accounts, the mandates whose
+  advisor the account is (`advisor = %me`), the fiscal years of those mandates
+  (`mandates.advisor = %me`), and the finalized entries of those fiscal years
+  (`fiscalYear.mandates.advisor = %me and @finalized`) with their lines.
+- `accounting:keeper` is only for the module's own account. It reads accounts, journal
+  entries, lines, clearings and the issuer, reads, creates and writes open items, and
+  reads debtors (`accounting:Debtor` in the root room).
+
+The module has one account of its own, `system`, with the profile `accounting:keeper`.
+The hooks `openItems`, `syncItem`, `checkClearing`, `checkItem` and `checkIssuer` read
+as this account, so their checks do not depend on what the caller can read; `openItems`
+and `syncItem` also write open items as it, and so does the operation
+`backfillOpenItems`. No other profile of the module may create or write open items.
+
+These five hooks are not operations for callers: called directly, without the kernel's
+`phase`, they refuse with `accounting.hook_only` (400).
+
+Suggested groups: "Accounting" with `accounting:clerk`, "Head of accounting" with
+`accounting:chief`. A tax advisor gets an account of their own with `accounting:advisor` and one
+mandate per engagement.
+
+## First steps
+
+1. Activate the module and create the groups above. Groups and the assignment of profiles go through
+   the kernel's API; see the kernel's
+   [tenant administration](https://github.com/i3cm-org/i3cm-base/blob/main/docs/tenant-admin/README.md).
+2. As the head of accounting: create the chart of accounts (`accounting:Account`). Mark the
+   receivables account with `openItems` if open items are wanted, and give revenue accounts a
+   `vatCategory` (and `vatRate`, `exemptionReason` where needed) if invoices are to be made. Which
+   VAT category applies is the tenant's decision, with its tax advisor.
+3. Create a fiscal year (`accounting:FiscalYear`, status `open`) for each year that is booked.
+4. If invoices are made: create the one issuer (`accounting:Issuer`) and add the part
+   `accounting:Debtor` to the persons who receive invoices (`country` is required).
+5. For a tax advisor: create a mandate with the advisor's account and the fiscal years it covers.
+   The advisor then reads the finalized entries of those years. To end the mandate, unlink its
+   fiscal years or delete it; its dates alone do not end access.
+6. Clerks create draft entries, attach the receipt as content and finalize them with the button
+   "Finalize". A fiscal year is closed by setting its status to `closed`; after that no entry of the
+   year can be created or changed, drafts included.
+
+## Planned for kernel 0.12
+
+**Planned:** rights come only from rooms. Each fiscal year gets a room of its own, and each desk (a
+place where a clerk books) gets a room for its drafts. A clerk then needs both `accounting:clerk` at the room `accounting` and the desk's profile at the
+desk's room, and a tax advisor through the mandate, at the rooms of the covered fiscal years; the
+module keeps these assignments in step with desks and mandates. The issuer becomes the module's
+configuration object, of which the kernel allows one per tenant. After the switch, the tenant
+administrator assigns `accounting:clerk` and `accounting:chief` again.
