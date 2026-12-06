@@ -1,6 +1,6 @@
 # i3cm-accounting
 
-Due to limitations in my Claude plan, this repo contains only spec and decisions, implementation will be delivered soon.
+Due to limitations in my Claude plan, work on the next milestone is paused: this repo contains the current implementation plus the spec and decisions for the next milestone; its implementation will be delivered soon.
 
 **i3cm brings agentic work to systems of record.** AI agents are fast, flexible and productive.
 Business software has to be traceable, true to its data and reliable. i3cm joins the two. Every
