@@ -1,5 +1,7 @@
 # i3cm-accounting
 
+Due to limitations in my Claude plan, this repo contains only spec and decisions, implementation will be delivered soon.
+
 **i3cm brings agentic work to systems of record.** AI agents are fast, flexible and productive.
 Business software has to be traceable, true to its data and reliable. i3cm joins the two. Every
 change is a transaction and creates a new version, nothing is overwritten, and every state can
