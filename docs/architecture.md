@@ -83,4 +83,7 @@ Kernel 0.12 takes rights only from rooms and can freeze objects. The module will
 - **Freezing.** When an entry is finalized, the module freezes it with its lines and receipt;
   clearings are frozen when they are created. The kernel then refuses every change, and the guard
   hooks go away ([decision 0009](decisions/0009-freeze-finalized-entries.md)).
-- **Configuration.** The issuer becomes the module's configuration object.
+- **Configuration.** The issuer becomes the module's configuration object, one per tenant
+  ([decision 0014](decisions/0014-one-issuer-per-tenant.md)).
+- **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;
+  they can be blanked on request as the kernel provides.

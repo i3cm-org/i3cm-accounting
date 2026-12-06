@@ -14,8 +14,8 @@ finalized entry.
 
 1. An entry is a draft until it is finalized; drafts may be unbalanced and may be changed by whoever
    may write them.
-2. Finalizing sets the status to `finalized`. At the end of the order the entry must lie in an open
-   fiscal year and balance debit and credit per currency.
+2. Finalizing sets the status to `finalized`. At the end of the order the entry must balance debit
+   and credit per currency. Every entry, drafts included, must lie in an open fiscal year.
 3. From then on nobody changes the entry, its lines or its receipt: the profiles block it for their
    holders, and hooks refuse it for every identity.
 4. Corrections are made by a reversing entry.
@@ -32,3 +32,5 @@ finalized entry.
 - Mistakes cost a reversing entry instead of an edit.
 - The guards must cover every way of changing an entry: attributes, content, deletion, and links at
   its lines, accounts, debtor and fiscal year.
+- On kernel 0.12 the mechanism is proposed to change to freezing by the kernel, see
+  [0009](0009-freeze-finalized-entries.md).

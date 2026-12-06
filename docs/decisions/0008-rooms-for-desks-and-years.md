@@ -25,4 +25,11 @@ finalized entries of their years.
 ## Consequences
 
 - Rights follow desks and mandates without conditions.
-- Drafts from before the switch must be moved to desks by the head of accounting.
+- A clerk needs both the profile `accounting:clerk` at the room `accounting` and the desk's profile at
+  the desk's room. Drafts of the head of accounting live in the room `accounting`.
+- Deleting a desk ends only the assignment; its room and entries stay.
+- An operation moves drafts between desks; drafts from before the switch are moved by the head of
+  accounting.
+- The tax advisor gets rights at the rooms of fiscal years, not per mandate, because a fiscal year can
+  belong to several mandates and a room has one parent; the advisor no longer reads the mandate itself.
+- Open question: a desk per clerk, or one shared draft room for all clerks.

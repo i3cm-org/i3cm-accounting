@@ -38,7 +38,7 @@ carries `accounting`, which `tpl` leaves alone. Example:
 ```json
 { "invoice": { "number": "R-1", "date": "2026-11-29", "currency": "EUR", "type": "380",
                "dueDate": "2026-12-13", "paymentTerms": "Within 14 days" },
-  "seller": { "name": "Agathe e.V.", "street": "Main St 1", "postcode": "12345",
+  "seller": { "name": "Example Association", "street": "Main St 1", "postcode": "12345",
               "city": "Springfield", "country": "DE", "taxNumber": "12/345/67890",
               "registration": "VR 1234", "contact": { "name": "Treasurer" } },
   "buyer": { "name": "Erika Example", "street": "Side St 2", "postcode": "12345",
@@ -108,7 +108,8 @@ answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
 | `accounting.debtor_incomplete` | 422 | category `AE` and the debtor has no `vatId` (BR-AE-02) |
 | `accounting.bad_identifier` | 422 | an identifier spans several lines or is longer than 200 characters: the document number, `vatId`, `taxNumber`, `registration`, `sellerId`, `bic` or `accountName` of the issuer, `number` or `vatId` of the debtor; `params.field` says which |
 
-Nothing of the invoice is frozen at the open item. The operation reads the issuer, the
+Nothing of the invoice is frozen at the open item (open question for kernel 0.12: whether debtor and
+accounts are read in their state at finalizing). The operation reads the issuer, the
 debtor and the revenue accounts with their VAT category and rate at the time of the
 call, so a later change of them changes the invoice data of entries booked before. A
 new VAT rate therefore means a new revenue account.
@@ -147,6 +148,9 @@ the country and on the facts; the tenant decides it with its tax advisor.
   `accounting.issuer_incomplete` otherwise.
 
 ### Use in a template
+
+**Planned:** the templates function is expected to move into another module; the operation
+`invoiceData` and its answer stay as they are.
 
 A template of `tpl` reads its data through this operation with the data rule
 

@@ -39,8 +39,8 @@ node $KERNEL/tools/typecat/pack.mjs $KERNEL/types . \
      [--key <signing key>]
 ```
 
-On a tag `v<version>` the CI packs the module the same way and the release workflow signs and
-publishes it with the organisation's key.
+On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
+it with the organisation's key and publishes it.
 
 ## Installing
 
@@ -59,7 +59,8 @@ Upgrading from a version before 0.3.0, which had no open items: entries finalize
 The head of accounting creates them with the operation `backfillOpenItems`, page by page (see
 [../developer/operations.md](../developer/operations.md#open-items)).
 
-**Planned** with kernel 0.12: an upgrade hook creates the rooms of existing fiscal years, rebuilds
+**Planned** with kernel 0.12 (details may change; open question: whether it runs at once or in
+repeatable steps): an upgrade hook creates the rooms of existing fiscal years, rebuilds
 the tax advisors' rights from their mandates, and freezes the entries finalized before. It is
 repeatable and reports finalized entries that do not balance, and more than one issuer (it deletes
 none; the head of accounting cleans up by hand), instead of failing. Drafts from before stay in the room `accounting`, where the head of accounting

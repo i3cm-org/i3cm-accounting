@@ -16,6 +16,7 @@ would rewrite the history of payments.
    and line.
 3. The clearings of a line never exceed its amount, and the clearings between one open item and one
    line never sum below zero.
+4. On an open item in whole cents, clearings are in whole cents too.
 
 ## Alternatives considered
 

@@ -6,7 +6,9 @@ clearings, and the data of e-invoices for open items. Its code runs inside the k
 WebAssembly component.
 
 This documentation describes the state of `main` (last release v0.3.0, built against kernel 0.11).
-Changes that are planned for kernel 0.12 are marked **planned**.
+Changes that are planned for kernel 0.12 are marked **Planned**; they are proposals until the
+module's version for kernel 0.12 is released, and points not yet settled are marked as open
+questions.
 
 | You want to | Read |
 |---|---|

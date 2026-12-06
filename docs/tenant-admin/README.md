@@ -74,4 +74,7 @@ place where a clerk books) gets a room for its drafts. A clerk then needs both `
 desk's room, and a tax advisor through the mandate, at the rooms of the covered fiscal years; the
 module keeps these assignments in step with desks and mandates. The issuer becomes the module's
 configuration object, of which the kernel allows one per tenant. After the switch, the tenant
-administrator assigns `accounting:clerk` and `accounting:chief` again.
+administrator assigns `accounting:clerk` and `accounting:chief` again. Once entries are frozen,
+the accounts, fiscal years and debtors they reference, and settled open items with their clearings,
+can no longer be deleted. Open questions: a desk per clerk or one shared draft room; whether the head
+of accounting sees the history of entries.

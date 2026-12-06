@@ -19,10 +19,14 @@ Kernel 0.12 can freeze an object: after that the kernel itself refuses every cha
 ## Alternatives considered
 
 - **Keeping the guard hooks:** more code that does what the kernel now does.
+- **Freezing entries automatically when created:** a draft is built over several orders.
 
 ## Consequences
 
 - The rule of [0001](0001-finalized-entries-never-change.md) is enforced by the kernel.
 - Error ids change for callers.
+- No user profile may freeze; a check refuses freezing an entry that is not finalized.
+- Open items, accounts, fiscal years, mandates and the issuer are not frozen; the status of an entry
+  stays beside the freeze.
 - Accounts, fiscal years and debtors referenced by a frozen entry can no longer be deleted.
 - Open: whether `invoiceData` reads the state at finalizing.

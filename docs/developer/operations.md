@@ -170,3 +170,7 @@ Kernel 0.12 brings frozen objects: an object the kernel freezes can no longer be
   `accounting.issuer_exists`.
 - Whether `invoiceData` will answer from the state at finalizing is still open.
 - An operation to move a draft to another desk (see [../architecture.md](../architecture.md#planned-for-kernel-012)).
+- New open items and clearings are created in the room `accounting`.
+- No user profile may freeze; freezing an entry that is not finalized is refused.
+- Open questions: how far the upgrade for existing data goes; whether the history of entries is
+  visible to the head of accounting.
