@@ -90,5 +90,5 @@ the desk's profile at the desk's room, and a tax advisor through the mandate, at
 covered fiscal years; the module keeps these assignments in step with desks and mandates. The issuer
 becomes the module's configuration object, of which the kernel allows one per tenant. Once entries
 are frozen, the accounts, fiscal years and debtors they reference, and settled open items with their
-clearings, can no longer be deleted. Open questions: a desk per clerk or one shared draft room;
-whether the head of accounting sees the history of entries.
+clearings, can no longer be deleted. Each clerk gets a desk of their own. The head of accounting
+is to see the history of entries.

@@ -21,13 +21,15 @@ further kernel features and new code. The module has to load on kernel 0.12 befo
 3. The blocks go. The hooks that refuse changes to finalized entries for every identity stay until
    finalized entries are frozen ([0009](0009-freeze-finalized-entries.md)).
 4. User profiles no longer place or remove objects.
+5. Nothing else is widened: no right that held only under a condition becomes a right of every
+   holder.
 
 ## Alternatives considered
 
 - **Empty the clerk profile, like the advisor profile:** nothing would be widened, but clerks could
   not book entries at all until rooms per desk exist. A customizing module's fee run books its
   entries with the clerk rights of whoever starts it, so fee runs would stop too.
-- **Widen the clerk profile (chosen):** this is the one exception to "nothing is widened". It
+- **Widen the clerk profile (chosen):** this is the one exception to point 5 below. It
   accepts for a while what [0008](0008-rooms-for-desks-and-years.md) rejected: one shared room in
   which every clerk reaches every draft.
 
