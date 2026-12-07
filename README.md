@@ -53,13 +53,34 @@ objects, versions, rights and the interfaces for people and agents.
 
 The accounting module of i3cm, namespace `accounting:`. It provides double-entry bookkeeping: a
 chart of accounts, fiscal years, and journal entries with their debit and credit lines. An entry is
-a draft until it is finalized; a finalized entry must balance debit and credit in every currency and
-is never changed again. A tax advisor will read only the fiscal years covered by their mandate; for
+a draft until it is finalized; a finalized entry must balance debit and credit in every currency.
+Finalizing freezes the entry with its lines and receipt, and a clearing is frozen when it is
+created: from then on the kernel refuses every change to them, for everyone. A tax advisor will read only the fiscal years covered by their mandate; for
 now the profile reads the chart of accounts only. Receivables are kept as open items, settled by
 clearings, and the operation `invoiceData` answers the data of an e-invoice for an open item.
 
-The module requires only `base`. This repository holds the declarative part (types, views, texts)
+The module requires kernel 0.12 and only the module `base`. This repository holds the declarative part (types, views, texts)
 and the code (`ops/`, a WebAssembly component).
+
+## Frozen entries and clearings
+
+- A finalized journal entry is frozen at the end of the order that finalizes it, whatever way the
+  status was set. Changing, deleting, adding or removing a line, a new receipt, and relinking the
+  account, fiscal year or debtor are refused with the kernel's error `object.frozen` (409). A
+  correction is a reversing entry.
+- A clearing is frozen when it is created; a wrong one is taken back by a clearing with the negative
+  amount.
+- The accounts, fiscal year and debtor of a frozen entry, the line of a clearing and an open item
+  with clearings can no longer be deleted.
+- Freezing an entry that is not finalized is refused with `accounting.not_finalized` (409). No
+  profile for people may freeze; the module's own account does it.
+- **Change for callers in 0.4.0:** `object.frozen` replaces the module's errors
+  `accounting.finalized` and `accounting.clearing_fixed`.
+- **Upgrading from 0.3:** the module upgrade freezes all entries finalized before and all clearings,
+  in one go per tenant. A finalized entry that does not balance is frozen as well and reported. A
+  second run changes nothing. See [operating the module](docs/operator/README.md#upgrades).
+- A module that sends invoices made from this module's data should freeze the invoice document in
+  the order that sends it; this module does not send invoices itself.
 
 ## Documentation
 

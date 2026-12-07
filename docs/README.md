@@ -6,7 +6,7 @@ clearings, and the data of e-invoices for open items. Its code runs inside the k
 WebAssembly component.
 
 This documentation describes the state of `main` (last release v0.3.0; `main` builds against kernel
-0.12: profiles without conditions). Changes that are planned for kernel 0.12 are marked **Planned**;
+0.12: profiles without conditions, finalized entries and clearings frozen). Changes that are planned for kernel 0.12 are marked **Planned**;
 they are proposals until the module's version for kernel 0.12 is released, and points not yet
 settled are marked as open questions.
 

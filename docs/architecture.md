@@ -25,13 +25,16 @@
 The issuer stands alone; there is one per tenant. A journal entry carries its receipt as content.
 
 - **Journal entries** are double-entry booking records with their lines as parts. A draft may be
-  unbalanced. Finalizing sets the status to `finalized`; from then on debit and credit balance per
-  currency and nobody changes the entry ([decision 0001](decisions/0001-finalized-entries-never-change.md)).
+  unbalanced. Finalizing sets the status to `finalized`; debit and credit then balance per currency,
+  and the module freezes the entry with its lines and receipt at the end of that order, so nobody
+  changes it any more ([decision 0001](decisions/0001-finalized-entries-never-change.md),
+  [decision 0009](decisions/0009-freeze-finalized-entries.md)).
   Amounts are summed exactly ([decision 0002](decisions/0002-exact-decimal-amounts.md)).
 - **Open items** are what a finalized debit line on an account marked with `openItems` still
   claims. Only the module's own account writes them ([decision 0003](decisions/0003-open-items-written-only-by-the-module.md)).
-- **Clearings** settle open items with credit lines and are never changed; a wrong one is taken
-  back with a negative amount ([decision 0004](decisions/0004-clearings-are-never-changed.md)).
+- **Clearings** settle open items with credit lines. A clearing is frozen when it is created
+  (`@autoFreeze`); a wrong one is taken back with a negative amount
+  ([decision 0004](decisions/0004-clearings-are-never-changed.md)).
 - **Mandates** are to give a tax advisor read access to the finalized entries of the fiscal years
   they cover; for now they grant nothing (see Rights below)
   ([decision 0005](decisions/0005-advisor-access-through-mandates.md)).
@@ -57,8 +60,34 @@ place or remove objects
 
 The module has one account of its own, `system`, with the profile `accounting:keeper`. Some hooks
 read and write as this account, so that their checks do not depend on what the caller can see and
-nobody else can create or change open items. Hooks refuse changes to finalized entries and to
-clearings for every identity, administrators included.
+nobody else can create or change open items. It is also the only account that freezes: its profile
+carries the right `freeze` on entries, lines and clearings, and no profile for people does.
+
+## Freezing
+
+A frozen object refuses every change with the kernel's error `object.frozen` (409), for every
+identity, administrators included; the kernel enforces this, not module hooks.
+
+- **Finalized entries.** The filter hook `seal` runs when an entry enters the filter `@finalized`,
+  in the order that set the status, whatever way it was set (the operation `finalize`, a direct
+  order, an entry created as finalized). Acting as the module's account, it marks the entry to be
+  frozen; at the end of the order the kernel freezes it with its lines and receipt. The caller who
+  finalized stays the one who changed the entry. The commit hook `checkEntry` also runs when an
+  entry is frozen and refuses it unless the entry is finalized (`accounting.not_finalized`), so no
+  draft is frozen, also not by an administrator with the right `freeze`. The module always freezes
+  the whole entry, never a line alone.
+- **Clearings** are frozen when they are created (`@autoFreeze` on the type); this needs no right.
+- **What stays free:** references held by other objects, such as an open item's `line`, a
+  clearing's `by` pointing to a line, or a link from another module's object to an entry.
+- **What can no longer be deleted:** the accounts, fiscal year and debtor of a frozen entry, the line
+  of a clearing, and an open item with clearings.
+- **Existing data.** The module's `activate` and `upgrade` hook freezes, in one go per tenant, every
+  finalized entry not frozen yet and then every clearing not frozen yet, as the module's account. An
+  entry that does not balance is frozen as well and reported in the result. A second run finds
+  nothing and writes nothing.
+
+The head of accounting (`accounting:chief`) reads the earlier versions of entries, lines, open items
+and clearings (right `history`); no other profile does.
 
 ## How the code runs
 
@@ -76,18 +105,17 @@ Requires only `base`. The advisor of a mandate is a `base:Carrier`; a debtor is 
 `base:Person`. The templates module (`tpl`) is not required; it only uses the answer of
 `invoiceData` to make invoice documents.
 
-## Planned for kernel 0.12
+## Planned
 
-Kernel 0.12 takes rights only from rooms and can freeze objects. **Planned**, not yet on `main`:
+Kernel 0.12 takes rights only from rooms. **Planned**, not yet on `main`:
 
 - **Rooms for fiscal years and desks.** Each fiscal year gets a room; a new type for desks (a place
   where a clerk books) gets one room per desk. Drafts live in the room of the desk they were made at;
   a finalized entry is placed in the room of its fiscal year as well. Clerks and tax advisors get
   their rights at these rooms instead of at the module's room
   ([decision 0008](decisions/0008-rooms-for-desks-and-years.md)).
-- **Freezing.** When an entry is finalized, the module freezes it with its lines and receipt;
-  clearings are frozen when they are created. The kernel then refuses every change, and the guard
-  hooks go away ([decision 0009](decisions/0009-freeze-finalized-entries.md)).
+- **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
+  in its state when the entry was frozen, as soon as module code can read links at that state.
 - **Configuration.** The issuer becomes the module's configuration object, one per tenant
   ([decision 0014](decisions/0014-one-issuer-per-tenant.md)).
 - **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;

@@ -18,13 +18,21 @@ A module that requires `accounting` may:
 - include the profiles `accounting:reader` or `accounting:clerk` in its own profiles. For now a
   profile that includes `accounting:clerk` reaches every journal entry in the room `accounting`, not
   only the entries its holder created; rooms per desk will narrow this again;
-- call `invoiceData` to get the data of an invoice for an open item.
+- call `invoiceData` to get the data of an invoice for an open item, also with `call-data`: it is a
+  data source (see [Invoice data](#invoice-data));
+- rely on finalized entries and clearings being frozen: changes to them are refused with the
+  kernel's `object.frozen` (409), and an entry the module did not finalize is never frozen
+  (`accounting.not_finalized`). A module that links its own objects to entries (for example a run
+  that created them) keeps those links, since they are its own objects' attributes.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
 answer of `invoiceData` are what other modules use. Until version 1.0 they may still change.
 
-**Planned** with kernel 0.12: creating drafts needs, besides `accounting:clerk`, the profile of a
-desk at the desk's room, and some error ids change (see [operations.md](operations.md#planned-for-kernel-012)).
+Since 0.4.0 the errors `accounting.finalized` and `accounting.clearing_fixed` are gone; callers get
+`object.frozen` instead.
+
+**Planned:** creating drafts needs, besides `accounting:clerk`, the profile of a desk at the desk's
+room (see [operations.md](operations.md#planned)).
 
 ## Invoice data
 
@@ -33,6 +41,10 @@ the data of an invoice for an open item. `id` may also name a journal entry that
 exactly one open item. The operation only reads, with the caller's rights: the caller
 needs read on the open item, its line and entry, the accounts of the entry's credit
 lines, the issuer and the debtor.
+
+`invoiceData` is declared a data source (`dataSource: true`): the kernel runs it read
+only, whoever calls it, and other module code may call it with `call-data` in the same
+order and identity. It writes nothing and calls nothing that writes.
 
 The answer has the fixed invoice form of the templates module (`tpl`): `invoice`,
 `seller`, `buyer`, `lines` and, if the issuer has an IBAN, `payment`. In addition it
@@ -111,7 +123,8 @@ answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
 | `accounting.debtor_incomplete` | 422 | category `AE` and the debtor has no `vatId` (BR-AE-02) |
 | `accounting.bad_identifier` | 422 | an identifier spans several lines or is longer than 200 characters: the document number, `vatId`, `taxNumber`, `registration`, `sellerId`, `bic` or `accountName` of the issuer, `number` or `vatId` of the debtor; `params.field` says which |
 
-Nothing of the invoice is frozen at the open item. **Planned** for kernel 0.12: the debtor is read
+Nothing of the invoice is frozen at the open item; the entry behind it is frozen, since
+`invoiceData` answers only for open items, which only finalized entries have. **Planned:** the debtor is read
 in its state at finalizing, as soon as module code can read a frozen entry's links in that state.
 For now the operation reads the issuer, the
 debtor and the revenue accounts with their VAT category and rate at the time of the

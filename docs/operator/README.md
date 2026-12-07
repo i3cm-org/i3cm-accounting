@@ -14,7 +14,7 @@ The code is a Cargo workspace in `ops/` with two crates:
 | Crate | Content |
 |---|---|
 | `accounting-logic` | the operations and hooks in plain Rust, written against a small `Host` trait and tested without the kernel |
-| `accounting-ops` | the component for the kernel's WIT world `i3cm:module` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
+| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.8.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
 
 ```sh
 cd ops
@@ -39,6 +39,9 @@ node $KERNEL/tools/typecat/pack.mjs $KERNEL/types . \
      [--key <signing key>]
 ```
 
+`<version>` is the module's version, the same as `module.version` in `i3cm/module.ts` and the
+version of the Cargo workspace; the kernel runs the module's `upgrade` hook when it rises.
+
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
 
@@ -59,11 +62,22 @@ Upgrading from a version before 0.3.0, which had no open items: entries finalize
 have open items yet. The head of accounting creates them with the operation `backfillOpenItems`,
 page by page (see [../developer/operations.md](../developer/operations.md#open-items)).
 
-**Planned** with kernel 0.12 (details may change; it runs in one go per tenant): an upgrade hook creates the rooms of existing fiscal years, rebuilds
-the tax advisors' rights from their mandates, and freezes the entries finalized before. A second run
-changes nothing. It reports finalized entries that do not balance, and more than one issuer (it deletes
-none; the head of accounting cleans up by hand), instead of failing. Drafts from before stay in the
-room `accounting`, where the head of accounting reaches them and works on them.
+**Upgrading to 0.4.0 freezes old data.** The module has a hook that runs when it is activated in a
+tenant and when a newer version is brought into the tenant (version 0.4.0 is the first with it). In
+one go per tenant, as the module's own account, it freezes every journal entry finalized before, with
+its lines and receipt, and then every clearing. From then on nobody can change them, administrators
+included. A finalized entry that does not balance is frozen as well and reported in the hook's result
+instead of stopping the upgrade; correct it with a reversing entry. A second run changes nothing.
+Drafts are not touched. Until the hook has run for the installed version, the kernel answers the
+module's operations in that tenant with `module.upgrade_pending` (409). Callers that matched on
+`accounting.finalized` or `accounting.clearing_fixed` must match on the kernel's `object.frozen`
+instead.
+
+**Planned** (details may change; it runs in one go per tenant): the upgrade hook also creates the
+rooms of existing fiscal years, rebuilds the tax advisors' rights from their mandates, and reports
+more than one issuer (it deletes none; the head of accounting cleans up by hand), instead of
+failing. Drafts from before stay in the room `accounting`, where the head of accounting reaches them
+and works on them.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`; the tenant administrator assigns

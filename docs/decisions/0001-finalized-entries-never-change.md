@@ -4,6 +4,8 @@
 - Date: 2026-11-27
 - Note (2026-12-07): the blocks in the profiles were removed; the hooks remain. See
   [0016](0016-profiles-without-conditions-before-rooms.md).
+- Note (2026-12-07, later): the kernel now enforces this rule by freezing finalized entries; the
+  guard hooks are gone. See [0009](0009-freeze-finalized-entries.md).
 
 ## Context
 

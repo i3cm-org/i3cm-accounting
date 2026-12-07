@@ -20,26 +20,39 @@ was changed after the operation read it.
 The checks at the end of the order (below) apply as well, so finalizing an unbalanced
 entry fails with `accounting.unbalanced`.
 
-## Finalized entries stay unchanged
+## Finalized entries are frozen
 
-From finalizing on nobody changes the entry or its lines: hooks refuse it for every
-identity, administrators included, with `accounting.finalized` (409). Corrections are made by a reversing entry.
+From finalizing on nobody changes the entry or its lines: the kernel freezes them and refuses every
+change for every identity, administrators included, with `object.frozen` (409, `params.id`).
+Corrections are made by a reversing entry.
 
-- `guardFinalized` runs before `update`, `delete` and new content of an entry, and
-  before `update` and `delete` of a line. It refuses when the entry concerned is
-  finalized before the change.
-- `guardLink` runs before a link at the ends `entry` or `account` of a line, or at the
-  ends `debtor` or `fiscalYear` of an entry, is made or ended. It refuses when a
-  finalized entry is involved: no line is added to or taken from a finalized entry, the
-  account of its lines stays, and the entry keeps its debtor and its fiscal year.
+- `seal` runs when an entry enters the filter `@finalized`, in the order that set the status:
+  through `finalize`, through a direct order, or because the entry was created as finalized. Acting
+  as the module's account, it marks the entry to be frozen (`{"op": "freeze", "id"}`); at the end of
+  the order the kernel freezes the entry with its lines and its receipt, at the state the order
+  leaves. The caller stays the one who changed the entry. An entry that is already frozen is left
+  alone.
+- Refused with `object.frozen` from then on: changing or deleting the entry or a line, a new
+  receipt, adding or removing a line, and linking or unlinking the account of a line or the fiscal
+  year or debtor of the entry. The account, fiscal year and debtor of a frozen entry can no longer
+  be deleted either.
+- Open items and links that other objects hold to the entry or its lines stay free: an open item
+  still points to its line, and a clearing to its credit line.
+- `checkEntry` also runs at the end of an order in which an entry is frozen, and refuses unless the
+  entry is finalized then. So nobody freezes a draft, an administrator with the right `freeze`
+  included. The module always freezes the whole entry, never a line alone.
 
-An entry the caller cannot read is left to the rights check.
+| Error | Status | When |
+|---|---|---|
+| `object.frozen` | 409 | a frozen entry, line or clearing is to be changed or deleted, or an object it references through its own attributes is to be deleted (kernel error) |
+| `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
 
 ## Checks at the end of an order
 
 `checkEntry` runs once at the end of an order (phase `commit`) for every entry that was
 created or updated, whose lines were created or updated, or to which a line was linked
-or from which one was unlinked. It checks the end state:
+or from which one was unlinked. It checks the end state (on freezing it checks only the
+status, see above):
 
 | Error | Status | When |
 |---|---|---|
@@ -112,11 +125,12 @@ line, of a finalized entry, in the currency of the item. The operation reads wit
 caller's rights, so the caller needs read on the open item and its line, and on the
 credit line and its entry.
 
-Clearings are never changed. `guardClearing` runs before `update` and `delete` of a
-clearing and before a link at its ends `item` or `by` is ended, and refuses it for every
-identity, administrators included, with `accounting.clearing_fixed` (409). A wrong
-clearing is taken back by another one with the negative amount on the same open item
-and line.
+Clearings are never changed: a clearing is frozen at the end of the order that creates it
+(`@autoFreeze`), whoever creates it and without the right `freeze`. Changing or deleting it,
+and unlinking its open item or its line, is refused for every identity, administrators
+included, with the kernel's `object.frozen` (409). Its open item and its line can no longer
+be deleted. A wrong clearing is taken back by another one with the negative amount on the
+same open item and line.
 
 Two more hooks keep open items and lines right, also for a clearing created without
 the operation:
@@ -140,9 +154,27 @@ the operation:
 | `accounting.not_readable` | 404 | the line of the open item, the credit line, its entry or a clearing cannot be read; `params.part` says which |
 | `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared, on the open item as a whole or between the open item and the line |
 | `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and what is `cleared` |
-| `accounting.clearing_fixed` | 409 | a clearing is updated or deleted, or unlinked from its open item or its line |
+| `object.frozen` | 409 | a clearing is updated or deleted, or unlinked from its open item or its line (kernel error) |
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
+
+## Upgrade
+
+The hook `upgrade` runs once per tenant when the module is activated (`activate`) and when a newer
+version of it is brought into the tenant (`upgrade`), as the module's account, in one go: there is no
+paging and nothing to call by hand.
+
+1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
+2. Then it freezes every clearing that is not frozen yet.
+
+A finalized entry that does not balance (fewer than two lines, debit and credit differ in a currency,
+or a line without a valid amount) is frozen as well; the run does not stop. Such an entry was final
+before, and it is corrected with a reversing entry like any other. The result is
+`{ "frozenEntries", "frozenClearings", "unbalanced" }`, the last a list of the IDs of such entries.
+A second run finds nothing and writes nothing. Drafts are not touched.
+
+`seal` and `upgrade` run only as hooks of the module: the kernel refuses a direct call with
+`module.hook_only` (400).
 
 ## Errors
 
@@ -150,27 +182,14 @@ Errors of the module carry `error_id`, `description`, `hint`, `params` and an HT
 `status`. An operation name the component does not know answers
 `accounting.unknown_operation` (404).
 
-## Planned for kernel 0.12
+## Planned
 
-Kernel 0.12 brings frozen objects: an object the kernel freezes can no longer be changed by anyone.
 **Planned**, not yet on `main`:
 
-- Finalizing stays the caller's action through `finalize`. When an entry becomes finalized, a hook of
-  the module freezes the whole entry with its lines and receipt. The guard hooks that refuse changes
-  to finalized entries today (`guardFinalized`, `guardLink`) are then no longer needed; the balance
-  check stays.
-- Clearings are frozen when they are created, so the hook that refuses changes to them goes away.
-- Callers then see the kernel's error `object.frozen` (409) where they see `accounting.finalized` and
-  `accounting.clearing_fixed` today.
-- An upgrade step freezes entries that were finalized before and reports those that do not balance.
-  It runs in one go per tenant; a second run changes nothing.
-- Once an entry is frozen, the accounts, fiscal year and debtor it references can no longer be
-  deleted. The second issuer is refused with the kernel's error for configuration objects instead of
-  `accounting.issuer_exists`.
 - `invoiceData` will read the debtor in its state at finalizing, once module code can read the
   links of a frozen entry in that state.
-- New open items and clearings are created in the room `accounting`.
-- No user profile may freeze; freezing an entry that is not finalized is refused.
-- Drafts from before the upgrade stay in the room `accounting`; the head of accounting works on
-  them there.
-- The head of accounting sees the history of entries; no other profile does.
+- The second issuer is refused with the kernel's error for configuration objects instead of
+  `accounting.issuer_exists`.
+- Drafts are kept in rooms per desk and finalized entries in rooms per fiscal year; the upgrade hook
+  will also set up those rooms. Drafts from before stay in the room `accounting`, where the head of
+  accounting works on them.

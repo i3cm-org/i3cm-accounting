@@ -14,7 +14,7 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0006](0006-invoice-data-read-at-call-time.md) | Invoice data is read at the time of the call | accepted |
 | [0007](0007-no-default-vat-category.md) | The module recommends no VAT category | accepted |
 | [0008](0008-rooms-for-desks-and-years.md) | Rooms for desks and fiscal years (kernel 0.12) | proposed |
-| [0009](0009-freeze-finalized-entries.md) | Finalized entries are frozen by the kernel (kernel 0.12) | proposed |
+| [0009](0009-freeze-finalized-entries.md) | Finalized entries are frozen by the kernel (kernel 0.12) | accepted |
 | [0010](0010-debtor-is-a-part-of-the-person.md) | A debtor is a part of the person | accepted |
 | [0011](0011-vat-on-the-revenue-account.md) | VAT category and rate are set on the revenue account | accepted |
 | [0012](0012-invoice-data-for-invoices-only.md) | Invoice data covers invoices only and is checked before it is answered | accepted |
