@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Note (2026-12-07, later): the guard hooks are gone with version 0.4.0; finalized entries and
+  clearings are frozen instead. See [0009](0009-freeze-finalized-entries.md).
 
 ## Context
 

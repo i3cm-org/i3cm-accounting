@@ -5,10 +5,8 @@ accounts, fiscal years, journal entries with their lines, tax advisors' mandates
 clearings, and the data of e-invoices for open items. Its code runs inside the kernel as a
 WebAssembly component.
 
-This documentation describes the state of `main` (last release v0.3.0; `main` builds against kernel
-0.12: profiles without conditions, finalized entries and clearings frozen). Changes that are planned for kernel 0.12 are marked **Planned**;
-they are proposals until the module's version for kernel 0.12 is released, and points not yet
-settled are marked as open questions.
+This documentation describes `main` (version 0.4.0, kernel 0.12; last release v0.3.0). What is not
+built yet is marked **Planned**.
 
 | You want to | Read |
 |---|---|

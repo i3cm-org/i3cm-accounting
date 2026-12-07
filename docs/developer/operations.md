@@ -39,13 +39,21 @@ Corrections are made by a reversing entry.
 - Open items and links that other objects hold to the entry or its lines stay free: an open item
   still points to its line, and a clearing to its credit line.
 - `checkEntry` also runs at the end of an order in which an entry is frozen, and refuses unless the
-  entry is finalized then. So nobody freezes a draft, an administrator with the right `freeze`
-  included. The module always freezes the whole entry, never a line alone.
+  entry is finalized then. So no draft entry is frozen, also not by an administrator with the right
+  `freeze`. The module freezes only whole entries and has no hook on freezing a line: an identity
+  with its own right `freeze` on lines could freeze a single line, which the module does not
+  prevent.
+- If the module's account cannot read the entry `seal` is to freeze, the order is refused with
+  `accounting.not_sealable` (409). Entries live in the room `accounting`, where it reads them.
+- Freezing needs `freeze` on each explicit type of the entry. The module's account has it on
+  entries, lines and clearings; if another module attaches a type of its own to an entry,
+  finalizing the entry fails unless the module's account may freeze that type as well.
 
 | Error | Status | When |
 |---|---|---|
 | `object.frozen` | 409 | a frozen entry, line or clearing is to be changed or deleted, or an object it references through its own attributes is to be deleted (kernel error) |
 | `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
+| `accounting.not_sealable` | 409 | the module's account cannot read the finalized entry it is to freeze |
 
 ## Checks at the end of an order
 
@@ -161,17 +169,20 @@ the operation:
 ## Upgrade
 
 The hook `upgrade` runs once per tenant when the module is activated (`activate`) and when a newer
-version of it is brought into the tenant (`upgrade`), as the module's account, in one go: there is no
-paging and nothing to call by hand.
+version of it is brought into the tenant (`upgrade`), as the module's account, in one go: nothing to
+call by hand.
 
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
 2. Then it freezes every clearing that is not frozen yet.
 
-A finalized entry that does not balance (fewer than two lines, debit and credit differ in a currency,
-or a line without a valid amount) is frozen as well; the run does not stop. Such an entry was final
-before, and it is corrected with a reversing entry like any other. The result is
-`{ "frozenEntries", "frozenClearings", "unbalanced" }`, the last a list of the IDs of such entries.
-A second run finds nothing and writes nothing. Drafts are not touched.
+Balance is not checked again: every finalized entry was checked when it was finalized. The result
+is `{ "frozenEntries", "frozenClearings" }`. A second run finds nothing and writes nothing. Drafts
+are not touched. The hook sees only what the module's account reads, the entries and clearings in
+the room `accounting`, where all of them lie.
+
+The hook has the kernel's deadline for module code, 10 seconds for the whole run. A tenant with very
+many finalized entries and clearings not yet frozen may need more; the upgrade then fails with
+`module.timeout`, and the module stays held in that tenant (`module.upgrade_pending`).
 
 `seal` and `upgrade` run only as hooks of the module: the kernel refuses a direct call with
 `module.hook_only` (400).

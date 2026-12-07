@@ -37,4 +37,5 @@ finalized entry.
 - The guards must cover every way of changing an entry: attributes, content, deletion, and links at
   its lines, accounts, debtor and fiscal year.
 - On kernel 0.12 the mechanism is proposed to change to freezing by the kernel, see
-  [0009](0009-freeze-finalized-entries.md).
+  [0009](0009-freeze-finalized-entries.md). Note (2026-12-07): freezing is built with version
+  0.4.0; the guards are gone.

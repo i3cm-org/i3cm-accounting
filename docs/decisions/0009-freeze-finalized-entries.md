@@ -39,6 +39,6 @@ freezes; the commit hook `checkEntry` refuses freezing an entry that is not fina
 (`accounting.not_finalized`); `Clearing` carries `@autoFreeze`. Only the module's account has the
 right `freeze`; the head of accounting has `history` on entries, lines, open items and clearings.
 The module's `activate` and `upgrade` hook freezes existing finalized entries and clearings in one
-go; finalized entries that do not balance are frozen too and reported, not refused. `invoiceData`
+go, without checking balance again (it was checked at finalizing). `invoiceData`
 still reads the debtor at the time of the call until module code can read a frozen entry's links at
 the state of freezing.

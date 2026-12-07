@@ -73,12 +73,14 @@ and the code (`ops/`, a WebAssembly component).
 - The accounts, fiscal year and debtor of a frozen entry, the line of a clearing and an open item
   with clearings can no longer be deleted.
 - Freezing an entry that is not finalized is refused with `accounting.not_finalized` (409). No
-  profile for people may freeze; the module's own account does it.
+  profile for people may freeze; the module's own account does it. If another module attaches a
+  type of its own to an entry, the module's account needs `freeze` on that type as well, or
+  finalizing the entry fails.
 - **Change for callers in 0.4.0:** `object.frozen` replaces the module's errors
   `accounting.finalized` and `accounting.clearing_fixed`.
 - **Upgrading from 0.3:** the module upgrade freezes all entries finalized before and all clearings,
-  in one go per tenant. A finalized entry that does not balance is frozen as well and reported. A
-  second run changes nothing. See [operating the module](docs/operator/README.md#upgrades).
+  in one go per tenant, within the kernel's 10-second deadline for module code. A second run changes
+  nothing. See [operating the module](docs/operator/README.md#upgrades).
 - A module that sends invoices made from this module's data should freeze the invoice document in
   the order that sends it; this module does not send invoices itself.
 

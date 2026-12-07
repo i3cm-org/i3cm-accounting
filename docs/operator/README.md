@@ -66,9 +66,11 @@ page by page (see [../developer/operations.md](../developer/operations.md#open-i
 tenant and when a newer version is brought into the tenant (version 0.4.0 is the first with it). In
 one go per tenant, as the module's own account, it freezes every journal entry finalized before, with
 its lines and receipt, and then every clearing. From then on nobody can change them, administrators
-included. A finalized entry that does not balance is frozen as well and reported in the hook's result
-instead of stopping the upgrade; correct it with a reversing entry. A second run changes nothing.
-Drafts are not touched. Until the hook has run for the installed version, the kernel answers the
+included. A second run changes nothing. Drafts are not touched. The hook sees what the module's own
+account reads: entries and clearings in the room `accounting`, where all of them lie on this
+version. It has the kernel's deadline for module code, 10 seconds for the whole run; a tenant with
+very many finalized entries and clearings not yet frozen may need more, and then the upgrade fails
+(`module.timeout`) and the module stays held in that tenant. Until the hook has run for the installed version, the kernel answers the
 module's operations in that tenant with `module.upgrade_pending` (409). Callers that matched on
 `accounting.finalized` or `accounting.clearing_fixed` must match on the kernel's `object.frozen`
 instead.

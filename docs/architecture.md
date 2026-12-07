@@ -72,22 +72,29 @@ identity, administrators included; the kernel enforces this, not module hooks.
   in the order that set the status, whatever way it was set (the operation `finalize`, a direct
   order, an entry created as finalized). Acting as the module's account, it marks the entry to be
   frozen; at the end of the order the kernel freezes it with its lines and receipt. The caller who
-  finalized stays the one who changed the entry. The commit hook `checkEntry` also runs when an
-  entry is frozen and refuses it unless the entry is finalized (`accounting.not_finalized`), so no
-  draft is frozen, also not by an administrator with the right `freeze`. The module always freezes
-  the whole entry, never a line alone.
+  finalized stays the one who changed the entry. If the module's account cannot read the entry
+  (for example outside the room `accounting`), the order is refused (`accounting.not_sealable`).
+  The commit hook `checkEntry` also runs when an entry is frozen and refuses it unless the entry is
+  finalized (`accounting.not_finalized`), so no draft entry is frozen, also not by an administrator
+  with the right `freeze`. The module freezes only whole entries and has no hook on freezing a
+  line: an identity with its own right `freeze` on lines could freeze a single line, which the
+  module does not prevent.
+- **Freezing needs the right on every type.** Freezing needs `freeze` on each explicit type of the
+  object. The module's account has it on entries, lines and clearings only; if another module
+  attaches a type of its own to an entry, finalizing that entry fails unless the module's account
+  may freeze that type too.
 - **Clearings** are frozen when they are created (`@autoFreeze` on the type); this needs no right.
 - **What stays free:** references held by other objects, such as an open item's `line`, a
   clearing's `by` pointing to a line, or a link from another module's object to an entry.
 - **What can no longer be deleted:** the accounts, fiscal year and debtor of a frozen entry, the line
   of a clearing, and an open item with clearings.
 - **Existing data.** The module's `activate` and `upgrade` hook freezes, in one go per tenant, every
-  finalized entry not frozen yet and then every clearing not frozen yet, as the module's account. An
-  entry that does not balance is frozen as well and reported in the result. A second run finds
-  nothing and writes nothing.
+  finalized entry not frozen yet and then every clearing not frozen yet, as the module's account. A
+  second run finds nothing and writes nothing. The hook has the kernel's deadline for module code, 10 seconds per order; a tenant with very many finalized entries and clearings may need more time, and then the upgrade fails and the module stays held.
 
-The head of accounting (`accounting:chief`) reads the earlier versions of entries, lines, open items
-and clearings (right `history`); no other profile does.
+The head of accounting (`accounting:chief`) holds the right `history` (earlier versions) on entries,
+lines, open items and clearings; no other profile does. The kernel does not yet check this right
+when versions are read.
 
 ## How the code runs
 

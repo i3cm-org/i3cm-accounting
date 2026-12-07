@@ -24,8 +24,8 @@ module's profiles and its own account `system` (see below).
 - `accounting:chief` (includes `clerk`), the head of accounting: reads, writes, creates
   and deletes accounts, fiscal years, mandates, the issuer, and all journal entries and
   lines. Finalized entries are frozen for a chief too, so a chief changes drafts only. A chief
-  also reads the earlier versions of entries, lines, open items and clearings (right
-  `history`); no other profile does, so for a clerk the list of versions is empty.
+  holds the right `history` (earlier versions) on entries, lines, open items and clearings;
+  no other profile does. The kernel does not yet check this right when versions are read.
   Mandates are administered with this profile; tax advisors do not get it. To link the
   advisor of a mandate, the profile also reads carriers (`base:Carrier` in the root room).
   The head of accounting keeps the debtors: the profile reads, creates and writes
@@ -46,8 +46,8 @@ No profile of the module places objects in rooms or removes them; on kernel 0.12
 module's own account may do that.
 
 The module has one account of its own, `system`, with the profile `accounting:keeper`.
-The hooks `openItems`, `syncItem`, `checkClearing`, `checkItem` and `checkIssuer` read
-as this account, so their checks do not depend on what the caller can read; `openItems`
+The hooks `openItems`, `syncItem`, `checkClearing`, `checkItem` and `checkIssuer`, and
+`checkEntry` when an entry is frozen, read as this account, so their checks do not depend on what the caller can read; `openItems`
 and `syncItem` also write open items as it, and so does the operation
 `backfillOpenItems`. No other profile of the module may create or write open items. The
 hook `seal` freezes finalized entries as this account, and the module's `activate` and
@@ -90,7 +90,9 @@ through `includes`. For this module:
    year can be created or changed, drafts included.
 
 Once an entry is finalized, the accounts, fiscal year and debtor it references can no longer be
-deleted, and neither can an open item with clearings. Activating the module, and every upgrade of
+deleted, and neither can an open item with clearings. If another module attaches a type of its own
+to journal entries, the module's account needs the right `freeze` on that type as well, or
+finalizing such an entry fails. Activating the module, and every upgrade of
 it, freezes the entries finalized before and all clearings (see
 [../operator/README.md](../operator/README.md#upgrades)).
 

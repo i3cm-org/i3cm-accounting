@@ -21,8 +21,9 @@ A module that requires `accounting` may:
 - call `invoiceData` to get the data of an invoice for an open item, also with `call-data`: it is a
   data source (see [Invoice data](#invoice-data));
 - rely on finalized entries and clearings being frozen: changes to them are refused with the
-  kernel's `object.frozen` (409), and an entry the module did not finalize is never frozen
-  (`accounting.not_finalized`). A module that links its own objects to entries (for example a run
+  kernel's `object.frozen` (409), and an entry that is not finalized is never frozen
+  (`accounting.not_finalized`). A type a module attaches to entries needs the right `freeze` for
+  the module's account `accounting:system`, or finalizing such an entry fails. A module that links its own objects to entries (for example a run
   that created them) keeps those links, since they are its own objects' attributes.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
