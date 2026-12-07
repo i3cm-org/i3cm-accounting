@@ -36,3 +36,5 @@ finalized entries of their years.
 
 Note (2026-12-07): until the desks exist, [0016](0016-profiles-without-conditions-before-rooms.md)
 accepts one shared room for a while.
+Note (2026-12-07): the operation that moves drafts between desks is dropped; drafts from before the
+switch stay in the room `accounting`, where the head of accounting works on them.

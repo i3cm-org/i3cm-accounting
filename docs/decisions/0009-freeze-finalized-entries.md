@@ -30,3 +30,5 @@ Kernel 0.12 can freeze an object: after that the kernel itself refuses every cha
   stays beside the freeze.
 - Accounts, fiscal years and debtors referenced by a frozen entry can no longer be deleted.
 - Open: whether `invoiceData` reads the state at finalizing.
+
+Note (2026-12-07): decided, see the note in [0006](0006-invoice-data-read-at-call-time.md).

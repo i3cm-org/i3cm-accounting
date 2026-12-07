@@ -162,14 +162,15 @@ Kernel 0.12 brings frozen objects: an object the kernel freezes can no longer be
 - Clearings are frozen when they are created, so the hook that refuses changes to them goes away.
 - Callers then see the kernel's error `object.frozen` (409) where they see `accounting.finalized` and
   `accounting.clearing_fixed` today.
-- An upgrade step freezes entries that were finalized before, repeatably, and reports those that
-  do not balance.
+- An upgrade step freezes entries that were finalized before and reports those that do not balance.
+  It runs in one go per tenant; a second run changes nothing.
 - Once an entry is frozen, the accounts, fiscal year and debtor it references can no longer be
   deleted. The second issuer is refused with the kernel's error for configuration objects instead of
   `accounting.issuer_exists`.
-- Whether `invoiceData` will answer from the state at finalizing is still open.
-- An operation to move a draft to another desk (see [../architecture.md](../architecture.md#planned-for-kernel-012)).
+- `invoiceData` will read the debtor in its state at finalizing, once module code can read the
+  links of a frozen entry in that state.
 - New open items and clearings are created in the room `accounting`.
 - No user profile may freeze; freezing an entry that is not finalized is refused.
-- The upgrade for existing data runs in one go per tenant, without special paths for old drafts.
+- Drafts from before the upgrade stay in the room `accounting`; the head of accounting works on
+  them there.
 - The head of accounting sees the history of entries; no other profile does.

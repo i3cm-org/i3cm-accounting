@@ -60,10 +60,10 @@ have open items yet. The head of accounting creates them with the operation `bac
 page by page (see [../developer/operations.md](../developer/operations.md#open-items)).
 
 **Planned** with kernel 0.12 (details may change; it runs in one go per tenant): an upgrade hook creates the rooms of existing fiscal years, rebuilds
-the tax advisors' rights from their mandates, and freezes the entries finalized before. It is
-repeatable and reports finalized entries that do not balance, and more than one issuer (it deletes
+the tax advisors' rights from their mandates, and freezes the entries finalized before. A second run
+changes nothing. It reports finalized entries that do not balance, and more than one issuer (it deletes
 none; the head of accounting cleans up by hand), instead of failing. Drafts from before stay in the
-room `accounting`, where the head of accounting reaches them and moves them to desks.
+room `accounting`, where the head of accounting reaches them and works on them.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`; the tenant administrator assigns
