@@ -28,3 +28,7 @@ makes the document; accounting knows the data. The two should not depend on each
   a new VAT rate therefore means a new revenue account.
 - Whether the data should be taken from the state at finalizing is open for the version on kernel
   0.12.
+
+Note (2026-12-07): decided for kernel 0.12: the debtor is read in its state at finalizing, as soon
+as module code can read the links of a frozen entry in that state. A new record will replace this
+one then.
