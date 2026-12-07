@@ -6,8 +6,8 @@ The operations and hooks are code in `ops/` (a WebAssembly component); they are 
 
 `POST /v1/modules/accounting/ops/finalize` with `{ "id": "<journal entry>" }`, or the
 button "Finalize" on a draft, sets the entry's status to `finalized` and answers
-`{ "id", "status": "finalized" }`. The caller needs write on the entry: clerks finalize
-the entries they created, the head of accounting any draft. The order fails if the entry
+`{ "id", "status": "finalized" }`. The caller needs write on the entry: clerks and the head
+of accounting finalize any draft in the room `accounting`. The order fails if the entry
 was changed after the operation read it.
 
 | Error | Status | When |
@@ -22,9 +22,8 @@ entry fails with `accounting.unbalanced`.
 
 ## Finalized entries stay unchanged
 
-From finalizing on nobody changes the entry or its lines: the profiles block it for
-their holders, and hooks refuse it for every identity, administrators included, with
-`accounting.finalized` (409). Corrections are made by a reversing entry.
+From finalizing on nobody changes the entry or its lines: hooks refuse it for every
+identity, administrators included, with `accounting.finalized` (409). Corrections are made by a reversing entry.
 
 - `guardFinalized` runs before `update`, `delete` and new content of an entry, and
   before `update` and `delete` of a line. It refuses when the entry concerned is

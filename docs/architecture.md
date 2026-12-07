@@ -41,14 +41,15 @@ The issuer stands alone; there is one per tenant. A journal entry carries its re
 
 ## Rooms
 
-On kernel 0.11 the module has one room, `accounting`. All its objects live there, except debtors,
+For now the module has one room, `accounting`. All its objects live there, except debtors,
 which are parts of persons and live where the person lives.
 
 ## Rights and the module's own account
 
 Rights come from the module's profiles (see [tenant-admin/README.md](tenant-admin/README.md)). On
-kernel 0.11 clerks reach only the entries they created (`_createdBy = %me`), tax advisors only the
-entries of their mandates, and blocks keep holders of the profiles from changing finalized entries.
+kernel 0.12 rights carry no conditions, so on `main` every clerk reaches every entry in the room
+`accounting`, and a tax advisor reads only the chart of accounts. Rooms per clerk and per fiscal
+year will narrow this again (below). User profiles no longer place or remove objects.
 
 The module has one account of its own, `system`, with the profile `accounting:keeper`. Some hooks
 read and write as this account, so that their checks do not depend on what the caller can see and

@@ -21,3 +21,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0013](0013-closed-year-takes-no-entries.md) | A closed fiscal year takes no entries, drafts included | accepted |
 | [0014](0014-one-issuer-per-tenant.md) | One issuer per tenant | accepted / proposed for kernel 0.12 |
 | [0015](0015-advisor-rights-at-year-rooms.md) | Tax advisors get rights at the rooms of fiscal years (kernel 0.12) | proposed |
+| [0016](0016-profiles-without-conditions-before-rooms.md) | Profiles without conditions before the rooms exist (kernel 0.12) | accepted |

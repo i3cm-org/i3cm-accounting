@@ -12,25 +12,28 @@ module's profiles and its own account `system` (see below).
 ## Profiles
 
 - `accounting:reader` reads the chart of accounts, the fiscal years and the issuer.
-- `accounting:clerk` (includes `reader`) creates journal entries, and reads, writes and
-  deletes the entries the account created (`_createdBy = %me`). It creates and deletes
-  lines; lines are read and written with the rights on their entry, so a clerk reaches
-  only the lines of their own entries. A clerk reads open items and clearings and
+- `accounting:clerk` (includes `reader`) reads, writes, creates and deletes journal
+  entries in the room `accounting`. It creates and deletes lines; lines are read and
+  written with the rights on their entry. A clerk reads open items and clearings and
   creates clearings. A clerk also reads debtors (`accounting:Debtor` in the root room).
-  Two blocks
-  apply to every holder: no write, delete or remove on a finalized entry
-  (`@finalized`), nor on a line of a finalized entry (`entry.status = 'finalized'`).
-- `accounting:chief` (includes `clerk`), the head of accounting: reads, writes, creates,
-  deletes, places and removes accounts, fiscal years, mandates, the issuer, and all
-  journal entries and lines. The blocks of `clerk` apply here too, so a chief changes drafts only.
+  On kernel 0.12 rights carry no conditions, so for now every clerk reaches every entry in
+  the room `accounting`, not only the entries they created. A room per clerk will narrow
+  this again. The module's hooks keep finalized entries and their lines unchanged for
+  everyone (`accounting.finalized`).
+- `accounting:chief` (includes `clerk`), the head of accounting: reads, writes, creates
+  and deletes accounts, fiscal years, mandates, the issuer, and all journal entries and
+  lines. The hooks keep finalized entries unchanged here too, so a chief changes drafts only.
   Mandates are administered with this profile; tax advisors do not get it. To link the
   advisor of a mandate, the profile also reads carriers (`base:Carrier` in the root room).
   The head of accounting keeps the debtors: the profile reads, creates and writes
   `accounting:Debtor` in the root room.
-- `accounting:advisor`, a tax advisor: reads the chart of accounts, the mandates whose
-  advisor the account is (`advisor = %me`), the fiscal years of those mandates
-  (`mandates.advisor = %me`), and the finalized entries of those fiscal years
-  (`fiscalYear.mandates.advisor = %me and @finalized`) with their lines.
+- `accounting:advisor`, a tax advisor: reads the chart of accounts, nothing else yet.
+  Reading the fiscal years of a mandate with their finalized entries comes with a room per
+  fiscal year, which the module will give to the advisors of its mandates. Assignments of
+  `accounting:advisor` are not carried over when a tenant moves to kernel 0.12.
+
+No profile of the module places objects in rooms or removes them; on kernel 0.12 only the
+module's own account may do that.
 - `accounting:keeper` is only for the module's own account. It reads accounts, journal
   entries, lines, clearings and the issuer, reads, creates and writes open items, and
   reads debtors (`accounting:Debtor` in the root room).
