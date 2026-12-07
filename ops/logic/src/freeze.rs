@@ -6,24 +6,30 @@
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::money::Balance;
-use crate::{CLEARING, ENTRY, Host, amounts, error, is_finalized, param, part};
+use crate::{CLEARING, ENTRY, Host, error, is_finalized, param, part};
 
 fn is_frozen(view: &Value) -> bool {
     view.get("frozen").and_then(Value::as_bool) == Some(true)
 }
 
 /// Filter hook on entering `@finalized`: mark the entry to be frozen with its lines at the end of
-/// the order, as the carrier. The caller who finalized stays the one who changed the entry.
+/// the order, as the carrier. The caller who finalized stays the one who changed the entry. An
+/// entry the carrier cannot read is not left unfrozen: the order is refused.
 pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "seal")?;
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
     let sys = host.system()?;
-    let Ok(view) = sys.get(id) else {
-        return Ok(json!({}));
-    };
+    let view = sys.get(id).map_err(|_| {
+        error(
+            "accounting.not_sealable",
+            409,
+            "the module cannot read the finalized entry to freeze it",
+            "Finalize entries in the room `accounting`, where the module's account reads them.",
+            json!({ "entry": id }),
+        )
+    })?;
     if !part(&view, ENTRY).is_some_and(is_finalized) || is_frozen(&view) {
         return Ok(json!({ "id": id, "sealed": false }));
     }
@@ -73,17 +79,6 @@ fn all(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
     }
 }
 
-/// Does a finalized entry balance? A line without valid amount counts as not balanced.
-fn balances(host: &dyn Host, entry: &str) -> bool {
-    let Ok(view) = host.get(entry) else {
-        return true;
-    };
-    match amounts(host, entry, &view) {
-        Ok(lines) => lines.len() >= 2 && Balance::of(&lines).unbalanced().is_empty(),
-        Err(_) => false,
-    }
-}
-
 /// Freeze the objects, at most 500 operations per order call, all in the open order.
 fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
     for chunk in ids.chunks(500) {
@@ -97,9 +92,8 @@ fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
 }
 
 /// Lifecycle hook on `activate` and `upgrade`, as the carrier and in one go: freeze every finalized
-/// entry not frozen yet, then every clearing not frozen yet. An entry that does not balance is
-/// frozen as well and named in `unbalanced`; it was final before and is corrected with a reversing
-/// entry like any other. A second run finds nothing and writes nothing.
+/// entry not frozen yet, then every clearing not frozen yet. Balance is not checked again: every
+/// finalized entry was checked when it was finalized. A second run finds nothing and writes nothing.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if params.get("on").and_then(Value::as_str).is_none() {
         return Err(error(
@@ -111,13 +105,11 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
         ));
     }
     let entries = all(host, ENTRY, "status = 'finalized' and _frozen = false")?;
-    let unbalanced: Vec<&String> = entries.iter().filter(|e| !balances(host, e)).collect();
     freeze_all(host, &entries)?;
     let clearings = all(host, CLEARING, "_frozen = false")?;
     freeze_all(host, &clearings)?;
     Ok(json!({
         "frozenEntries": entries.len(),
         "frozenClearings": clearings.len(),
-        "unbalanced": unbalanced,
     }))
 }

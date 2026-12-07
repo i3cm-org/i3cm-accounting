@@ -30,8 +30,9 @@ export class FiscalYear {
 /**
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and the module freezes it with its lines at
- * the end of that order: from then on nobody changes it. Corrections are made by a reversing entry. The receipt is the entry's content. A clerk reads the
- * entries in the room `accounting` and changes drafts there.
+ * the end of that order: from then on nobody changes it. Corrections are made by a reversing entry.
+ * The receipt is the entry's content. A clerk reads the entries in the room `accounting` and changes
+ * drafts there.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {
@@ -50,8 +51,8 @@ export class JournalEntry {
   debtor?: Ref<Debtor, "entries">;
 }
 
-/** One debit or credit line of a journal entry, a part of it: read and written with the rights on its
- *  entry, frozen with it. */
+/** One debit or credit line of a journal entry, a part of it: read and written with the rights on
+ *  its entry, frozen with it. */
 @ns("accounting")
 export class JournalLine {
   @partOf entry!: Ref<JournalEntry, "lines", "1..n">;
@@ -133,7 +134,8 @@ export class OpenItem {
 
 /**
  * A clearing: a credit line (a payment, a credit) that settles an open item, wholly or in part.
- * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier one.
+ * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
+ * one.
  */
 @ns("accounting") @autoFreeze
 export class Clearing {

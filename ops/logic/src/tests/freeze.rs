@@ -1,4 +1,4 @@
-use super::items::{ledger, with_item};
+use super::items::with_item;
 use super::*;
 use crate::freeze::*;
 
@@ -40,7 +40,6 @@ fn seal_leaves_drafts_and_frozen_entries_alone() {
     let mut g = books("finalized", "open", &BALANCED);
     g.objects.get_mut("e").unwrap()["frozen"] = json!(true);
     seal(&g, &json!({ "phase": "after", "id": "e" })).unwrap();
-    seal(&g, &json!({ "phase": "after", "id": "gone" })).unwrap();
     assert!(f.system_orders.borrow().is_empty() && g.system_orders.borrow().is_empty());
 }
 
@@ -102,7 +101,7 @@ fn upgrade_freezes_finalized_entries_and_clearings_in_one_go() {
     .unwrap();
     assert_eq!(out["frozenEntries"], 2);
     assert_eq!(out["frozenClearings"], 1);
-    assert_eq!(out["unbalanced"], json!([]));
+    assert!(out.get("unbalanced").is_none());
     let mut ids = frozen(&f.orders.borrow());
     ids.sort();
     assert_eq!(ids, vec!["c1", "inv", "pay"]);
@@ -121,12 +120,36 @@ fn a_second_upgrade_writes_nothing() {
 }
 
 #[test]
-fn upgrade_freezes_an_unbalanced_entry_and_names_it() {
-    let mut f = ledger();
-    f.objects.get_mut("i3").unwrap()["parts"][0]["attributes"]["amount"]["amount"] = json!("9.00");
+fn seal_refuses_an_entry_the_carrier_cannot_read() {
+    let f = books("finalized", "open", &BALANCED);
+    let e = seal(&f, &json!({ "phase": "after", "id": "elsewhere" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_sealable");
+    assert!(f.system_orders.borrow().is_empty());
+}
+
+#[test]
+fn upgrade_pages_through_many_entries_and_freezes_in_chunks() {
+    let mut f = Fake::default();
+    for i in 0..1201 {
+        f.objects
+            .insert(format!("e{i:04}"), entry("finalized", &[]));
+    }
+    f.objects.insert("d".into(), entry("draft", &[]));
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["unbalanced"], json!(["inv"]));
-    assert_eq!(out["frozenEntries"], 2);
-    end_order(&mut f);
-    assert_eq!(f.objects["inv"]["frozen"], true);
+    assert_eq!(out["frozenEntries"], 1201);
+    let sizes: Vec<usize> = f
+        .orders
+        .borrow()
+        .iter()
+        .map(|o| o.as_array().unwrap().len())
+        .collect();
+    assert_eq!(sizes, vec![500, 500, 201]);
+    let mut ids = frozen(&f.orders.borrow());
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 1201);
+    // three pages of entries, one of clearings
+    let queries = f.queries.borrow();
+    assert_eq!(queries.iter().filter(|q| q.as_str() == ENTRY).count(), 3);
+    assert_eq!(queries.iter().filter(|q| q.as_str() == CLEARING).count(), 1);
 }

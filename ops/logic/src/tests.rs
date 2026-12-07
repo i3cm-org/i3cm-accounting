@@ -6,6 +6,10 @@ mod items;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+fn filter_after(filter: &Value) -> Option<String> {
+    filter["after"].as_str().map(String::from)
+}
+
 /// Objects in memory; `order` records what it is given.
 #[derive(Default)]
 struct Fake {
@@ -28,8 +32,8 @@ impl Fake {
             .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
     }
     /// Objects of a type; of the filter only `status = 'finalized'` and `_frozen = false` count.
-    fn find(&self, t: &str, filter: &Value, as_system: bool) -> Value {
-        let filter = filter["where"].as_str().unwrap_or("");
+    fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
+        let filter = filter_value["where"].as_str().unwrap_or("");
         let finalized = filter.contains("status = 'finalized'");
         let unfrozen = filter.contains("_frozen = false");
         let mut ids: Vec<&String> = self
@@ -41,7 +45,15 @@ impl Fake {
             .map(|(id, _)| id)
             .collect();
         ids.sort();
-        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": null })
+        // paged by id as the kernel does: `after`, `limit` (default 100, 1 to 500), `next`
+        if let Some(after) = filter_after(filter_value) {
+            ids.retain(|id| id.as_str() > after.as_str());
+        }
+        let limit = filter_value["limit"].as_u64().unwrap_or(100).clamp(1, 500) as usize;
+        let more = ids.len() > limit;
+        ids.truncate(limit);
+        let next = if more { json!(ids.last()) } else { Value::Null };
+        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": next })
     }
 }
 
