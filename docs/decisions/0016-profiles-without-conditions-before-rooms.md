@@ -29,7 +29,7 @@ further kernel features and new code. The module has to load on kernel 0.12 befo
 - **Empty the clerk profile, like the advisor profile:** nothing would be widened, but clerks could
   not book entries at all until rooms per desk exist. A customizing module's fee run books its
   entries with the clerk rights of whoever starts it, so fee runs would stop too.
-- **Widen the clerk profile (chosen):** this is the one exception to point 5 below. It
+- **Widen the clerk profile (chosen):** this is the one exception to point 5 above. It
   accepts for a while what [0008](0008-rooms-for-desks-and-years.md) rejected: one shared room in
   which every clerk reaches every draft.
 

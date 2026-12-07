@@ -171,5 +171,5 @@ Kernel 0.12 brings frozen objects: an object the kernel freezes can no longer be
 - An operation to move a draft to another desk (see [../architecture.md](../architecture.md#planned-for-kernel-012)).
 - New open items and clearings are created in the room `accounting`.
 - No user profile may freeze; freezing an entry that is not finalized is refused.
-- Open questions: how far the upgrade for existing data goes; whether the history of entries is
-  visible to the head of accounting.
+- The upgrade for existing data runs in one go per tenant, without special paths for old drafts.
+- The head of accounting sees the history of entries; no other profile does.
