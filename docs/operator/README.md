@@ -69,7 +69,9 @@ tenant and when a newer version is brought into the tenant (version 0.4.0 is the
 one go per tenant, as the module's own account, it freezes every journal entry finalized before, with
 its lines and receipt, and then every clearing. From then on nobody can change them, administrators
 included. Then it creates the room of every fiscal year that has none and assigns the tax advisors
-from their mandates. A second run changes nothing. Drafts are not touched and no desks are created:
+from their mandates; it syncs only advisors who hold a mandate and ends no leftover advisor
+assignments of holders without one (coming from 0.3.0 there are none). A second run changes
+nothing. Drafts are not touched and no desks are created:
 drafts from before stay in the room `accounting`, where the head of accounting reaches them and
 works on them. The hook sees what the module's own account reads: the objects in the rooms of the
 module. The kernel runs it after carrying over the tenant's assignments and before applying the

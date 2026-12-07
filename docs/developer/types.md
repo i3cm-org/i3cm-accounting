@@ -64,7 +64,11 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   (`by`), e.g. a payment or a credit.
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
-both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`.
+both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`. Internal to the
+hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@anyMandate`
+(`startDate.exists()`) on `Mandate` and `@anyYear` (`year.exists()`) on `FiscalYear`; every such
+object matches, so deleting one leaves the filter and runs the hook. They are not meant for views
+or queries.
 
 ## Planned
 

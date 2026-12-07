@@ -221,7 +221,10 @@ call by hand.
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
 2. Then it freezes every clearing that is not frozen yet.
 3. It creates a room for every fiscal year that has none and links it, as `yearRoom` does.
-4. It brings the assignments of the advisors of all mandates in step, as `syncMandate` does.
+4. It brings the assignments of the advisors of all mandates in step, as `syncMandate` does. It
+   syncs only advisors who hold a mandate and does not end leftover `advisor` or `advisor-base`
+   assignments of holders without one. Coming from 0.3.0 there are none: earlier versions made
+   no such assignments.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
 is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended" }`. A second run finds
