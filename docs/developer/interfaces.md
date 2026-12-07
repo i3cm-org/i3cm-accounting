@@ -12,9 +12,12 @@ A module that requires `accounting` may:
 - reference its types, for example an account as the revenue account of something it manages, or
   journal entries it created;
 - create draft journal entries with lines in the caller's identity (the caller needs the rights of
-  `accounting:clerk`); finalizing stays with `finalize`, and the checks of [operations.md](operations.md) apply as to any entry;
+  `accounting:clerk`); finalizing stays with `finalize`, and the checks of
+  [operations.md](operations.md) apply as to any entry;
 - add the part `accounting:Debtor` to a person to make it a debtor;
-- include the profiles `accounting:reader` or `accounting:clerk` in its own profiles;
+- include the profiles `accounting:reader` or `accounting:clerk` in its own profiles. For now a
+  profile that includes `accounting:clerk` reaches every journal entry in the room `accounting`, not
+  only the entries its holder created; rooms per desk will narrow this again;
 - call `invoiceData` to get the data of an invoice for an open item.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the

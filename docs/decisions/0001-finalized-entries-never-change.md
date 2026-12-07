@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-27
+- Note (2026-12-07): the blocks in the profiles were removed; the hooks remain. See
+  [0016](0016-profiles-without-conditions-before-rooms.md).
 
 ## Context
 

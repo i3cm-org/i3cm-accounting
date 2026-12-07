@@ -62,6 +62,7 @@ export class JournalLine {
 /**
  * A tax advisor's mandate: which fiscal years the advisor may read. The dates document the period;
  * they do not end access by themselves. A mandate ends by unlinking its fiscal years or deleting it.
+ * For now a mandate grants no access.
  */
 @ns("accounting")
 export class Mandate {

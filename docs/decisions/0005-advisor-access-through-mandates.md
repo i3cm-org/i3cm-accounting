@@ -2,6 +2,9 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Note (2026-12-07): the advisor's access to fiscal years and entries is suspended until the rooms
+  per fiscal year exist. See [0016](0016-profiles-without-conditions-before-rooms.md) and
+  [0015](0015-advisor-rights-at-year-rooms.md).
 
 ## Context
 

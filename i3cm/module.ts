@@ -9,7 +9,7 @@ export const profiles: ProfileDef[] = [
   /**
    * A clerk creates entries and changes them until they are finalized. Lines are read and written
    * with the rights on their entry. The module's hooks keep finalized entries and their lines
-   * unchanged for everyone. Until entries are kept in a room per clerk, every clerk reaches every
+   * unchanged for everyone. Until entries are kept in rooms per desk, every clerk reaches every
    * entry in the accounting room.
    */
   { name: "clerk", includes: ["accounting:reader"], rights: [
