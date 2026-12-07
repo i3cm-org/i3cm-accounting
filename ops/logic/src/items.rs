@@ -1,5 +1,5 @@
 //! Open items and clearings. A finalized entry's debit lines with a positive amount on accounts with
-//! open items become open items; clearings (credit lines, never changed) settle them. Only the
+//! open items become open items; clearings (credit lines, frozen when created) settle them. Only the
 //! module's carrier writes open items, so nobody can invent one or change what it still claims. The
 //! hooks read as the carrier too, so what the caller cannot see is never silently left out.
 
@@ -52,7 +52,7 @@ fn too_large() -> String {
 }
 
 /// Hooks are also operations; called directly, without the kernel's `phase`, they refuse.
-fn hook_only(params: &Value, op: &str) -> Result<(), String> {
+pub(crate) fn hook_only(params: &Value, op: &str) -> Result<(), String> {
     if params.get("phase").and_then(Value::as_str).is_some() {
         return Ok(());
     }
@@ -489,18 +489,6 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(
         json!({ "clearing": created.get("c").cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }),
     )
-}
-
-/// Hook before `update` and `delete` of a clearing and before `unlink` at its ends: clearings are
-/// never changed, for every identity; a clearing with a negative amount reverses one.
-pub fn guard_clearing(_host: &dyn Host, params: &Value) -> Result<Value, String> {
-    Err(error(
-        "accounting.clearing_fixed",
-        409,
-        "a clearing is never changed or deleted",
-        "Reverse it with a clearing of the negative amount on the same open item and line.",
-        json!({ "id": params.get("id") }),
-    ))
 }
 
 /// Commit hook on an open item (created, updated, or linked or unlinked at `line` or `debtor`), on

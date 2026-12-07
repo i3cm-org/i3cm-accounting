@@ -2,10 +2,12 @@
 //! they can be tested without the kernel. The component (`accounting-ops`) implements `Host` on the
 //! kernel's connection.
 //!
-//! A journal entry is a draft until it is finalized. From then on nobody changes it or its lines:
-//! the hooks here refuse it for every identity. When an order ends, every entry it touched must lie
-//! in an open fiscal year, and a finalized entry must balance debit and credit per currency.
+//! A journal entry is a draft until it is finalized. Finalizing freezes it with its lines at the end
+//! of the order (`freeze`), and from then on the kernel refuses every change. When an order ends,
+//! every entry it touched must lie in an open fiscal year, and a finalized entry must balance debit
+//! and credit per currency.
 
+pub mod freeze;
 pub mod invoice;
 pub mod items;
 pub mod money;
@@ -98,16 +100,6 @@ pub(crate) fn is_finalized(entry: &Map<String, Value>) -> bool {
     entry.get("status").and_then(Value::as_str) == Some("finalized")
 }
 
-fn finalized_error(entry: &str) -> String {
-    error(
-        "accounting.finalized",
-        409,
-        "the journal entry is finalized; nobody changes it or its lines",
-        "Correct a finalized entry with a reversing entry.",
-        json!({ "entry": entry }),
-    )
-}
-
 /// The journal entry an object belongs to: the object itself, or the entry of a line. `None` when
 /// the object is neither, or cannot be read.
 fn entry_of(host: &dyn Host, id: &str) -> Option<String> {
@@ -121,49 +113,12 @@ fn entry_of(host: &dyn Host, id: &str) -> Option<String> {
     None
 }
 
-/// Refuse when the entry is finalized. An entry the identity cannot read is left to the kernel's
-/// rights check.
-fn refuse_if_finalized(host: &dyn Host, entry: &str) -> Result<(), String> {
-    let Ok(view) = host.get(entry) else {
-        return Ok(());
-    };
-    match part(&view, ENTRY) {
-        Some(e) if is_finalized(e) => Err(finalized_error(entry)),
-        _ => Ok(()),
-    }
-}
-
 pub(crate) fn param<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
     params[key].as_str().filter(|s| !s.is_empty())
 }
 
-/// Hook `before` on `update`, `delete` and `content` of an entry and on `update` and `delete` of a
-/// line: refuse when the entry is finalized before the change.
-pub fn guard_finalized(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    let Some(id) = param(params, "id") else {
-        return Ok(json!({}));
-    };
-    if let Some(entry) = entry_of(host, id) {
-        refuse_if_finalized(host, &entry)?;
-    }
-    Ok(json!({}))
-}
-
-/// Hook `before` on `link` and `unlink` of a line at `entry` or `account`: refuse when a finalized
-/// entry is involved, as the object at the end, at the other end, or as the line's entry.
-pub fn guard_link(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    for key in ["id", "other"] {
-        if let Some(id) = param(params, key)
-            && let Some(entry) = entry_of(host, id)
-        {
-            refuse_if_finalized(host, &entry)?;
-        }
-    }
-    Ok(json!({}))
-}
-
 /// The lines of an entry as amounts, debit positive and credit negative.
-fn amounts(host: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Amount>, String> {
+pub(crate) fn amounts(host: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Amount>, String> {
     let mut out = vec![];
     for line in end_of(host, view, entry, "lines")? {
         let lview = host.get(&line)?;
@@ -234,7 +189,14 @@ pub fn check_one(host: &dyn Host, entry: &str) -> Result<(), String> {
 }
 
 /// Hook `commit` on entries and lines: the entries the event concerns, checked on the end state.
+/// On freezing an entry it checks only that the entry is finalized (`accounting.not_finalized`).
 pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    if params.get("on").and_then(Value::as_str) == Some("freeze") {
+        if let Some(id) = param(params, "id") {
+            freeze::check_freeze(host, id)?;
+        }
+        return Ok(json!({}));
+    }
     let mut entries: Vec<String> = vec![];
     for key in ["id", "other"] {
         if let Some(id) = param(params, key)
