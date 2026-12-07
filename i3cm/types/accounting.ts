@@ -31,7 +31,7 @@ export class FiscalYear {
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and from then on nobody changes it.
  * Corrections are made by a reversing entry. The receipt is the entry's content. A clerk reads the
- * entries they created and changes their own drafts.
+ * entries in the room `accounting` and changes drafts there.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {

@@ -64,8 +64,8 @@ mandate per engagement.
 4. If invoices are made: create the one issuer (`accounting:Issuer`) and add the part
    `accounting:Debtor` to the persons who receive invoices (`country` is required).
 5. For a tax advisor: create a mandate with the advisor's account and the fiscal years it covers.
-   The advisor then reads the finalized entries of those years. To end the mandate, unlink its
-   fiscal years or delete it; its dates alone do not end access.
+   For now a mandate grants the advisor nothing beyond the chart of accounts; reading the
+   finalized entries of its years comes with a room per fiscal year.
 6. Clerks create draft entries, attach the receipt as content and finalize them with the button
    "Finalize". A fiscal year is closed by setting its status to `closed`; after that no entry of the
    year can be created or changed, drafts included.

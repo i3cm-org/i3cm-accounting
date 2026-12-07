@@ -32,8 +32,8 @@ The issuer stands alone; there is one per tenant. A journal entry carries its re
   claims. Only the module's own account writes them ([decision 0003](decisions/0003-open-items-written-only-by-the-module.md)).
 - **Clearings** settle open items with credit lines and are never changed; a wrong one is taken
   back with a negative amount ([decision 0004](decisions/0004-clearings-are-never-changed.md)).
-- **Mandates** give a tax advisor read access to the finalized entries of the fiscal years they
-  cover ([decision 0005](decisions/0005-advisor-access-through-mandates.md)).
+- **Mandates** are to give a tax advisor read access to the finalized entries of the fiscal years
+  they cover; for now they grant nothing (see Rights below) ([decision 0005](decisions/0005-advisor-access-through-mandates.md)).
 - **Debtor** and **issuer** hold what an invoice needs. The operation `invoiceData` assembles the
   data of an invoice for an open item at the time of the call
   ([decision 0006](decisions/0006-invoice-data-read-at-call-time.md)); the module recommends no VAT

@@ -287,7 +287,7 @@ pub fn finalize(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "accounting.not_allowed",
             422,
             "you may not change this journal entry",
-            "Clerks finalize the entries they created; the head of accounting finalizes any draft.",
+            "Ask someone who may change this entry.",
             json!({ "id": id }),
         ));
     }
