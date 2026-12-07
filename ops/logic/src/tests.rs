@@ -92,6 +92,11 @@ impl Host for FakeSystem<'_> {
         self.0.queries.borrow_mut().push(t.to_string());
         Ok(self.0.find(t, filter, true))
     }
+    fn rooms(&self) -> Result<Value, String> {
+        Ok(
+            json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
+        )
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self.0)))
     }
@@ -127,6 +132,11 @@ impl Host for Fake {
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         self.queries.borrow_mut().push(t.to_string());
         Ok(self.find(t, filter, false))
+    }
+    fn rooms(&self) -> Result<Value, String> {
+        Ok(
+            json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
+        )
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self)))

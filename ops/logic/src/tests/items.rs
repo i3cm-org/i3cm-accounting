@@ -131,7 +131,7 @@ fn finalizing_creates_one_item_per_debit_line_on_open_item_accounts() {
     assert_eq!(item["openAmount"], eur("119.00"));
     assert_eq!(item["status"], "open");
     assert_eq!(item["dueDate"], "2026-12-13");
-    assert_eq!(ops[0]["room"], "accounting");
+    assert_eq!(ops[0]["room"], "room-acc");
     assert!(
         ops.iter()
             .any(|o| o["reference"] == "accounting:OpenItem.line" && o["to"] == "i1")
@@ -305,7 +305,7 @@ fn clear_takes_the_smaller_amount_by_default() {
     assert_eq!(ops[0]["types"][CLEARING]["amount"], eur("50.00"));
     assert_eq!(ops[0]["types"][CLEARING]["date"], "2026-12-01");
     // in the room `accounting`, wherever the item lies
-    assert_eq!(ops[0]["room"], "accounting");
+    assert_eq!(ops[0]["room"], "room-acc");
     assert!(
         ops.iter()
             .any(|o| o["reference"] == "accounting:Clearing.item" && o["to"] == "oi")

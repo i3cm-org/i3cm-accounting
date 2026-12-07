@@ -44,8 +44,11 @@ pub trait Host {
     fn order(&self, ops: &Value) -> Result<Value, String>;
     /// May the identity do `art` on the object now?
     fn may(&self, id: &str, art: &str) -> Result<bool, String>;
-    /// `{"where", "after"?, "limit"?}` on a type; answers `{"items": [...], "next": id | null}`.
+    /// `{"where"?, "after"?, "limit"?}` on a type; answers `{"items": [...], "next": id | null}`.
+    /// `{"equals": {…}}` answers an array.
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String>;
+    /// The rooms of this module in the tenant as `{name: id}`.
+    fn rooms(&self) -> Result<Value, String>;
     /// A handle on the open order acting as the module's carrier `system` (profile `keeper`): it
     /// reads what the hooks must see regardless of the caller's rights, and writes open items.
     fn system(&self) -> Result<Box<dyn Host + '_>, String>;

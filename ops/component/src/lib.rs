@@ -43,6 +43,10 @@ impl Host for Kernel<'_> {
         parse(self.0.query(t, &filter.to_string()))
     }
 
+    fn rooms(&self) -> Result<Value, String> {
+        parse(self.0.rooms())
+    }
+
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(System(self.0.impersonate("system")?)))
     }
@@ -66,6 +70,9 @@ impl Host for System {
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         Kernel(&self.0).query(t, filter)
+    }
+    fn rooms(&self) -> Result<Value, String> {
+        Kernel(&self.0).rooms()
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(Kernel(&self.0)))

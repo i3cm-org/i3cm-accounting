@@ -66,7 +66,8 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["read", "create"], types: ["base:Room"], room: "accounting" },
     { sign: "+", art: ["read", "grant"], types: ["base:Assignment"], room: "accounting" },
     { sign: "+", art: ["place", "remove"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:FiscalYear", "accounting:Desk"], room: "accounting" },
-    { sign: "+", art: ["read"], types: ["accounting:Debtor", "base:Carrier"], room: "root" } ] },
+    /* profiles are found by name to assign them; they lie outside the module's rooms */
+    { sign: "+", art: ["read"], types: ["accounting:Debtor", "base:Carrier", "base:Profile"], room: "root" } ] },
 ];
 /** The module's own account: writes open items, freezes finalized entries, keeps rooms and assignments. */
 export const carriers: CarrierDef[] = [ { name: "system", profiles: ["keeper"] } ];
@@ -87,6 +88,10 @@ export const filters: Record<string, FilterDef> = {
   draft: { type: "accounting:JournalEntry", where: "status = 'draft'" },
   finalized: { type: "accounting:JournalEntry", where: "status = 'finalized'" },
   unpaid: { type: "accounting:OpenItem", where: "status != 'cleared'" },
+  /* every desk, mandate and fiscal year: deleting one leaves the filter, which a hook sees with the old state */
+  anyDesk: { type: "accounting:Desk", where: "name.exists()" },
+  anyMandate: { type: "accounting:Mandate", where: "startDate.exists()" },
+  anyYear: { type: "accounting:FiscalYear", where: "year.exists()" },
 };
 export const operations: OperationDef[] = [
   { name: "finalize" },
@@ -116,16 +121,17 @@ export const hooks: HookDef[] = [
   { filter: "@finalized", on: "enter", op: "openItems" },
   { filter: "@finalized", on: "enter", op: "seal" },
   { type: "accounting:FiscalYear", on: "create", phase: "after", op: "yearRoom" },
+  { filter: "@anyYear", on: "leave", op: "yearRoom" },
   { type: "accounting:Desk", on: "create", phase: "after", op: "syncDesk" },
   { type: "accounting:Desk", on: "link", end: "clerk", phase: "after", op: "syncDesk" },
   { type: "accounting:Desk", on: "unlink", end: "clerk", phase: "after", op: "syncDesk" },
-  { type: "accounting:Desk", on: "delete", phase: "before", op: "syncDesk" },
+  { filter: "@anyDesk", on: "leave", op: "syncDesk" },
   { type: "accounting:Mandate", on: "create", phase: "after", op: "syncMandate" },
   { type: "accounting:Mandate", on: "link", end: "advisor", phase: "after", op: "syncMandate" },
   { type: "accounting:Mandate", on: "unlink", end: "advisor", phase: "after", op: "syncMandate" },
   { type: "accounting:Mandate", on: "link", end: "fiscalYears", phase: "after", op: "syncMandate" },
   { type: "accounting:Mandate", on: "unlink", end: "fiscalYears", phase: "after", op: "syncMandate" },
-  { type: "accounting:Mandate", on: "delete", phase: "before", op: "syncMandate" },
+  { filter: "@anyMandate", on: "leave", op: "syncMandate" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
   { type: "accounting:Clearing", on: "create", phase: "commit", op: "checkClearing" },
   { type: "accounting:OpenItem", on: "create", phase: "commit", op: "checkItem" },
