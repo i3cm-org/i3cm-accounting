@@ -82,7 +82,7 @@ removes or freezes objects.
 - **Clerks** need two profiles: `accounting:clerk` at the room `accounting`, assigned by the tenant
   administrator, for accounts, fiscal years, debtors, open items and clearings; and
   `accounting:desk` at the room of their desk, assigned by the module, for entries and lines.
-  A clerk reaches only the drafts of their own desk; `desk` alone reads no account.
+  A clerk reaches only the entries of their own desk; `desk` alone reads no account.
 - **The head of accounting** (`accounting:chief`) works at the room `accounting` and so reaches every
   desk room and year room below it.
 - **Tax advisors** get `accounting:advisor` at the room of each fiscal year their mandates cover and
@@ -97,21 +97,28 @@ The module has one account of its own, `system`, with the profile `accounting:ke
 read and write as this account, so that their checks do not depend on what the caller can see and
 nobody else can create or change open items. It is also the only account that freezes and places:
 its profile carries `freeze` on entries, lines and clearings and `place` and `remove` on entries,
-lines, fiscal years and desks. It creates rooms (`create` on `base:Room`) and assignments (`grant`
-on `base:Assignment`) and holds every right of `desk`, `advisor` and `advisor-base` itself, as the
-kernel requires of whoever assigns a profile.
+lines, fiscal years and desks, and writes desks and fiscal years to link their rooms. It creates
+rooms (`create` on `base:Room` in the room `accounting`, which covers the module rooms below it; a
+new room needs no `place` or `remove` on rooms) and assignments (`grant` on `base:Assignment`),
+finds the module's profiles by name (read on `base:Profile` in the root room) and holds every right
+of `desk`, `advisor` and `advisor-base` itself, as the kernel requires of whoever assigns a profile.
 
 ### Keeping assignments in step
 
 | Hook | When | What it does |
 |---|---|---|
-| `yearRoom` | after a fiscal year is created | creates the year's room under `accounting/years` and links it at `room` |
-| `syncDesk` | after a desk is created, after its `clerk` is linked or unlinked, before it is deleted | creates the desk's room under `accounting/desks` the first time and links it; keeps exactly one assignment of `desk` at that room, for the current clerk. Deleting the desk ends the assignment; the room stays with its entries, where the head of accounting reaches them |
-| `syncMandate` | after a mandate is created, after its `advisor` or `fiscalYears` are linked or unlinked, before it is deleted | for each advisor concerned: `advisor` at the rooms of all years of their mandates, `advisor-base` at `accounting` while they have one. A mandate being deleted no longer counts; two mandates for the same year keep the assignment until both are gone |
+| `yearRoom` | after a fiscal year is created; when one is deleted | creates the year's room under `accounting/years` and links it at `room`, then brings the advisors of the year's mandates in step. When the year is deleted, they lose the assignment at its room; the room stays |
+| `syncDesk` | after a desk is created, after its `clerk` is linked or unlinked; when one is deleted | creates the desk's room under `accounting/desks` the first time and links it; gives the clerk `desk` at the room of each of their desks and ends it elsewhere, for the current and the former clerk. Deleting the desk ends the assignment; the room stays with its entries, where the head of accounting reaches them |
+| `syncMandate` | after a mandate is created, after its `advisor` or `fiscalYears` are linked or unlinked; when one is deleted | for the advisor, and an advisor just unlinked: `advisor` at the rooms of all years of their mandates, `advisor-base` at `accounting` while they have one. Two mandates for the same year keep the assignment until both are gone |
 
-Each hook computes the assignments it wants and writes only the difference, so it may run several
-times in one order and in any order. The hooks find their assignments as `base:Assignment` objects
-by profile, holder and room. All three run as the module's account and only as hooks.
+Deleting is seen by filter hooks on leaving the filters `@anyYear`, `@anyDesk` and `@anyMandate`,
+which every fiscal year, desk and mandate matches: they run after the delete, with the object's
+old state, and may write (a `before` hook may not). Each hook computes the assignments of the
+holders concerned from the data and writes only the difference, so it may run several times in one
+order and in any order: a mandate linked before its year has a room is caught up when the year's
+room is created. The hooks find a holder's assignments through its end `assignments`, by profile
+and room, and the module's profiles by name (`accounting.profile_missing` if one is missing). All
+three run as the module's account and only as hooks.
 
 ## Freezing
 
@@ -165,7 +172,7 @@ debtor is a part of a `base:Person`. Rooms are `base:Room`s and assignments `bas
 
 ## Planned
 
-**Planned**, not yet on `main`:
+**Planned**:
 
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.

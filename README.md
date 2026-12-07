@@ -60,9 +60,11 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.12 and only the module `base`. This version needs a kernel 0.12 with
-assignments as objects and placement rules. This repository holds the declarative part (types, views, texts)
-and the code (`ops/`, a WebAssembly component).
+The module requires kernel 0.12 and only the module `base`. This version needs kernel 0.12 with
+assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles and
+rights without a room in profiles; kernel 0.12 candidates without them refuse the module. This
+repository holds the declarative part (types, views, texts) and the code (`ops/`, a WebAssembly
+component).
 
 ## Rights through rooms
 
@@ -73,7 +75,7 @@ made at; a finalized entry lies also in the room of its fiscal year.
 - **Desks.** The head of accounting creates a desk for each clerk. A clerk needs two things that
   belong together: the profile `accounting:clerk` at the room `accounting`, assigned by the tenant
   administrator, and a desk, at whose room the module assigns `accounting:desk`. A clerk reaches
-  only the drafts of their own desk. Deleting a desk ends the assignment; the room stays with its
+  only the entries of their own desk. Deleting a desk ends the assignment; the room stays with its
   entries, where the head of accounting reaches them.
 - **Fiscal year rooms and mandates.** For each mandate the module assigns the tax advisor
   `accounting:advisor` at the rooms of the covered years (the year and its finalized entries) and

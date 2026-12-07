@@ -2,10 +2,9 @@
 
 ## Requirements
 
-- An i3cm instance (kernel 0.12) with the module `base`. This version needs a kernel 0.12 with
-  assignments as objects (`base:Assignment`), profiles marked with `assign`, rights without a room
-  in profiles assigned at rooms, and placement rules (`placements`); kernel 0.12 candidates
-  without them refuse the module.
+- An i3cm instance (kernel 0.12) with the module `base`. This version needs kernel 0.12 with
+  assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles
+  and rights without a room in profiles; kernel 0.12 candidates without them refuse the module.
 - No settings, no secrets and no services of its own. The module's code runs inside the kernel as a
   WebAssembly component.
 - Optional: the templates module (`tpl`) to make invoice documents from `invoiceData`.

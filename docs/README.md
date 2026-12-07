@@ -5,8 +5,10 @@ accounts, fiscal years, desks, journal entries with their lines, tax advisors' m
 clearings, and the data of e-invoices for open items. Its code runs inside the kernel as a
 WebAssembly component.
 
-This documentation describes version 0.4.0 (kernel 0.12 with assignments as objects and placement
-rules; last release v0.3.0). What is not built yet is marked **Planned**.
+This documentation describes version 0.4.0 (last release v0.3.0). This version needs kernel 0.12
+with assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on
+profiles and rights without a room in profiles; kernel 0.12 candidates without them refuse the
+module. What is not built yet is marked **Planned**.
 
 | You want to | Read |
 |---|---|

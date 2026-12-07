@@ -10,7 +10,7 @@ Source: `i3cm/aspects/accounting.ts` and `i3cm/ui/accounting.html`. Labels are i
 | `mandates` ("Mandates") | mandates with start and end date; advisor and fiscal years in tabs |
 | `openItems` ("Open items") | open items matching `@unpaid`, grouped by month due, with due date, amount, open amount and status; their clearings (date, amount) in a tab |
 
-Every view shows what the caller reads: a clerk sees the drafts of their own desk, the head of
+Every view shows what the caller reads: a clerk sees the entries of their own desk, the head of
 accounting all entries, and a tax advisor the fiscal years of their mandates with their finalized
 entries.
 

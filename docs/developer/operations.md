@@ -132,7 +132,9 @@ to the item (`item`) and the line (`by`), with the caller's rights, and answers
 The line must fit the open item: a credit line, on the account of the item's debit
 line, of a finalized entry, in the currency of the item. The operation reads with the
 caller's rights, so the caller needs read on the open item and its line, and on the
-credit line and its entry.
+credit line and its entry. A clerk reads entries and lines only at their own desk: a clerk clears
+only when both lines belong to entries of their own desk, otherwise the answer is
+`accounting.not_readable`. The head of accounting clears across desks.
 
 Clearings are never changed: a clearing is frozen at the end of the order that creates it
 (`@autoFreeze`), whoever creates it and without the right `freeze`. Changing or deleting it,
@@ -171,27 +173,40 @@ the operation:
 
 Three hooks create the rooms of fiscal years and desks and keep the assignments that give clerks and
 tax advisors their access. They run as the module's account and only as hooks; each computes the
-assignments it wants and writes only the difference, so it can run several times in one order, in
-any order, and a second run writes nothing. An assignment is a `base:Assignment` with
-`profileRooms = false`, lying in the room where it acts; the hooks find their own by profile,
-holder and room.
+assignments of the holders concerned from the data and writes only the difference, so it can run
+several times in one order, in any order, and a second run writes nothing. An assignment is a
+`base:Assignment` with `profileRooms = false`, lying in the room where it acts; the hooks find a
+holder's assignments through the holder's end `assignments`, by profile and room. They find the
+module's profiles by name and its rooms with the kernel's list of module rooms.
+
+Deleting a fiscal year, a desk or a mandate is seen by a filter hook on leaving `@anyYear`,
+`@anyDesk` or `@anyMandate` (filters every such object matches). It runs after the delete with
+`deleted` and the object's `old` state, from which the hook takes the clerk, the advisor or the
+mandates. A `before` hook on `delete` would not do: its handle is read-only.
 
 - **`yearRoom`** runs after a fiscal year is created. It creates a room under `accounting/years`,
-  named by the year, and links it at the year's `room` in the same order. Answer
-  `{ "id", "room", "created" }`.
-- **`syncDesk`** runs after a desk is created, after its `clerk` is linked or unlinked, and before
-  it is deleted. The first time it creates a room under `accounting/desks`, named by the desk's
-  name, and links it at the desk's `room` in the same order. It keeps exactly one assignment of
-  `accounting:desk` at that room, for the desk's current clerk, and ends any other. Before the desk
-  is deleted it ends the assignment; the room stays with its entries, where the head of accounting
-  reaches them. Answer `{ "id", "assigned", "ended" }`.
+  named by the year, links it at the year's `room` in the same order, and then brings the advisors
+  of the year's mandates in step, so a mandate linked before the year had a room is caught up.
+  When the year is deleted, the advisors of its mandates lose the assignment at its room; the room
+  stays. Answer `{ "id", "room", "created", "assigned", "ended" }`.
+- **`syncDesk`** runs after a desk is created, after its `clerk` is linked or unlinked, and when it
+  is deleted. The first time it creates a room under `accounting/desks`, named by the desk's name,
+  and links it at the desk's `room` in the same order. For the desk's clerk, and for a clerk just
+  unlinked, it keeps one assignment of `accounting:desk` at the room of each desk whose clerk they
+  are, and ends any other. When the desk is deleted its clerk loses the assignment at its room; the
+  room stays with its entries, where the head of accounting reaches them. Answer
+  `{ "id", "assigned", "ended" }`.
 - **`syncMandate`** runs after a mandate is created, after its `advisor` or `fiscalYears` are linked
-  or unlinked, and before it is deleted. For the mandate's advisor, and for the advisor just
+  or unlinked, and when it is deleted. For the mandate's advisor, and for the advisor just
   unlinked, it assigns `accounting:advisor` at the room of every fiscal year of all their mandates
   and ends it at any other room, and keeps one assignment of `accounting:advisor-base` at the room
-  `accounting` while they have a mandate. A mandate being deleted no longer counts, so two
-  mandates for the same year keep the assignment until the last one is gone. Years without a room
-  are left out. Answer `{ "id", "assigned", "ended" }`.
+  `accounting` while they have a mandate. Two mandates for the same year keep the assignment until
+  the last one is gone. Years without a room are left out. Answer `{ "id", "assigned", "ended" }`.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.profile_missing` | 409 | a profile of the module is not found in the tenant; sync the module again |
+| `accounting.room_missing` | 409 | a room of the module is not found in the tenant; sync the module again |
 
 Rooms are found through the end `room`, never by name; a renamed desk keeps its room's name. Only
 the module's account may link or unlink `FiscalYear.room` and `Desk.room`; anyone else gets the
@@ -206,8 +221,7 @@ call by hand.
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
 2. Then it freezes every clearing that is not frozen yet.
 3. It creates a room for every fiscal year that has none and links it, as `yearRoom` does.
-4. It brings the assignments of all advisors in step with all mandates, as `syncMandate` does, and
-   ends `advisor` and `advisor-base` of holders without a mandate.
+4. It brings the assignments of the advisors of all mandates in step, as `syncMandate` does.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
 is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended" }`. A second run finds
@@ -233,7 +247,7 @@ Errors of the module carry `error_id`, `description`, `hint`, `params` and an HT
 
 ## Planned
 
-**Planned**, not yet on `main`:
+**Planned**:
 
 - `invoiceData` will read the debtor in its state at finalizing, once module code can read the
   links of a frozen entry in that state.

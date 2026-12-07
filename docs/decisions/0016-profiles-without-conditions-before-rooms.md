@@ -1,6 +1,7 @@
 # 0016 — Profiles without conditions before the rooms exist
 
-- Status: superseded by [0008](0008-rooms-for-desks-and-years.md) and [0015](0015-advisor-rights-at-year-rooms.md)
+- Status: accepted; points 1–2 superseded by [0008](0008-rooms-for-desks-and-years.md) and
+  [0015](0015-advisor-rights-at-year-rooms.md), point 3 by [0009](0009-freeze-finalized-entries.md)
 - Date: 2026-12-07
 - Note (2026-12-07, later): the guard hooks are gone with version 0.4.0; finalized entries and
   clearings are frozen instead. See [0009](0009-freeze-finalized-entries.md).

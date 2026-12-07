@@ -8,7 +8,9 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
 `accounting/desks` and `accounting/years`, the module's profiles and its own account `system` (see
-below). This version needs kernel 0.12 with assignments as objects and placement rules.
+below). This version needs kernel 0.12 with assignments as objects (`base:Assignment`), placement
+rules (`placements`), `assign` on profiles and rights without a room in profiles; kernel 0.12
+candidates without them refuse the module.
 
 ## Rooms in short
 
@@ -54,14 +56,18 @@ offer them, and you do not assign them by hand):
 The module's own profile:
 
 - `accounting:keeper` is only for the module's own account. It reads accounts, fiscal years,
-  desks, mandates, journal entries, lines, clearings and the issuer; reads, writes, creates and
-  deletes entries and lines; reads, creates and writes open items; reads debtors and carriers in
+  desks, mandates, journal entries, lines, clearings and the issuer; writes desks and fiscal years
+  (to link their rooms); reads, writes, creates and deletes entries and lines; reads the module's
+  profiles (`base:Profile` in the root room) to assign them; reads, creates and writes open items; reads debtors and carriers in
   the root room; freezes journal entries, lines and clearings; creates rooms and assigns the
   profiles above; places and removes entries, lines, fiscal years and desks. No other profile of
   the module carries `freeze`, `place` or `remove`; do not give them to people. Freezing an entry
   that is not finalized is refused (`accounting.not_finalized`).
 
 The module has one account of its own, `system`, with the profile `accounting:keeper`.
+A clerk clears an open item only when both lines belong to entries of their own desk; otherwise
+`clear` answers `accounting.not_readable`. The head of accounting clears across desks.
+
 The hooks `openItems`, `syncItem`, `checkClearing`, `checkItem` and `checkIssuer`, and
 `checkEntry` when an entry is frozen, read as this account, so their checks do not depend on what
 the caller can read; `openItems` and `syncItem` also write open items as it, and so does the
