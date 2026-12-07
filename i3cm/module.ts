@@ -1,56 +1,88 @@
-import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef } from "@i3cm/lib";
+import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PlacementDef } from "@i3cm/lib";
 
 export const module = { name: "accounting", requires: ["base"], version: "0.4.0" };
-export const rooms: string[] = ["accounting"];
+/** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
+export const rooms: string[] = ["accounting", "accounting/desks", "accounting/years"];
 export const profiles: ProfileDef[] = [
   /** Reads the chart of accounts and the fiscal years. */
-  { name: "reader", rights: [
+  { name: "reader", assign: "person", rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer"], room: "accounting" } ] },
   /**
-   * A clerk creates entries and changes them until they are finalized. Lines are parts of their
-   * entry and take its rights. Finalizing freezes an entry with its lines, so nobody changes them
-   * afterwards. Until entries are kept in rooms per desk, every clerk reaches every entry in the
-   * accounting room.
+   * The base profile of a clerk at the room `accounting`: accounts, fiscal years, debtors, open
+   * items and clearings. Entries are booked at a desk: a clerk also needs a desk, where the module
+   * assigns the profile `desk`.
    */
-  { name: "clerk", includes: ["accounting:reader"], rights: [
-    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry"], room: "accounting" },
-    { sign: "+", art: ["create", "delete"], types: ["accounting:JournalLine"], room: "accounting" },
+  { name: "clerk", assign: "person", includes: ["accounting:reader"], rights: [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */
     { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     /* debtors are parts of persons, which live in rooms of other modules; the head of accounting keeps them */
     { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
   /**
-   * Head of accounting: chart of accounts, fiscal years and mandates; reads all entries and changes
-   * drafts; reads the earlier versions of entries, lines, open items and clearings.
+   * The clerk's rights at their desk, assigned by the module at the desk's room: entries and their
+   * lines made there, and the desk itself. Finalizing freezes an entry with its lines, so nobody
+   * changes them afterwards.
    */
-  { name: "chief", includes: ["accounting:clerk"], rights: [
-    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Mandate", "accounting:Issuer"], room: "accounting" },
+  { name: "desk", assign: "data", rights: [
+    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"] },
+    { sign: "+", art: ["read"], types: ["accounting:Desk"] } ] },
+  /**
+   * Head of accounting: chart of accounts, fiscal years, desks and mandates; reads all entries in
+   * every desk and year room and changes drafts; reads the earlier versions of entries, lines, open
+   * items and clearings.
+   */
+  { name: "chief", assign: "person", includes: ["accounting:clerk"], rights: [
+    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Desk", "accounting:Mandate", "accounting:Issuer"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["history"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:Debtor"], room: "root" },
-    /* the advisor of a mandate is a carrier; linking it needs read on the carrier */
+    /* the clerk of a desk and the advisor of a mandate are carriers; linking them needs read on the carrier */
     { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
-  /** A tax advisor reads the chart of accounts. Reading the fiscal years of their mandates with
-   *  their finalized entries comes with a room per fiscal year; until then this profile reaches
-   *  no entry. */
-  { name: "advisor", rights: [
+  /**
+   * A tax advisor at the room of a fiscal year of their mandates, assigned by the module: the year
+   * and its finalized entries. Lines are read with the right on their entry.
+   */
+  { name: "advisor", assign: "data", rights: [
+    { sign: "+", art: ["read"], types: ["accounting:FiscalYear", "accounting:JournalEntry"] } ] },
+  /** A tax advisor with at least one mandate, assigned by the module: the chart of accounts. */
+  { name: "advisor-base", assign: "data", rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account"], room: "accounting" } ] },
   /**
    * Only for the module's account: creates open items and keeps their open amount; freezes finalized
-   * entries with their lines, and on upgrade the finalized entries and clearings made before. No
-   * profile for people carries `freeze`.
+   * entries with their lines, and on upgrade the finalized entries and clearings made before. Creates
+   * the rooms of desks and fiscal years and keeps the assignments of `desk`, `advisor` and
+   * `advisor-base` in step with desks and mandates; it holds every right of these profiles itself.
+   * No profile for people carries `freeze`, `place` or `remove`.
    */
-  { name: "keeper",
-    selfService: "the module's account writes open items from finalized entries and their clearings and freezes finalized entries",
+  { name: "keeper", assign: "account",
+    selfService: "the module's account writes open items from finalized entries and their clearings, freezes finalized entries, and assigns the profiles of desks and mandates from the data",
     rights: [
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing", "accounting:Issuer"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Issuer", "accounting:Mandate"], room: "accounting" },
+    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
+    /* write on desks and fiscal years: the module links their end `room` */
+    { sign: "+", art: ["read", "write"], types: ["accounting:Desk", "accounting:FiscalYear"], room: "accounting" },
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
-    { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
+    { sign: "+", art: ["read", "create"], types: ["base:Room"], room: "accounting" },
+    { sign: "+", art: ["read", "grant"], types: ["base:Assignment"], room: "accounting" },
+    { sign: "+", art: ["place", "remove"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:FiscalYear", "accounting:Desk"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Debtor", "base:Carrier"], room: "root" } ] },
 ];
-/** The module's own account: writes open items and freezes finalized entries. */
+/** The module's own account: writes open items, freezes finalized entries, keeps rooms and assignments. */
 export const carriers: CarrierDef[] = [ { name: "system", profiles: ["keeper"] } ];
+/**
+ * A fiscal year and a desk lie in their room; a finalized entry lies also in the room of its fiscal
+ * year. A draft lies where it was created: in the room of a desk, or, created by the head of
+ * accounting, in the room `accounting`.
+ */
+export const placements: PlacementDef[] = [
+  { name: "yearInRoom", type: "accounting:FiscalYear", on: "room",
+    action: "place", target: "room" },
+  { name: "deskInRoom", type: "accounting:Desk", on: "room",
+    action: "place", target: "room" },
+  { name: "finalizedInYear", type: "accounting:JournalEntry", on: "status", is: ["finalized"],
+    action: "place", target: "fiscalYear.room", fallback: "@accounting" },
+];
 export const filters: Record<string, FilterDef> = {
   draft: { type: "accounting:JournalEntry", where: "status = 'draft'" },
   finalized: { type: "accounting:JournalEntry", where: "status = 'finalized'" },
@@ -61,6 +93,9 @@ export const operations: OperationDef[] = [
   { name: "checkEntry", impersonates: ["system"] },
   { name: "seal", impersonates: ["system"], hookOnly: true },
   { name: "upgrade", hookOnly: true },
+  { name: "yearRoom", impersonates: ["system"], hookOnly: true },
+  { name: "syncDesk", impersonates: ["system"], hookOnly: true },
+  { name: "syncMandate", impersonates: ["system"], hookOnly: true },
   { name: "clear" },
   { name: "invoiceData", dataSource: true },
   { name: "openItems", impersonates: ["system"] },
@@ -80,6 +115,17 @@ export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", on: "freeze", phase: "commit", op: "checkEntry" },
   { filter: "@finalized", on: "enter", op: "openItems" },
   { filter: "@finalized", on: "enter", op: "seal" },
+  { type: "accounting:FiscalYear", on: "create", phase: "after", op: "yearRoom" },
+  { type: "accounting:Desk", on: "create", phase: "after", op: "syncDesk" },
+  { type: "accounting:Desk", on: "link", end: "clerk", phase: "after", op: "syncDesk" },
+  { type: "accounting:Desk", on: "unlink", end: "clerk", phase: "after", op: "syncDesk" },
+  { type: "accounting:Desk", on: "delete", phase: "before", op: "syncDesk" },
+  { type: "accounting:Mandate", on: "create", phase: "after", op: "syncMandate" },
+  { type: "accounting:Mandate", on: "link", end: "advisor", phase: "after", op: "syncMandate" },
+  { type: "accounting:Mandate", on: "unlink", end: "advisor", phase: "after", op: "syncMandate" },
+  { type: "accounting:Mandate", on: "link", end: "fiscalYears", phase: "after", op: "syncMandate" },
+  { type: "accounting:Mandate", on: "unlink", end: "fiscalYears", phase: "after", op: "syncMandate" },
+  { type: "accounting:Mandate", on: "delete", phase: "before", op: "syncMandate" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
   { type: "accounting:Clearing", on: "create", phase: "commit", op: "checkClearing" },
   { type: "accounting:OpenItem", on: "create", phase: "commit", op: "checkItem" },

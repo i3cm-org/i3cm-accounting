@@ -1,0 +1,652 @@
+//! Rooms of fiscal years and desks and the assignments the module keeps, against a host that applies
+//! the orders to its objects: rooms and assignments are objects (`base:Room`, `base:Assignment`
+//! with the ends `profile` and `holder`), created in the room named by `room` (an id, a module
+//! room's name or a local name of the same order).
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+
+use crate::freeze::upgrade;
+use crate::rooms::*;
+use crate::{CLEARING, ENTRY, Host, YEAR, part};
+
+/// Objects in memory; every order is applied at once and recorded with who wrote it.
+#[derive(Default)]
+struct World {
+    objects: RefCell<BTreeMap<String, Value>>,
+    counter: Cell<usize>,
+    orders: RefCell<Vec<(bool, Value)>>,
+}
+
+/// The reverse end of a reference, where the tests read one.
+fn reverse(reference: &str) -> Option<&'static str> {
+    Some(match reference {
+        "accounting:Desk.room" => "desk",
+        "accounting:Desk.clerk" => "desks",
+        "accounting:FiscalYear.room" => "fiscalYear",
+        "accounting:Mandate.advisor" => "mandates",
+        "accounting:Mandate.fiscalYears" => "mandates",
+        "base:Assignment.holder" => "assignments",
+        _ => return None,
+    })
+}
+
+fn not_found() -> String {
+    crate::error("object.not_found", 404, "not found", "", json!({}))
+}
+
+impl World {
+    fn insert(&self, id: &str, view: Value) {
+        self.objects.borrow_mut().insert(id.to_string(), view);
+    }
+
+    fn view(&self, id: &str) -> Option<Value> {
+        self.objects.borrow().get(id).cloned()
+    }
+
+    fn push_end(&self, id: &str, end: &str, to: &str) {
+        let mut objects = self.objects.borrow_mut();
+        let Some(o) = objects.get_mut(id) else { return };
+        let list = o["references"][end].as_array().cloned().unwrap_or_default();
+        if !list.iter().any(|x| x == to) {
+            let mut list = list;
+            list.push(json!(to));
+            o["references"][end] = Value::Array(list);
+        }
+    }
+
+    fn drop_end(&self, id: &str, end: &str, to: &str) {
+        let mut objects = self.objects.borrow_mut();
+        let Some(o) = objects.get_mut(id) else { return };
+        if let Some(list) = o["references"][end].as_array_mut() {
+            list.retain(|x| x != to);
+        }
+    }
+
+    fn link(&self, reference: &str, from: &str, to: &str) {
+        let end = reference.rsplit('.').next().unwrap();
+        self.push_end(from, end, to);
+        if let Some(rev) = reverse(reference) {
+            self.push_end(to, rev, from);
+        }
+    }
+
+    fn unlink(&self, reference: &str, from: &str, to: &str) {
+        let end = reference.rsplit('.').next().unwrap();
+        self.drop_end(from, end, to);
+        if let Some(rev) = reverse(reference) {
+            self.drop_end(to, rev, from);
+        }
+    }
+
+    fn delete(&self, id: &str) {
+        let mut objects = self.objects.borrow_mut();
+        objects.remove(id);
+        for o in objects.values_mut() {
+            if let Some(refs) = o["references"].as_object_mut() {
+                for list in refs.values_mut() {
+                    if let Some(l) = list.as_array_mut() {
+                        l.retain(|x| x != id);
+                    }
+                }
+            }
+        }
+    }
+
+    fn apply(&self, as_system: bool, order: &Value) -> Result<Value, String> {
+        self.orders.borrow_mut().push((as_system, order.clone()));
+        let ops = order["ops"]
+            .as_array()
+            .or(order.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let mut locals: Map<String, Value> = Map::new();
+        let resolve = |locals: &Map<String, Value>, v: &Value| -> String {
+            let s = v.as_str().unwrap_or_default();
+            locals
+                .get(s)
+                .and_then(Value::as_str)
+                .unwrap_or(s)
+                .to_string()
+        };
+        for op in ops {
+            match op["op"].as_str().unwrap_or_default() {
+                "create" => {
+                    let n = self.counter.get() + 1;
+                    self.counter.set(n);
+                    let id = format!("new{n}");
+                    let parts: Vec<Value> = op["types"]
+                        .as_object()
+                        .unwrap()
+                        .iter()
+                        .map(|(t, a)| json!({ "type": t, "attributes": a }))
+                        .collect();
+                    let room = resolve(&locals, &op["room"]);
+                    self.insert(
+                        &id,
+                        json!({ "rooms": [room], "parts": parts, "references": {} }),
+                    );
+                    locals.insert(op["ref"].as_str().unwrap().to_string(), json!(id));
+                }
+                "link" => self.link(
+                    op["reference"].as_str().unwrap(),
+                    &resolve(&locals, &op["from"]),
+                    &resolve(&locals, &op["to"]),
+                ),
+                "unlink" => self.unlink(
+                    op["reference"].as_str().unwrap(),
+                    &resolve(&locals, &op["from"]),
+                    &resolve(&locals, &op["to"]),
+                ),
+                "delete" => self.delete(&resolve(&locals, &op["id"])),
+                "freeze" => {
+                    if let Some(o) = self
+                        .objects
+                        .borrow_mut()
+                        .get_mut(op["id"].as_str().unwrap())
+                    {
+                        o["frozen"] = json!(true);
+                    }
+                }
+                other => panic!("unexpected op {other}"),
+            }
+        }
+        Ok(Value::Object(locals))
+    }
+
+    fn find(&self, t: &str, filter: &Value) -> Value {
+        let w = filter["where"].as_str().unwrap_or("");
+        let objects = self.objects.borrow();
+        let mut ids: Vec<&String> = objects
+            .iter()
+            .filter(|(_, v)| part(v, t).is_some())
+            .filter(|(_, v)| {
+                !w.contains("status = 'finalized'")
+                    || part(v, t).unwrap().get("status") == Some(&json!("finalized"))
+            })
+            .filter(|(_, v)| !w.contains("_frozen = false") || v["frozen"] != true)
+            .filter(|(_, v)| {
+                !w.contains("profileRooms = false")
+                    || part(v, t).unwrap().get("profileRooms") == Some(&json!(false))
+            })
+            .map(|(id, _)| id)
+            .collect();
+        if let Some(after) = filter["after"].as_str() {
+            ids.retain(|id| id.as_str() > after);
+        }
+        let limit = filter["limit"].as_u64().unwrap_or(100).clamp(1, 500) as usize;
+        let more = ids.len() > limit;
+        ids.truncate(limit);
+        let next = if more { json!(ids.last()) } else { Value::Null };
+        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": next })
+    }
+
+    /// Writes so far, by anyone.
+    fn writes(&self) -> usize {
+        self.orders.borrow().len()
+    }
+
+    /// Current assignments of a profile as `(holder, room)`, sorted.
+    fn assigned(&self, profile: &str) -> Vec<(String, String)> {
+        let objects = self.objects.borrow();
+        let mut out: Vec<(String, String)> = objects
+            .values()
+            .filter(|v| part(v, ASSIGNMENT).is_some())
+            .filter(|v| {
+                let p = v["references"]["profile"][0].as_str().unwrap_or_default();
+                p == profile
+                    || objects
+                        .get(p)
+                        .and_then(|pv| part(pv, PROFILE))
+                        .and_then(|pp| pp.get("name"))
+                        == Some(&json!(profile))
+            })
+            .map(|v| {
+                (
+                    v["references"]["holder"][0].as_str().unwrap().to_string(),
+                    v["rooms"][0].as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn room_of(&self, id: &str) -> String {
+        self.view(id).unwrap()["references"]["room"][0]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+}
+
+struct Hand<'a> {
+    world: &'a World,
+    system: bool,
+}
+
+impl Host for Hand<'_> {
+    fn get(&self, id: &str) -> Result<Value, String> {
+        self.world.view(id).ok_or_else(not_found)
+    }
+    fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
+        let v = self.get(id)?;
+        Ok(v["references"][end]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .skip(offset as usize)
+            .take(limit as usize)
+            .collect())
+    }
+    fn order(&self, ops: &Value) -> Result<Value, String> {
+        self.world.apply(self.system, ops)
+    }
+    fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
+        Ok(self.world.find(t, filter))
+    }
+    fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(Hand {
+            world: self.world,
+            system: true,
+        }))
+    }
+}
+
+fn user(w: &World) -> Hand<'_> {
+    Hand {
+        world: w,
+        system: false,
+    }
+}
+
+fn obj(t: &str, attrs: Value, refs: Value) -> Value {
+    json!({ "rooms": ["accounting"], "parts": [{ "type": t, "attributes": attrs }], "references": refs })
+}
+
+/// Accounts of two clerks and two advisors.
+fn books() -> World {
+    let w = World::default();
+    for a in ["clerk1", "clerk2", "adv1", "adv2"] {
+        w.insert(a, obj("base:PersonAccount", json!({}), json!({})));
+    }
+    w
+}
+
+fn add_year(w: &World, id: &str, year: i64) {
+    w.insert(
+        id,
+        obj(YEAR, json!({ "year": year, "status": "open" }), json!({})),
+    );
+}
+
+fn add_desk(w: &World, id: &str, name: &str, clerk: &str) {
+    w.insert(id, obj(DESK, json!({ "name": name }), json!({})));
+    w.link("accounting:Desk.clerk", id, clerk);
+}
+
+fn add_mandate(w: &World, id: &str, advisor: &str, years: &[&str]) {
+    w.insert(
+        id,
+        obj(MANDATE, json!({ "startDate": "2026-01-01" }), json!({})),
+    );
+    w.link("accounting:Mandate.advisor", id, advisor);
+    for y in years {
+        w.link("accounting:Mandate.fiscalYears", id, y);
+    }
+}
+
+fn hook(on: &str, t: &str, id: &str) -> Value {
+    json!({ "phase": "after", "on": on, "type": t, "id": id })
+}
+
+fn error_id(e: &str) -> String {
+    serde_json::from_str::<Value>(e).unwrap()["error_id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Is every room created in an order linked in the same order?
+fn rooms_linked_in_the_same_order(w: &World) {
+    for (_, order) in w.orders.borrow().iter() {
+        let ops = order.as_array().unwrap();
+        for c in ops
+            .iter()
+            .filter(|o| o["op"] == "create" && o["types"][ROOM].is_object())
+        {
+            assert!(
+                ops.iter().any(|o| o["op"] == "link"
+                    && o["to"] == c["ref"]
+                    && o["reference"].as_str().unwrap().ends_with(".room")),
+                "room {} not linked in its order",
+                c["ref"]
+            );
+        }
+    }
+}
+
+// --- yearRoom
+
+#[test]
+fn year_room_creates_the_room_once_as_the_carrier() {
+    let w = books();
+    add_year(&w, "y26", 2026);
+    let out = year_room(&user(&w), &hook("create", YEAR, "y26")).unwrap();
+    assert_eq!(out["created"], true);
+    let room = w.room_of("y26");
+    assert_eq!(out["room"], json!(room));
+    let rview = w.view(&room).unwrap();
+    assert_eq!(rview["rooms"][0], YEARS_ROOM);
+    assert_eq!(part(&rview, ROOM).unwrap()["name"], "2026");
+    let orders = w.orders.borrow().clone();
+    assert_eq!(orders.len(), 1);
+    assert!(orders[0].0, "written as the carrier");
+    rooms_linked_in_the_same_order(&w);
+    // a second run writes nothing
+    let out = year_room(&user(&w), &hook("create", YEAR, "y26")).unwrap();
+    assert_eq!(out["created"], false);
+    assert_eq!(w.writes(), 1);
+}
+
+#[test]
+fn room_hooks_refuse_direct_calls() {
+    let w = books();
+    add_year(&w, "y26", 2026);
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    add_mandate(&w, "m1", "adv1", &["y26"]);
+    for (f, id) in [
+        (
+            year_room as fn(&dyn Host, &Value) -> Result<Value, String>,
+            "y26",
+        ),
+        (sync_desk, "d1"),
+        (sync_mandate, "m1"),
+    ] {
+        let e = f(&user(&w), &json!({ "id": id })).unwrap_err();
+        assert_eq!(error_id(&e), "accounting.hook_only");
+    }
+    assert_eq!(w.writes(), 0);
+}
+
+// --- syncDesk
+
+#[test]
+fn a_new_desk_gets_its_room_and_its_clerk_the_profile_there() {
+    let w = books();
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    // create and link of the clerk in the same order: both hooks run, in either order
+    sync_desk(&user(&w), &hook("link", DESK, "d1")).unwrap();
+    sync_desk(&user(&w), &hook("create", DESK, "d1")).unwrap();
+    assert_eq!(w.writes(), 1, "the second hook finds everything in place");
+    let room = w.room_of("d1");
+    let rview = w.view(&room).unwrap();
+    assert_eq!(rview["rooms"][0], DESKS_ROOM);
+    assert_eq!(part(&rview, ROOM).unwrap()["name"], "Front desk");
+    assert_eq!(w.assigned(P_DESK), vec![("clerk1".to_string(), room)]);
+    assert!(w.orders.borrow()[0].0, "written as the carrier");
+    rooms_linked_in_the_same_order(&w);
+    let a = w.orders.borrow()[0].1.clone();
+    assert!(
+        a.as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["types"][ASSIGNMENT]["profileRooms"] == false)
+    );
+}
+
+#[test]
+fn a_change_of_clerk_moves_the_assignment() {
+    let w = books();
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    sync_desk(&user(&w), &hook("create", DESK, "d1")).unwrap();
+    let room = w.room_of("d1");
+    // the head of accounting unlinks the clerk, then links another
+    w.unlink("accounting:Desk.clerk", "d1", "clerk1");
+    let out = sync_desk(
+        &user(&w),
+        &json!({ "phase": "after", "on": "unlink", "type": DESK, "id": "d1", "end": "clerk", "other": "clerk1" }),
+    )
+    .unwrap();
+    assert_eq!(out["ended"].as_array().unwrap().len(), 1);
+    assert!(w.assigned(P_DESK).is_empty());
+    w.link("accounting:Desk.clerk", "d1", "clerk2");
+    sync_desk(&user(&w), &hook("link", DESK, "d1")).unwrap();
+    assert_eq!(
+        w.assigned(P_DESK),
+        vec![("clerk2".to_string(), room.clone())]
+    );
+    assert_eq!(w.room_of("d1"), room, "the room stays");
+    let before = w.writes();
+    sync_desk(&user(&w), &hook("link", DESK, "d1")).unwrap();
+    assert_eq!(w.writes(), before);
+}
+
+#[test]
+fn deleting_a_desk_ends_the_assignment_and_keeps_the_room() {
+    let w = books();
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    sync_desk(&user(&w), &hook("create", DESK, "d1")).unwrap();
+    let room = w.room_of("d1");
+    w.insert("e1", json!({ "rooms": [room], "parts": [{ "type": ENTRY, "attributes": { "status": "draft" } }], "references": {} }));
+    let out = sync_desk(
+        &user(&w),
+        &json!({ "phase": "before", "on": "delete", "type": DESK, "id": "d1" }),
+    )
+    .unwrap();
+    assert_eq!(out["ended"].as_array().unwrap().len(), 1);
+    assert!(w.assigned(P_DESK).is_empty());
+    assert!(w.view(&room).is_some() && w.view("e1").is_some());
+    let last = w.orders.borrow().last().unwrap().1.clone();
+    assert!(last.as_array().unwrap().iter().all(|o| o["op"] == "delete"));
+    assert_eq!(
+        last.as_array().unwrap().len(),
+        1,
+        "only the assignment ends"
+    );
+}
+
+#[test]
+fn a_desk_finds_assignments_that_name_the_profile_object() {
+    let w = books();
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    sync_desk(&user(&w), &hook("create", DESK, "d1")).unwrap();
+    let room = w.room_of("d1");
+    // where the carrier reads the profile, the end names the profile object
+    w.insert(
+        "prof-desk",
+        obj(PROFILE, json!({ "name": P_DESK }), json!({})),
+    );
+    for v in w.objects.borrow_mut().values_mut() {
+        if part(v, ASSIGNMENT).is_some() {
+            v["references"]["profile"] = json!(["prof-desk"]);
+        }
+    }
+    let before = w.writes();
+    sync_desk(&user(&w), &hook("link", DESK, "d1")).unwrap();
+    assert_eq!(w.writes(), before, "the existing assignment is recognized");
+    assert_eq!(w.assigned(P_DESK), vec![("clerk1".to_string(), room)]);
+}
+
+// --- syncMandate
+
+/// Two fiscal years with their rooms.
+fn years(w: &World) -> (String, String) {
+    add_year(w, "y25", 2025);
+    add_year(w, "y26", 2026);
+    year_room(&user(w), &hook("create", YEAR, "y25")).unwrap();
+    year_room(&user(w), &hook("create", YEAR, "y26")).unwrap();
+    (w.room_of("y25"), w.room_of("y26"))
+}
+
+fn pairs<S: AsRef<str>>(holder: &str, rooms: &[S]) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = rooms
+        .iter()
+        .map(|r| (holder.to_string(), r.as_ref().to_string()))
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn a_mandate_assigns_the_advisor_at_its_years_and_the_chart_of_accounts() {
+    let w = books();
+    let (r25, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y25", "y26"]);
+    sync_mandate(&user(&w), &hook("create", MANDATE, "m1")).unwrap();
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r25, &r26]));
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[MAIN_ROOM]));
+    assert!(w.orders.borrow().iter().all(|(sys, _)| *sys));
+    // the link hooks of the same order find everything in place
+    let before = w.writes();
+    sync_mandate(&user(&w), &hook("link", MANDATE, "m1")).unwrap();
+    assert_eq!(w.writes(), before);
+}
+
+#[test]
+fn two_mandates_for_one_year_keep_the_assignment_until_the_last_goes() {
+    let w = books();
+    let (_, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y26"]);
+    add_mandate(&w, "m2", "adv1", &["y26"]);
+    sync_mandate(&user(&w), &hook("create", MANDATE, "m1")).unwrap();
+    sync_mandate(&user(&w), &hook("create", MANDATE, "m2")).unwrap();
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r26]));
+    let before = w.writes();
+    let del = |id: &str| json!({ "phase": "before", "on": "delete", "type": MANDATE, "id": id });
+    sync_mandate(&user(&w), &del("m2")).unwrap();
+    w.delete("m2");
+    assert_eq!(
+        w.writes(),
+        before,
+        "the other mandate still covers the year"
+    );
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r26]));
+    sync_mandate(&user(&w), &del("m1")).unwrap();
+    w.delete("m1");
+    assert!(w.assigned(P_ADVISOR).is_empty());
+    assert!(
+        w.assigned(P_ADVISOR_BASE).is_empty(),
+        "the last mandate ends the base profile"
+    );
+}
+
+#[test]
+fn unlinking_a_year_ends_its_assignment_only() {
+    let w = books();
+    let (r25, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y25", "y26"]);
+    sync_mandate(&user(&w), &hook("create", MANDATE, "m1")).unwrap();
+    w.unlink("accounting:Mandate.fiscalYears", "m1", "y25");
+    let out = sync_mandate(
+        &user(&w),
+        &json!({ "phase": "after", "on": "unlink", "type": MANDATE, "id": "m1", "end": "fiscalYears", "other": "y25" }),
+    )
+    .unwrap();
+    assert_eq!(out["ended"].as_array().unwrap().len(), 1);
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r26]));
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[MAIN_ROOM]));
+    assert!(!w.assigned(P_ADVISOR).iter().any(|(_, r)| r == &r25));
+}
+
+#[test]
+fn a_change_of_advisor_moves_the_assignments() {
+    let w = books();
+    let (_, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y26"]);
+    sync_mandate(&user(&w), &hook("create", MANDATE, "m1")).unwrap();
+    // unlink and link in one order; the unlink hook names the old advisor
+    w.unlink("accounting:Mandate.advisor", "m1", "adv1");
+    w.link("accounting:Mandate.advisor", "m1", "adv2");
+    sync_mandate(
+        &user(&w),
+        &json!({ "phase": "after", "on": "unlink", "type": MANDATE, "id": "m1", "end": "advisor", "other": "adv1" }),
+    )
+    .unwrap();
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv2", &[&r26]));
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv2", &[MAIN_ROOM]));
+    let before = w.writes();
+    sync_mandate(&user(&w), &hook("link", MANDATE, "m1")).unwrap();
+    assert_eq!(w.writes(), before);
+}
+
+// --- upgrade, parts A and B
+
+#[test]
+fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
+    let w = books();
+    add_year(&w, "y25", 2025);
+    add_year(&w, "y26", 2026);
+    add_mandate(&w, "m1", "adv1", &["y25", "y26"]);
+    add_desk(&w, "d-old", "Old desk", "clerk1");
+    w.insert(
+        "fin",
+        obj(
+            ENTRY,
+            json!({ "status": "finalized" }),
+            json!({ "fiscalYear": ["y26"] }),
+        ),
+    );
+    w.insert(
+        "draft",
+        obj(
+            ENTRY,
+            json!({ "status": "draft" }),
+            json!({ "fiscalYear": ["y26"] }),
+        ),
+    );
+    w.insert("cl", obj(CLEARING, json!({}), json!({})));
+    // an advisor profile left from before, without a mandate
+    w.apply(true, &json!([
+        { "op": "create", "ref": "x", "room": MAIN_ROOM, "types": { ASSIGNMENT: { "profileRooms": false } } },
+        { "op": "link", "reference": "base:Assignment.profile", "from": "x", "to": P_ADVISOR_BASE },
+        { "op": "link", "reference": "base:Assignment.holder", "from": "x", "to": "adv2" },
+    ]))
+    .unwrap();
+    w.orders.borrow_mut().clear();
+    let host = Hand {
+        world: &w,
+        system: true,
+    };
+    let out = upgrade(
+        &host,
+        &json!({ "on": "upgrade", "module": "accounting", "from": "0.3.1", "to": "0.4.0" }),
+    )
+    .unwrap();
+    assert_eq!(out["frozenEntries"], 1);
+    assert_eq!(out["frozenClearings"], 1);
+    assert_eq!(out["yearRooms"], 2);
+    assert_eq!(out["assigned"], 3);
+    assert_eq!(out["ended"], 1);
+    // freezing first, then rooms, then assignments
+    let kinds: Vec<String> = w
+        .orders
+        .borrow()
+        .iter()
+        .map(|(_, o)| o[0]["op"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(kinds, ["freeze", "freeze", "create", "create"]);
+    rooms_linked_in_the_same_order(&w);
+    assert_eq!(w.view("fin").unwrap()["frozen"], true);
+    assert!(w.view("draft").unwrap().get("frozen").is_none());
+    let (r25, r26) = (w.room_of("y25"), w.room_of("y26"));
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r25, &r26]));
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[MAIN_ROOM]));
+    // no desks are made from the old data, and an old desk gets no room from the upgrade
+    assert!(w.assigned(P_DESK).is_empty());
+    assert!(w.view("d-old").unwrap()["references"]["room"].is_null());
+    // a second run writes nothing
+    let before = w.writes();
+    let out = upgrade(&host, &json!({ "on": "activate" })).unwrap();
+    assert_eq!(w.writes(), before);
+    assert_eq!(out["frozenEntries"], 0);
+    assert_eq!(out["yearRooms"], 0);
+    assert_eq!(out["assigned"], 0);
+    assert_eq!(out["ended"], 0);
+}

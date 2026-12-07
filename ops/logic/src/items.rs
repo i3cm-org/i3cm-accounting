@@ -89,7 +89,7 @@ fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
         .or_else(|| set("documentDate"))
         .unwrap_or(Value::Null);
     let debtor = first_end(&view, "debtor");
-    let room = view["room"].clone();
+    let room = crate::rooms::MAIN_ROOM;
     let mut ops = vec![];
     for line in end_of(sys, &view, entry, "lines")? {
         let lview = sys.get(&line)?;
@@ -476,7 +476,7 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if after > line_amount || after < 0 {
         return Err(line_exhausted(line, line_amount, after));
     }
-    let room = host.get(item)?["room"].clone();
+    let room = crate::rooms::MAIN_ROOM;
     let mut values = json!({ "amount": money(amount, &currency) });
     if let Some(date) = param(params, "date") {
         values["date"] = json!(date);

@@ -1,5 +1,5 @@
 import { ns, partOf, autoFreeze, indexed, unique, hasContent, requires, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
-import { Carrier, Person } from "@i3cm/base";
+import { Carrier, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
 @ns("accounting")
@@ -18,21 +18,43 @@ export class Account {
   exemptionReason?: string;
 }
 
-/** A fiscal year. Entries belong to one; a tax advisor's mandate covers some. */
+/**
+ * A fiscal year. Entries belong to one; a tax advisor's mandate covers some. The year has a room of
+ * its own, created by the module: finalized entries of the year lie there too, and the advisors of
+ * the year's mandates read them there.
+ */
 @ns("accounting")
 export class FiscalYear {
   @unique @indexed year!: Int;
   startDate!: LocalDate;
   endDate!: LocalDate;
   @indexed status!: Enum<"open" | "closed">;
+  /** The year's room; linked only by the module. */
+  room!: Ref<Room, "fiscalYear", "0..1">;
+}
+
+/**
+ * A desk: where a clerk books. The desk has a room of its own, created by the module; drafts made at
+ * the desk lie there, and only the desk's clerk and the head of accounting reach them. The module
+ * assigns the profile `desk` at the room to the clerk and keeps it in step when the clerk changes.
+ * Only the head of accounting creates, changes and deletes desks. Deleting a desk ends the clerk's
+ * assignment; the room stays with its entries.
+ */
+@ns("accounting")
+export class Desk {
+  @indexed name!: string;
+  /** Who books at this desk. */
+  clerk!: Ref<Carrier, "desks">;
+  /** The desk's room; linked only by the module. */
+  room!: Ref<Room, "desk", "0..1">;
 }
 
 /**
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and the module freezes it with its lines at
  * the end of that order: from then on nobody changes it. Corrections are made by a reversing entry.
- * The receipt is the entry's content. A clerk reads the entries in the room `accounting` and changes
- * drafts there.
+ * The receipt is the entry's content. A draft lies where it was created: in the room of a desk, or
+ * in the room `accounting`. A finalized entry lies also in the room of its fiscal year.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {
@@ -62,9 +84,11 @@ export class JournalLine {
 }
 
 /**
- * A tax advisor's mandate: which fiscal years the advisor may read. The dates document the period;
- * they do not end access by themselves. A mandate ends by unlinking its fiscal years or deleting it.
- * For now a mandate grants no access.
+ * A tax advisor's mandate: which fiscal years the advisor may read. The module assigns the advisor
+ * the profile `advisor` at the rooms of these years and `advisor-base` at the room `accounting`, and
+ * keeps both in step with the mandates. The dates document the period; they do not end access by
+ * themselves. A mandate ends by unlinking its fiscal years or deleting it. The advisor does not read
+ * the mandate itself.
  */
 @ns("accounting")
 export class Mandate {

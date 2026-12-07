@@ -111,6 +111,8 @@ fn upgrade_freezes_finalized_entries_and_clearings_in_one_go() {
 #[test]
 fn a_second_upgrade_writes_nothing() {
     let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    // the fiscal year has its room already; rooms and assignments are tested with `rooms`
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
     upgrade(&f, &json!({ "on": "activate" })).unwrap();
     end_order(&mut f);
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();

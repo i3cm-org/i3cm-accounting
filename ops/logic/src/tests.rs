@@ -3,6 +3,7 @@ use super::*;
 mod freeze;
 mod invoice;
 mod items;
+mod rooms;
 use std::cell::RefCell;
 use std::collections::HashMap;
 

@@ -6,11 +6,17 @@
 //! of the order (`freeze`), and from then on the kernel refuses every change. When an order ends,
 //! every entry it touched must lie in an open fiscal year, and a finalized entry must balance debit
 //! and credit per currency.
+//!
+//! Drafts are made at desks, each with a room of its own; finalized entries lie also in the room of
+//! their fiscal year. The module creates these rooms and keeps the assignments of the clerks at
+//! their desks and of the tax advisors at the years of their mandates in step with the data
+//! (`rooms`).
 
 pub mod freeze;
 pub mod invoice;
 pub mod items;
 pub mod money;
+pub mod rooms;
 
 use serde_json::{Map, Value, json};
 

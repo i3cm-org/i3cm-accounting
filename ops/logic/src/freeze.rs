@@ -26,7 +26,7 @@ pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "accounting.not_sealable",
             409,
             "the module cannot read the finalized entry to freeze it",
-            "Finalize entries in the room `accounting`, where the module's account reads them.",
+            "Finalize entries in the rooms of the module, where the module's account reads them.",
             json!({ "entry": id }),
         )
     })?;
@@ -91,9 +91,11 @@ fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Lifecycle hook on `activate` and `upgrade`, as the carrier and in one go: freeze every finalized
-/// entry not frozen yet, then every clearing not frozen yet. Balance is not checked again: every
-/// finalized entry was checked when it was finalized. A second run finds nothing and writes nothing.
+/// Lifecycle hook on `activate` and `upgrade`, as the carrier and in one go. Part B freezes every
+/// finalized entry not frozen yet, then every clearing not frozen yet; balance is not checked again,
+/// every finalized entry was checked when it was finalized. Part A then creates a room for every
+/// fiscal year without one and assigns the advisors from their mandates (see `rooms`). A second run
+/// finds nothing and writes nothing.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if params.get("on").and_then(Value::as_str).is_none() {
         return Err(error(
@@ -108,8 +110,12 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     freeze_all(host, &entries)?;
     let clearings = all(host, CLEARING, "_frozen = false")?;
     freeze_all(host, &clearings)?;
+    let rooms = crate::rooms::upgrade_rooms(host)?;
     Ok(json!({
         "frozenEntries": entries.len(),
         "frozenClearings": clearings.len(),
+        "yearRooms": rooms["yearRooms"],
+        "assigned": rooms["assigned"],
+        "ended": rooms["ended"],
     }))
 }
