@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Note (2026-12-07): clearings are now frozen when they are created, and the kernel refuses every
+  change; the guard hook is gone. See [0009](0009-freeze-finalized-entries.md).
 
 ## Context
 

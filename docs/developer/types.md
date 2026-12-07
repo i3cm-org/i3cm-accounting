@@ -18,8 +18,12 @@ person and lives where the person lives.
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 
 - `JournalEntry` has content: the receipt.
-- A `JournalLine` is a part of its entry and is read and written with the rights on
-  that entry.
+- A `JournalLine` is a part of its entry: whoever has a right on the entry has it on its
+  lines too, and freezing the entry freezes its lines.
+- A finalized `JournalEntry` is frozen with its lines and receipt at the end of the order
+  that finalizes it; a draft is never frozen (see [operations.md](operations.md#finalized-entries-are-frozen)).
+- `Clearing` carries `@autoFreeze`: a clearing is frozen at the end of the order that
+  creates it.
 - The dates of a `Mandate` document its period; they do not end access by themselves.
   A mandate ends by unlinking its fiscal years or deleting it. For now a mandate grants no
   access.
@@ -51,8 +55,8 @@ person and lives where the person lives.
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
 both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`.
 
-## Planned for kernel 0.12
+## Planned
 
 **Planned:** `FiscalYear` gets a required reference `room` to its own room, and a new type for desks
 (name, the clerk who books there, its room) is added. The issuer becomes the module's configuration
-object. See [../architecture.md](../architecture.md#planned-for-kernel-012).
+object. See [../architecture.md](../architecture.md#planned).

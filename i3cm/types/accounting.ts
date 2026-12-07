@@ -1,4 +1,4 @@
-import { ns, partOf, inheritsRights, indexed, unique, hasContent, requires, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
+import { ns, partOf, autoFreeze, indexed, unique, hasContent, requires, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
 import { Carrier, Person } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
@@ -29,9 +29,10 @@ export class FiscalYear {
 
 /**
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
- * finalized, debit and credit must balance per currency, and from then on nobody changes it.
- * Corrections are made by a reversing entry. The receipt is the entry's content. A clerk reads the
- * entries in the room `accounting` and changes drafts there.
+ * finalized, debit and credit must balance per currency, and the module freezes it with its lines at
+ * the end of that order: from then on nobody changes it. Corrections are made by a reversing entry.
+ * The receipt is the entry's content. A clerk reads the entries in the room `accounting` and changes
+ * drafts there.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {
@@ -50,10 +51,11 @@ export class JournalEntry {
   debtor?: Ref<Debtor, "entries">;
 }
 
-/** One debit or credit line of a journal entry. It is read and written with the rights on its entry. */
+/** One debit or credit line of a journal entry, a part of it: read and written with the rights on
+ *  its entry, frozen with it. */
 @ns("accounting")
 export class JournalLine {
-  @partOf @inheritsRights entry!: Ref<JournalEntry, "lines", "1..n">;
+  @partOf entry!: Ref<JournalEntry, "lines", "1..n">;
   account!: Ref<Account, "lines">;
   side!: Enum<"debit" | "credit">;
   amount!: Money;
@@ -132,9 +134,10 @@ export class OpenItem {
 
 /**
  * A clearing: a credit line (a payment, a credit) that settles an open item, wholly or in part.
- * Clearings are never changed; a negative amount reverses an earlier one.
+ * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
+ * one.
  */
-@ns("accounting")
+@ns("accounting") @autoFreeze
 export class Clearing {
   amount!: Money;
   @indexed date?: LocalDate;

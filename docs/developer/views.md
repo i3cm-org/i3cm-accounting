@@ -19,7 +19,7 @@ the button "Finalize", which runs `finalize` for that entry.
 
 Texts are available in English and German.
 
-## Planned for kernel 0.12
+## Planned
 
 **Planned:** pages per level as the kernel's frame offers them, and icons and colours for the views
 and types.

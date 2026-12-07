@@ -1,9 +1,14 @@
 use super::*;
 
+mod freeze;
 mod invoice;
 mod items;
 use std::cell::RefCell;
 use std::collections::HashMap;
+
+fn filter_after(filter: &Value) -> Option<String> {
+    filter["after"].as_str().map(String::from)
+}
 
 /// Objects in memory; `order` records what it is given.
 #[derive(Default)]
@@ -26,15 +31,29 @@ impl Fake {
             .cloned()
             .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
     }
-    fn find(&self, t: &str, as_system: bool) -> Value {
+    /// Objects of a type; of the filter only `status = 'finalized'` and `_frozen = false` count.
+    fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
+        let filter = filter_value["where"].as_str().unwrap_or("");
+        let finalized = filter.contains("status = 'finalized'");
+        let unfrozen = filter.contains("_frozen = false");
         let mut ids: Vec<&String> = self
             .objects
             .iter()
             .filter(|(id, v)| (as_system || !self.hidden.contains(id)) && part(v, t).is_some())
+            .filter(|(_, v)| !finalized || part(v, t).is_some_and(is_finalized))
+            .filter(|(_, v)| !unfrozen || v["frozen"] != true)
             .map(|(id, _)| id)
             .collect();
         ids.sort();
-        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": null })
+        // paged by id as the kernel does: `after`, `limit` (default 100, 1 to 500), `next`
+        if let Some(after) = filter_after(filter_value) {
+            ids.retain(|id| id.as_str() > after.as_str());
+        }
+        let limit = filter_value["limit"].as_u64().unwrap_or(100).clamp(1, 500) as usize;
+        let more = ids.len() > limit;
+        ids.truncate(limit);
+        let next = if more { json!(ids.last()) } else { Value::Null };
+        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": next })
     }
 }
 
@@ -68,9 +87,9 @@ impl Host for FakeSystem<'_> {
     fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
         Ok(true)
     }
-    fn query(&self, t: &str, _filter: &Value) -> Result<Value, String> {
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         self.0.queries.borrow_mut().push(t.to_string());
-        Ok(self.0.find(t, true))
+        Ok(self.0.find(t, filter, true))
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self.0)))
@@ -104,9 +123,9 @@ impl Host for Fake {
     fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
         Ok(self.may_write)
     }
-    fn query(&self, t: &str, _filter: &Value) -> Result<Value, String> {
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         self.queries.borrow_mut().push(t.to_string());
-        Ok(self.find(t, false))
+        Ok(self.find(t, filter, false))
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self)))
@@ -306,74 +325,6 @@ fn commit_hook_ignores_deleted_entries() {
     check_entry(
         &f,
         &json!({ "phase": "commit", "on": "update", "type": ENTRY, "id": "gone" }),
-    )
-    .unwrap();
-}
-
-// --- guards before the change
-
-#[test]
-fn guard_refuses_changes_to_finalized_entries_and_lines() {
-    let f = books("finalized", "open", &BALANCED);
-    for id in ["e", "l0"] {
-        let e = guard_finalized(&f, &json!({ "phase": "before", "on": "update", "id": id }))
-            .unwrap_err();
-        assert_eq!(error_id(&e), "accounting.finalized");
-    }
-}
-
-#[test]
-fn guard_lets_drafts_change() {
-    let f = books("draft", "open", &BALANCED);
-    guard_finalized(
-        &f,
-        &json!({ "phase": "before", "on": "delete", "id": "l1" }),
-    )
-    .unwrap();
-    guard_finalized(
-        &f,
-        &json!({ "phase": "before", "on": "content", "id": "e" }),
-    )
-    .unwrap();
-}
-
-#[test]
-fn guard_leaves_unreadable_objects_to_the_rights_check() {
-    let mut f = books("finalized", "open", &BALANCED);
-    f.hidden.push("e".into());
-    guard_finalized(&f, &json!({ "id": "e" })).unwrap();
-}
-
-#[test]
-fn link_guard_refuses_new_line_on_finalized_entry() {
-    let mut f = books("finalized", "open", &BALANCED);
-    f.objects.insert(
-        "new".into(),
-        json!({ "parts": [{ "type": LINE, "attributes": {} }], "references": {} }),
-    );
-    for (id, other) in [("new", "e"), ("e", "new")] {
-        let e = guard_link(&f, &json!({ "phase": "before", "on": "link", "type": LINE, "end": "entry", "id": id, "other": other })).unwrap_err();
-        assert_eq!(error_id(&e), "accounting.finalized");
-    }
-}
-
-#[test]
-fn link_guard_refuses_changing_the_account_of_a_finalized_line() {
-    let f = books("finalized", "open", &BALANCED);
-    let e = guard_link(
-        &f,
-        &json!({ "on": "unlink", "end": "account", "id": "l0", "other": "a" }),
-    )
-    .unwrap_err();
-    assert_eq!(error_id(&e), "accounting.finalized");
-}
-
-#[test]
-fn link_guard_lets_drafts_link() {
-    let f = books("draft", "open", &BALANCED);
-    guard_link(
-        &f,
-        &json!({ "on": "link", "end": "account", "id": "l0", "other": "a" }),
     )
     .unwrap();
 }

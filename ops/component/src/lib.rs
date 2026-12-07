@@ -78,15 +78,14 @@ impl Guest for Accounting {
         let host = Kernel(conn);
         let out = match op.as_str() {
             "finalize" => accounting_logic::finalize(&host, &params),
-            "guardFinalized" => accounting_logic::guard_finalized(&host, &params),
-            "guardLink" => accounting_logic::guard_link(&host, &params),
             "checkEntry" => accounting_logic::check_entry(&host, &params),
+            "seal" => accounting_logic::freeze::seal(&host, &params),
+            "upgrade" => accounting_logic::freeze::upgrade(&host, &params),
             "clear" => accounting_logic::items::clear(&host, &params),
             "invoiceData" => accounting_logic::invoice::invoice_data(&host, &params),
             "openItems" => accounting_logic::items::open_items(&host, &params),
             "syncItem" => accounting_logic::items::sync_item(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
-            "guardClearing" => accounting_logic::items::guard_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
             "checkIssuer" => accounting_logic::items::check_issuer(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),

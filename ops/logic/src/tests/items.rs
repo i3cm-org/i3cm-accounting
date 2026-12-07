@@ -376,20 +376,6 @@ fn a_payment_line_clears_at_most_its_amount() {
 }
 
 #[test]
-fn clearings_are_never_changed() {
-    let f = paid(&[("c1", "30.00")], "89.00", "partial");
-    for on in ["update", "delete", "unlink"] {
-        assert_eq!(
-            error_id(
-                &guard_clearing(&f, &json!({ "phase": "before", "on": on, "id": "c1" }))
-                    .unwrap_err()
-            ),
-            "accounting.clearing_fixed"
-        );
-    }
-}
-
-#[test]
 fn an_empty_due_date_falls_back_to_the_document_date() {
     let mut f = ledger();
     f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"]["dueDate"] = Value::Null;
@@ -628,15 +614,6 @@ fn the_amounts_of_an_open_item_count_with_their_currency_and_scale() {
             "accounting.item_fixed",
             "{key}"
         );
-    }
-}
-
-#[test]
-fn the_debtor_and_year_of_a_finalized_entry_stay() {
-    let f = ledger();
-    for end in ["debtor", "fiscalYear"] {
-        let e = guard_link(&f, &json!({ "phase": "before", "on": "unlink", "type": ENTRY, "end": end, "id": "inv", "other": "p" })).unwrap_err();
-        assert_eq!(error_id(&e), "accounting.finalized");
     }
 }
 
