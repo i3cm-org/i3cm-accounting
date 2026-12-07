@@ -2,7 +2,10 @@
 
 ## Requirements
 
-- An i3cm instance (kernel 0.12) with the module `base`.
+- An i3cm instance (kernel 0.12) with the module `base`. This version needs a kernel 0.12 with
+  assignments as objects (`base:Assignment`), profiles marked with `assign`, rights without a room
+  in profiles assigned at rooms, and placement rules (`placements`); kernel 0.12 candidates
+  without them refuse the module.
 - No settings, no secrets and no services of its own. The module's code runs inside the kernel as a
   WebAssembly component.
 - Optional: the templates module (`tpl`) to make invoice documents from `invoiceData`.
@@ -62,26 +65,27 @@ Upgrading from a version before 0.3.0, which had no open items: entries finalize
 have open items yet. The head of accounting creates them with the operation `backfillOpenItems`,
 page by page (see [../developer/operations.md](../developer/operations.md#open-items)).
 
-**Upgrading to 0.4.0 freezes old data.** The module has a hook that runs when it is activated in a
+**Upgrading to 0.4.0 freezes old data and sets up rooms.** The module has a hook that runs when it is activated in a
 tenant and when a newer version is brought into the tenant (version 0.4.0 is the first with it). In
 one go per tenant, as the module's own account, it freezes every journal entry finalized before, with
 its lines and receipt, and then every clearing. From then on nobody can change them, administrators
-included. A second run changes nothing. Drafts are not touched. The hook sees what the module's own
-account reads: entries and clearings in the room `accounting`, where all of them lie on this
-version. It has the kernel's deadline for module code, 10 seconds for the whole run; a tenant with
+included. Then it creates the room of every fiscal year that has none and assigns the tax advisors
+from their mandates. A second run changes nothing. Drafts are not touched and no desks are created:
+drafts from before stay in the room `accounting`, where the head of accounting reaches them and
+works on them. The hook sees what the module's own account reads: the objects in the rooms of the
+module. The kernel runs it after carrying over the tenant's assignments and before applying the
+placement rules, which then place finalized entries in the rooms of their fiscal years. It has the kernel's deadline for module code, 10 seconds for the whole run; a tenant with
 very many finalized entries and clearings not yet frozen may need more, and then the upgrade fails
 (`module.timeout`) and the module stays held in that tenant. Until the hook has run for the installed version, the kernel answers the
 module's operations in that tenant with `module.upgrade_pending` (409). Callers that matched on
 `accounting.finalized` or `accounting.clearing_fixed` must match on the kernel's `object.frozen`
 instead.
 
-**Planned** (details may change; it runs in one go per tenant): the upgrade hook also creates the
-rooms of existing fiscal years, rebuilds the tax advisors' rights from their mandates, and reports
-more than one issuer (it deletes none; the head of accounting cleans up by hand), instead of
-failing. Drafts from before stay in the room `accounting`, where the head of accounting reaches them
-and works on them.
+**Planned** (details may change): the upgrade hook also reports more than one issuer (it deletes
+none; the head of accounting cleans up by hand), instead of failing.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
-`accounting:clerk`, `accounting:chief` and `accounting:advisor`; the tenant administrator assigns
-`accounting:clerk` and `accounting:chief` again and leaves `accounting:advisor` unassigned for now
-([../tenant-admin/README.md](../tenant-admin/README.md#moving-a-tenant-to-kernel-012)).
+`accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds
+`accounting:advisor` from the mandates; the tenant administrator assigns `accounting:clerk` and
+`accounting:chief` again, and the head of accounting creates a desk for each clerk
+([../tenant-admin/README.md](../tenant-admin/README.md#moving-a-tenant-to-kernel-012-and-accounting-040)).

@@ -55,12 +55,34 @@ The accounting module of i3cm, namespace `accounting:`. It provides double-entry
 chart of accounts, fiscal years, and journal entries with their debit and credit lines. An entry is
 a draft until it is finalized; a finalized entry must balance debit and credit in every currency.
 Finalizing freezes the entry with its lines and receipt, and a clearing is frozen when it is
-created: from then on the kernel refuses every change to them, for everyone. A tax advisor will read only the fiscal years covered by their mandate; for
-now the profile reads the chart of accounts only. Receivables are kept as open items, settled by
-clearings, and the operation `invoiceData` answers the data of an e-invoice for an open item.
+created: from then on the kernel refuses every change to them, for everyone. Clerks book at desks,
+each with a room of its own; a tax advisor reads the fiscal years covered by their mandates.
+Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
+the data of an e-invoice for an open item.
 
-The module requires kernel 0.12 and only the module `base`. This repository holds the declarative part (types, views, texts)
+The module requires kernel 0.12 and only the module `base`. This version needs a kernel 0.12 with
+assignments as objects and placement rules. This repository holds the declarative part (types, views, texts)
 and the code (`ops/`, a WebAssembly component).
+
+## Rights through rooms
+
+Rights act at rooms and every room below. The module keeps one room per desk and one per fiscal year,
+below its room `accounting`, and creates them itself. Drafts lie in the room of the desk they were
+made at; a finalized entry lies also in the room of its fiscal year.
+
+- **Desks.** The head of accounting creates a desk for each clerk. A clerk needs two things that
+  belong together: the profile `accounting:clerk` at the room `accounting`, assigned by the tenant
+  administrator, and a desk, at whose room the module assigns `accounting:desk`. A clerk reaches
+  only the drafts of their own desk. Deleting a desk ends the assignment; the room stays with its
+  entries, where the head of accounting reaches them.
+- **Fiscal year rooms and mandates.** For each mandate the module assigns the tax advisor
+  `accounting:advisor` at the rooms of the covered years (the year and its finalized entries) and
+  `accounting:advisor-base` at the room `accounting` (the chart of accounts). Unlinking a year or
+  deleting the mandate ends that access. An advisor never reaches a draft or a desk, and no longer
+  reads the mandate itself.
+- **The head of accounting** works at the room `accounting` and reaches every desk and year room.
+- Only the module links a desk's or a fiscal year's room; anyone else gets
+  `placement.end_reserved` (409).
 
 ## Frozen entries and clearings
 
@@ -83,6 +105,21 @@ and the code (`ops/`, a WebAssembly component).
   nothing. See [operating the module](docs/operator/README.md#upgrades).
 - A module that sends invoices made from this module's data should freeze the invoice document in
   the order that sends it; this module does not send invoices itself.
+
+## Upgrading from 0.3
+
+The upgrade runs in one go per tenant: it freezes the entries finalized before and all clearings,
+gives every fiscal year its room, and assigns the tax advisors from their mandates. A second run
+changes nothing. Then, by hand:
+
+1. Assign `accounting:clerk` and `accounting:chief` again at the room `accounting` (the kernel does
+   not carry them over), and a customizing module's profile that includes `accounting:clerk`, such
+   as a treasurer.
+2. As the head of accounting, create a desk for each clerk (and for the treasurer). The upgrade
+   creates no desks.
+3. Drafts from before stay in the room `accounting`; only the head of accounting reaches them there.
+
+See [setting up a tenant](docs/tenant-admin/README.md#moving-a-tenant-to-kernel-012-and-accounting-040).
 
 ## Documentation
 

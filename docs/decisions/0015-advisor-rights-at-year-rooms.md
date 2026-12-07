@@ -1,6 +1,6 @@
 # 0015 — Tax advisors get rights at the rooms of fiscal years
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-05
 
 ## Context
@@ -18,3 +18,7 @@ only one parent, so a room per mandate cannot hold the years.
 
 - Access still follows the mandates (see [0005](0005-advisor-access-through-mandates.md)); the module
   keeps the assignments in step when mandates change.
+
+Note (2026-12-07, later): accepted and built with version 0.4.0: the profile `advisor` is assigned at
+the year rooms and `advisor-base` at the room `accounting`, both from the mandates; two mandates of
+one advisor for the same year keep the assignment until the last one ends.

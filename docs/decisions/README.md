@@ -13,12 +13,12 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0005](0005-advisor-access-through-mandates.md) | A tax advisor reads through mandates of fiscal years | accepted |
 | [0006](0006-invoice-data-read-at-call-time.md) | Invoice data is read at the time of the call | accepted |
 | [0007](0007-no-default-vat-category.md) | The module recommends no VAT category | accepted |
-| [0008](0008-rooms-for-desks-and-years.md) | Rooms for desks and fiscal years (kernel 0.12) | proposed |
+| [0008](0008-rooms-for-desks-and-years.md) | Rooms for desks and fiscal years (kernel 0.12) | accepted |
 | [0009](0009-freeze-finalized-entries.md) | Finalized entries are frozen by the kernel (kernel 0.12) | accepted |
 | [0010](0010-debtor-is-a-part-of-the-person.md) | A debtor is a part of the person | accepted |
 | [0011](0011-vat-on-the-revenue-account.md) | VAT category and rate are set on the revenue account | accepted |
 | [0012](0012-invoice-data-for-invoices-only.md) | Invoice data covers invoices only and is checked before it is answered | accepted |
 | [0013](0013-closed-year-takes-no-entries.md) | A closed fiscal year takes no entries, drafts included | accepted |
 | [0014](0014-one-issuer-per-tenant.md) | One issuer per tenant | accepted / proposed for kernel 0.12 |
-| [0015](0015-advisor-rights-at-year-rooms.md) | Tax advisors get rights at the rooms of fiscal years (kernel 0.12) | proposed |
-| [0016](0016-profiles-without-conditions-before-rooms.md) | Profiles without conditions before the rooms exist (kernel 0.12) | accepted |
+| [0015](0015-advisor-rights-at-year-rooms.md) | Tax advisors get rights at the rooms of fiscal years (kernel 0.12) | accepted |
+| [0016](0016-profiles-without-conditions-before-rooms.md) | Profiles without conditions before the rooms exist (kernel 0.12) | superseded by 0008 and 0015 |

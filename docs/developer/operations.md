@@ -6,9 +6,10 @@ The operations and hooks are code in `ops/` (a WebAssembly component); they are 
 
 `POST /v1/modules/accounting/ops/finalize` with `{ "id": "<journal entry>" }`, or the
 button "Finalize" on a draft, sets the entry's status to `finalized` and answers
-`{ "id", "status": "finalized" }`. The caller needs write on the entry: clerks and the head
-of accounting finalize any draft in the room `accounting`. The order fails if the entry
-was changed after the operation read it.
+`{ "id", "status": "finalized" }`. The caller needs write on the entry: a clerk finalizes the
+drafts of their desk, the head of accounting any draft. The order fails if the entry was changed
+after the operation read it. The kernel's placement rule `finalizedInYear` then places the
+finalized entry also in the room of its fiscal year.
 
 | Error | Status | When |
 |---|---|---|
@@ -44,7 +45,7 @@ Corrections are made by a reversing entry.
   with its own right `freeze` on lines could freeze a single line, which the module does not
   prevent.
 - If the module's account cannot read the entry `seal` is to freeze, the order is refused with
-  `accounting.not_sealable` (409). Entries live in the room `accounting`, where it reads them.
+  `accounting.not_sealable` (409). Entries lie in the rooms of the module, where it reads them.
 - Freezing needs `freeze` on each explicit type of the entry. The module's account has it on
   entries, lines and clearings; if another module attaches a type of its own to an entry,
   finalizing the entry fails unless the module's account may freeze that type as well.
@@ -76,7 +77,7 @@ Drafts are not checked for balance. Amounts are summed exactly as decimal number
 `openItems` runs when an entry enters the filter `@finalized`, that is, when it is
 finalized. For every debit line of the entry with an amount above zero, on an account
 with `openItems` set, that has no open item yet, it creates one open item in the room
-of the entry, as the module's account:
+`accounting`, as the module's account:
 
 - `amount` and `openAmount` are the amount of the line, `status` is `open`;
 - `dueDate` is the entry's `dueDate`, or its document date if the due date is empty;
@@ -110,7 +111,7 @@ and the answer is `{ "created": 0, "entries": 0, "next": null }`.
 
 `POST /v1/modules/accounting/ops/clear` with
 `{ "item": "<open item>", "line": "<credit line>", "amount"?, "date"? }` settles an open
-item with a credit line. It creates one `Clearing` in the room of the open item, linked
+item with a credit line. It creates one `Clearing` in the room `accounting`, linked
 to the item (`item`) and the line (`by`), with the caller's rights, and answers
 `{ "clearing", "item", "amount" }`.
 
@@ -166,6 +167,36 @@ the operation:
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
 
+## Rooms of fiscal years and desks
+
+Three hooks create the rooms of fiscal years and desks and keep the assignments that give clerks and
+tax advisors their access. They run as the module's account and only as hooks; each computes the
+assignments it wants and writes only the difference, so it can run several times in one order, in
+any order, and a second run writes nothing. An assignment is a `base:Assignment` with
+`profileRooms = false`, lying in the room where it acts; the hooks find their own by profile,
+holder and room.
+
+- **`yearRoom`** runs after a fiscal year is created. It creates a room under `accounting/years`,
+  named by the year, and links it at the year's `room` in the same order. Answer
+  `{ "id", "room", "created" }`.
+- **`syncDesk`** runs after a desk is created, after its `clerk` is linked or unlinked, and before
+  it is deleted. The first time it creates a room under `accounting/desks`, named by the desk's
+  name, and links it at the desk's `room` in the same order. It keeps exactly one assignment of
+  `accounting:desk` at that room, for the desk's current clerk, and ends any other. Before the desk
+  is deleted it ends the assignment; the room stays with its entries, where the head of accounting
+  reaches them. Answer `{ "id", "assigned", "ended" }`.
+- **`syncMandate`** runs after a mandate is created, after its `advisor` or `fiscalYears` are linked
+  or unlinked, and before it is deleted. For the mandate's advisor, and for the advisor just
+  unlinked, it assigns `accounting:advisor` at the room of every fiscal year of all their mandates
+  and ends it at any other room, and keeps one assignment of `accounting:advisor-base` at the room
+  `accounting` while they have a mandate. A mandate being deleted no longer counts, so two
+  mandates for the same year keep the assignment until the last one is gone. Years without a room
+  are left out. Answer `{ "id", "assigned", "ended" }`.
+
+Rooms are found through the end `room`, never by name; a renamed desk keeps its room's name. Only
+the module's account may link or unlink `FiscalYear.room` and `Desk.room`; anyone else gets the
+kernel's `placement.end_reserved` (409).
+
 ## Upgrade
 
 The hook `upgrade` runs once per tenant when the module is activated (`activate`) and when a newer
@@ -174,18 +205,25 @@ call by hand.
 
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
 2. Then it freezes every clearing that is not frozen yet.
+3. It creates a room for every fiscal year that has none and links it, as `yearRoom` does.
+4. It brings the assignments of all advisors in step with all mandates, as `syncMandate` does, and
+   ends `advisor` and `advisor-base` of holders without a mandate.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
-is `{ "frozenEntries", "frozenClearings" }`. A second run finds nothing and writes nothing. Drafts
-are not touched. The hook sees only what the module's account reads, the entries and clearings in
-the room `accounting`, where all of them lie.
+is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended" }`. A second run finds
+nothing and writes nothing. Drafts are not touched, and no desks are created: drafts from before
+0.4.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
+what the module's account reads, the objects in the rooms of the module. The kernel runs it after
+it has carried over the assignments of the tenant and before it applies the placement rules, so
+the rules then find the rooms of the fiscal years and place the finalized entries there.
 
 The hook has the kernel's deadline for module code, 10 seconds for the whole run. A tenant with very
 many finalized entries and clearings not yet frozen may need more; the upgrade then fails with
 `module.timeout`, and the module stays held in that tenant (`module.upgrade_pending`).
 
-`seal` and `upgrade` run only as hooks of the module: the kernel refuses a direct call with
-`module.hook_only` (400).
+`seal`, `yearRoom`, `syncDesk`, `syncMandate` and `upgrade` run only as hooks of the module: the
+kernel refuses a direct call with `module.hook_only` (400), and called without the kernel's hook
+parameters they answer `accounting.hook_only` (400).
 
 ## Errors
 
@@ -201,6 +239,3 @@ Errors of the module carry `error_id`, `description`, `hint`, `params` and an HT
   links of a frozen entry in that state.
 - The second issuer is refused with the kernel's error for configuration objects instead of
   `accounting.issuer_exists`.
-- Drafts are kept in rooms per desk and finalized entries in rooms per fiscal year; the upgrade hook
-  will also set up those rooms. Drafts from before stay in the room `accounting`, where the head of
-  accounting works on them.

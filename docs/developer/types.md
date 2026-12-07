@@ -2,13 +2,16 @@
 
 All types live in the namespace `accounting:`. Source: `i3cm/types/accounting.ts`; the named filters are in `i3cm/module.ts`.
 
-The objects live in the room `accounting`, except debtors: a debtor is a part of a
-person and lives where the person lives.
+The objects are created in the room `accounting`, except drafts made at a desk, which are created in
+the desk's room, and debtors: a debtor is a part of a person and lives where the person lives.
+Fiscal years and desks lie also in their own rooms, and finalized entries also in the room of their
+fiscal year (see [../architecture.md](../architecture.md#rooms)).
 
 | Type | Attributes | References (opposite end) |
 |---|---|---|
 | `accounting:Account` | `number` (string, unique, indexed), `name` (string, indexed), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
-| `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | — |
+| `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | `room` → `base:Room` (`fiscalYear`, 0..1; required, linked by the module) |
+| `accounting:Desk` | `name` (string, indexed) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
 | `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed), `text?` (string), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`) |
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
@@ -25,8 +28,16 @@ person and lives where the person lives.
 - `Clearing` carries `@autoFreeze`: a clearing is frozen at the end of the order that
   creates it.
 - The dates of a `Mandate` document its period; they do not end access by themselves.
-  A mandate ends by unlinking its fiscal years or deleting it. For now a mandate grants no
-  access.
+  A mandate ends by unlinking its fiscal years or deleting it. The module assigns the advisor
+  `accounting:advisor` at the rooms of the mandate's years and `accounting:advisor-base` at the
+  room `accounting`; the advisor does not read the mandate.
+- A `Desk` is where a clerk books. Only the head of accounting creates, changes and deletes
+  desks. The module creates the desk's room, named by the desk's name (names need not be
+  unique), and assigns `accounting:desk` there to the desk's `clerk`; changing the clerk moves the
+  assignment, deleting the desk ends it and leaves the room with its entries.
+- `FiscalYear.room` and `Desk.room` are required and linked only by the module's account in the
+  order that creates the year or the desk; anyone else who links or unlinks them gets
+  `placement.end_reserved` (409).
 
 - On an `Account`, `openItems` marks an account whose debit lines become open items
   when their entry is finalized (receivables). `vatCategory`, `vatRate` and
@@ -57,6 +68,5 @@ both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`.
 
 ## Planned
 
-**Planned:** `FiscalYear` gets a required reference `room` to its own room, and a new type for desks
-(name, the clerk who books there, its room) is added. The issuer becomes the module's configuration
-object. See [../architecture.md](../architecture.md#planned).
+**Planned:** the issuer becomes the module's configuration object. See
+[../architecture.md](../architecture.md#planned).

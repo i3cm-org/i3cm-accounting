@@ -5,6 +5,8 @@
 - Note (2026-12-07): the advisor's access to fiscal years and entries is suspended until the rooms
   per fiscal year exist. See [0016](0016-profiles-without-conditions-before-rooms.md) and
   [0015](0015-advisor-rights-at-year-rooms.md).
+- Note (2026-12-07, later): restored with version 0.4.0 through the rooms of fiscal years
+  ([0015](0015-advisor-rights-at-year-rooms.md)). The advisor no longer reads the mandate itself.
 
 ## Context
 

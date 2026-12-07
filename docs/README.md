@@ -1,12 +1,12 @@
 # Documentation of the accounting module
 
 The accounting module (namespace `accounting:`) provides double-entry bookkeeping: a chart of
-accounts, fiscal years, journal entries with their lines, tax advisors' mandates, open items and
+accounts, fiscal years, desks, journal entries with their lines, tax advisors' mandates, open items and
 clearings, and the data of e-invoices for open items. Its code runs inside the kernel as a
 WebAssembly component.
 
-This documentation describes `main` (version 0.4.0, kernel 0.12; last release v0.3.0). What is not
-built yet is marked **Planned**.
+This documentation describes version 0.4.0 (kernel 0.12 with assignments as objects and placement
+rules; last release v0.3.0). What is not built yet is marked **Planned**.
 
 | You want to | Read |
 |---|---|
