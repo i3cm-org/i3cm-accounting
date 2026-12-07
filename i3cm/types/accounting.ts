@@ -31,7 +31,7 @@ export class FiscalYear {
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and from then on nobody changes it.
  * Corrections are made by a reversing entry. The receipt is the entry's content. A clerk reads the
- * entries they created and changes their own drafts.
+ * entries in the room `accounting` and changes drafts there.
  */
 @ns("accounting") @hasContent()
 export class JournalEntry {
@@ -62,6 +62,7 @@ export class JournalLine {
 /**
  * A tax advisor's mandate: which fiscal years the advisor may read. The dates document the period;
  * they do not end access by themselves. A mandate ends by unlinking its fiscal years or deleting it.
+ * For now a mandate grants no access.
  */
 @ns("accounting")
 export class Mandate {

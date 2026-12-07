@@ -53,10 +53,10 @@ objects, versions, rights and the interfaces for people and agents.
 
 The accounting module of i3cm, namespace `accounting:`. It provides double-entry bookkeeping: a
 chart of accounts, fiscal years, and journal entries with their debit and credit lines. An entry is
-a draft until it is finalized; a finalized entry must balance debit and credit in every currency
-and is never changed again. A tax advisor reads only the fiscal years covered by their mandate.
-Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
-the data of an e-invoice for an open item.
+a draft until it is finalized; a finalized entry must balance debit and credit in every currency and
+is never changed again. A tax advisor will read only the fiscal years covered by their mandate; for
+now the profile reads the chart of accounts only. Receivables are kept as open items, settled by
+clearings, and the operation `invoiceData` answers the data of an e-invoice for an open item.
 
 The module requires only `base`. This repository holds the declarative part (types, views, texts)
 and the code (`ops/`, a WebAssembly component).

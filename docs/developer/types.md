@@ -21,7 +21,8 @@ person and lives where the person lives.
 - A `JournalLine` is a part of its entry and is read and written with the rights on
   that entry.
 - The dates of a `Mandate` document its period; they do not end access by themselves.
-  A mandate ends by unlinking its fiscal years or deleting it.
+  A mandate ends by unlinking its fiscal years or deleting it. For now a mandate grants no
+  access.
 
 - On an `Account`, `openItems` marks an account whose debit lines become open items
   when their entry is finalized (receivables). `vatCategory`, `vatRate` and

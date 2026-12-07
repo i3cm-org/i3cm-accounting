@@ -6,8 +6,8 @@ The operations and hooks are code in `ops/` (a WebAssembly component); they are 
 
 `POST /v1/modules/accounting/ops/finalize` with `{ "id": "<journal entry>" }`, or the
 button "Finalize" on a draft, sets the entry's status to `finalized` and answers
-`{ "id", "status": "finalized" }`. The caller needs write on the entry: clerks finalize
-the entries they created, the head of accounting any draft. The order fails if the entry
+`{ "id", "status": "finalized" }`. The caller needs write on the entry: clerks and the head
+of accounting finalize any draft in the room `accounting`. The order fails if the entry
 was changed after the operation read it.
 
 | Error | Status | When |
@@ -22,9 +22,8 @@ entry fails with `accounting.unbalanced`.
 
 ## Finalized entries stay unchanged
 
-From finalizing on nobody changes the entry or its lines: the profiles block it for
-their holders, and hooks refuse it for every identity, administrators included, with
-`accounting.finalized` (409). Corrections are made by a reversing entry.
+From finalizing on nobody changes the entry or its lines: hooks refuse it for every
+identity, administrators included, with `accounting.finalized` (409). Corrections are made by a reversing entry.
 
 - `guardFinalized` runs before `update`, `delete` and new content of an entry, and
   before `update` and `delete` of a line. It refuses when the entry concerned is
@@ -163,14 +162,15 @@ Kernel 0.12 brings frozen objects: an object the kernel freezes can no longer be
 - Clearings are frozen when they are created, so the hook that refuses changes to them goes away.
 - Callers then see the kernel's error `object.frozen` (409) where they see `accounting.finalized` and
   `accounting.clearing_fixed` today.
-- An upgrade step freezes entries that were finalized before, repeatably, and reports those that
-  do not balance.
+- An upgrade step freezes entries that were finalized before and reports those that do not balance.
+  It runs in one go per tenant; a second run changes nothing.
 - Once an entry is frozen, the accounts, fiscal year and debtor it references can no longer be
   deleted. The second issuer is refused with the kernel's error for configuration objects instead of
   `accounting.issuer_exists`.
-- Whether `invoiceData` will answer from the state at finalizing is still open.
-- An operation to move a draft to another desk (see [../architecture.md](../architecture.md#planned-for-kernel-012)).
+- `invoiceData` will read the debtor in its state at finalizing, once module code can read the
+  links of a frozen entry in that state.
 - New open items and clearings are created in the room `accounting`.
 - No user profile may freeze; freezing an entry that is not finalized is refused.
-- Open questions: how far the upgrade for existing data goes; whether the history of entries is
-  visible to the head of accounting.
+- Drafts from before the upgrade stay in the room `accounting`; the head of accounting works on
+  them there.
+- The head of accounting sees the history of entries; no other profile does.

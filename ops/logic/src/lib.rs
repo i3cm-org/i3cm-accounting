@@ -3,9 +3,8 @@
 //! kernel's connection.
 //!
 //! A journal entry is a draft until it is finalized. From then on nobody changes it or its lines:
-//! the profiles block it for their holders, and the hooks here refuse it for every identity. When
-//! an order ends, every entry it touched must lie in an open fiscal year, and a finalized entry must
-//! balance debit and credit per currency.
+//! the hooks here refuse it for every identity. When an order ends, every entry it touched must lie
+//! in an open fiscal year, and a finalized entry must balance debit and credit per currency.
 
 pub mod invoice;
 pub mod items;
@@ -287,7 +286,7 @@ pub fn finalize(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "accounting.not_allowed",
             422,
             "you may not change this journal entry",
-            "Clerks finalize the entries they created; the head of accounting finalizes any draft.",
+            "Ask someone who may change this entry.",
             json!({ "id": id }),
         ));
     }

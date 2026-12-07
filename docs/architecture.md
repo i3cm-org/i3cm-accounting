@@ -32,8 +32,9 @@ The issuer stands alone; there is one per tenant. A journal entry carries its re
   claims. Only the module's own account writes them ([decision 0003](decisions/0003-open-items-written-only-by-the-module.md)).
 - **Clearings** settle open items with credit lines and are never changed; a wrong one is taken
   back with a negative amount ([decision 0004](decisions/0004-clearings-are-never-changed.md)).
-- **Mandates** give a tax advisor read access to the finalized entries of the fiscal years they
-  cover ([decision 0005](decisions/0005-advisor-access-through-mandates.md)).
+- **Mandates** are to give a tax advisor read access to the finalized entries of the fiscal years
+  they cover; for now they grant nothing (see Rights below)
+  ([decision 0005](decisions/0005-advisor-access-through-mandates.md)).
 - **Debtor** and **issuer** hold what an invoice needs. The operation `invoiceData` assembles the
   data of an invoice for an open item at the time of the call
   ([decision 0006](decisions/0006-invoice-data-read-at-call-time.md)); the module recommends no VAT
@@ -41,14 +42,18 @@ The issuer stands alone; there is one per tenant. A journal entry carries its re
 
 ## Rooms
 
-On kernel 0.11 the module has one room, `accounting`. All its objects live there, except debtors,
+For now the module has one room, `accounting`. All its objects live there, except debtors,
 which are parts of persons and live where the person lives.
 
 ## Rights and the module's own account
 
 Rights come from the module's profiles (see [tenant-admin/README.md](tenant-admin/README.md)). On
-kernel 0.11 clerks reach only the entries they created (`_createdBy = %me`), tax advisors only the
-entries of their mandates, and blocks keep holders of the profiles from changing finalized entries.
+kernel 0.12 rights carry no conditions, so on `main` every clerk reaches every entry in the room
+`accounting`, and so does every profile that includes `accounting:clerk`, for example a
+customizing module's. A tax advisor reads only the chart of accounts, and mandates grant no access
+for now. Rooms per desk and per fiscal year will narrow this again (below). User profiles no longer
+place or remove objects
+([decision 0016](decisions/0016-profiles-without-conditions-before-rooms.md)).
 
 The module has one account of its own, `system`, with the profile `accounting:keeper`. Some hooks
 read and write as this account, so that their checks do not depend on what the caller can see and
@@ -61,8 +66,9 @@ The kernel calls the component with the name of an operation or hook and its par
 The component hands the call to the logic crate, which talks to the kernel only through a small
 `Host` trait: read an object, follow a reference end, query a type with a filter, check a right,
 send an order, act as the module's account. All calls carry the rights of the identity the kernel
-gives: the caller's, or the module's own account where a hook or operation acts as it (see above). Hooks in the phase `commit` check the end state of an order,
-so an order is accepted or refused as a whole. See [developer/operations.md](developer/operations.md).
+gives: the caller's, or the module's own account where a hook or operation acts as it (see above).
+Hooks in the phase `commit` check the end state of an order, so an order is accepted or refused as
+a whole. See [developer/operations.md](developer/operations.md).
 
 ## Dependencies
 
@@ -72,13 +78,12 @@ Requires only `base`. The advisor of a mandate is a `base:Carrier`; a debtor is 
 
 ## Planned for kernel 0.12
 
-Kernel 0.12 takes rights only from rooms and can freeze objects. The module will be rebuilt on it.
-**Planned**, not yet on `main`:
+Kernel 0.12 takes rights only from rooms and can freeze objects. **Planned**, not yet on `main`:
 
 - **Rooms for fiscal years and desks.** Each fiscal year gets a room; a new type for desks (a place
   where a clerk books) gets one room per desk. Drafts live in the room of the desk they were made at;
   a finalized entry is placed in the room of its fiscal year as well. Clerks and tax advisors get
-  their rights at these rooms instead of through conditions
+  their rights at these rooms instead of at the module's room
   ([decision 0008](decisions/0008-rooms-for-desks-and-years.md)).
 - **Freezing.** When an entry is finalized, the module freezes it with its lines and receipt;
   clearings are frozen when they are created. The kernel then refuses every change, and the guard

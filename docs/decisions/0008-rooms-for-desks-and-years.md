@@ -32,4 +32,9 @@ finalized entries of their years.
   accounting.
 - The tax advisor gets rights at the rooms of fiscal years, not per mandate, because a fiscal year can
   belong to several mandates and a room has one parent; the advisor no longer reads the mandate itself.
-- Open question: a desk per clerk, or one shared draft room for all clerks.
+- Decided: one desk per clerk.
+
+Note (2026-12-07): until the desks exist, [0016](0016-profiles-without-conditions-before-rooms.md)
+accepts one shared room for a while.
+Note (2026-12-07): the operation that moves drafts between desks is dropped; drafts from before the
+switch stay in the room `accounting`, where the head of accounting works on them.

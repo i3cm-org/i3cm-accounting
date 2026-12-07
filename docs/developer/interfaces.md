@@ -12,9 +12,12 @@ A module that requires `accounting` may:
 - reference its types, for example an account as the revenue account of something it manages, or
   journal entries it created;
 - create draft journal entries with lines in the caller's identity (the caller needs the rights of
-  `accounting:clerk`); finalizing stays with `finalize`, and the checks of [operations.md](operations.md) apply as to any entry;
+  `accounting:clerk`); finalizing stays with `finalize`, and the checks of
+  [operations.md](operations.md) apply as to any entry;
 - add the part `accounting:Debtor` to a person to make it a debtor;
-- include the profiles `accounting:reader` or `accounting:clerk` in its own profiles;
+- include the profiles `accounting:reader` or `accounting:clerk` in its own profiles. For now a
+  profile that includes `accounting:clerk` reaches every journal entry in the room `accounting`, not
+  only the entries its holder created; rooms per desk will narrow this again;
 - call `invoiceData` to get the data of an invoice for an open item.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
@@ -108,8 +111,9 @@ answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
 | `accounting.debtor_incomplete` | 422 | category `AE` and the debtor has no `vatId` (BR-AE-02) |
 | `accounting.bad_identifier` | 422 | an identifier spans several lines or is longer than 200 characters: the document number, `vatId`, `taxNumber`, `registration`, `sellerId`, `bic` or `accountName` of the issuer, `number` or `vatId` of the debtor; `params.field` says which |
 
-Nothing of the invoice is frozen at the open item (open question for kernel 0.12: whether debtor and
-accounts are read in their state at finalizing). The operation reads the issuer, the
+Nothing of the invoice is frozen at the open item. **Planned** for kernel 0.12: the debtor is read
+in its state at finalizing, as soon as module code can read a frozen entry's links in that state.
+For now the operation reads the issuer, the
 debtor and the revenue accounts with their VAT category and rate at the time of the
 call, so a later change of them changes the invoice data of entries booked before. A
 new VAT rate therefore means a new revenue account.

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- An i3cm instance (kernel 0.11) with the module `base`.
+- An i3cm instance (kernel 0.12) with the module `base`.
 - No settings, no secrets and no services of its own. The module's code runs inside the kernel as a
   WebAssembly component.
 - Optional: the templates module (`tpl`) to make invoice documents from `invoiceData`.
@@ -55,15 +55,17 @@ activates the module per tenant ([../tenant-admin/README.md](../tenant-admin/REA
 
 ## Upgrades
 
-Upgrading from a version before 0.3.0, which had no open items: entries finalized before do not have open items yet.
-The head of accounting creates them with the operation `backfillOpenItems`, page by page (see
-[../developer/operations.md](../developer/operations.md#open-items)).
+Upgrading from a version before 0.3.0, which had no open items: entries finalized before do not
+have open items yet. The head of accounting creates them with the operation `backfillOpenItems`,
+page by page (see [../developer/operations.md](../developer/operations.md#open-items)).
 
-**Planned** with kernel 0.12 (details may change; open question: whether it runs at once or in
-repeatable steps): an upgrade hook creates the rooms of existing fiscal years, rebuilds
-the tax advisors' rights from their mandates, and freezes the entries finalized before. It is
-repeatable and reports finalized entries that do not balance, and more than one issuer (it deletes
-none; the head of accounting cleans up by hand), instead of failing. Drafts from before stay in the room `accounting`, where the head of accounting
-reaches them and moves them to desks. Assignments of the profiles `accounting:clerk` and
-`accounting:chief` are not carried over by the kernel and must be made again by the tenant
-administrator.
+**Planned** with kernel 0.12 (details may change; it runs in one go per tenant): an upgrade hook creates the rooms of existing fiscal years, rebuilds
+the tax advisors' rights from their mandates, and freezes the entries finalized before. A second run
+changes nothing. It reports finalized entries that do not balance, and more than one issuer (it deletes
+none; the head of accounting cleans up by hand), instead of failing. Drafts from before stay in the
+room `accounting`, where the head of accounting reaches them and works on them.
+
+When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
+`accounting:clerk`, `accounting:chief` and `accounting:advisor`; the tenant administrator assigns
+`accounting:clerk` and `accounting:chief` again and leaves `accounting:advisor` unassigned for now
+([../tenant-admin/README.md](../tenant-admin/README.md#moving-a-tenant-to-kernel-012)).
