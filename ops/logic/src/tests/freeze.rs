@@ -163,12 +163,18 @@ fn upgrade_links_the_module_of_a_single_issuer_once() {
         "iss".into(),
         obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
     );
+    // another module's object sorts first: the lookup has to go by name
+    f.objects.insert(
+        "a-mod".into(),
+        obj("base:Module", json!({ "name": "members" }), json!({})),
+    );
     f.objects.insert(
         "mod".into(),
         obj("base:Module", json!({ "name": "accounting" }), json!({})),
     );
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["moduleLinked"], true);
+    assert_eq!(out["moduleLinkError"], Value::Null);
     let links = module_links(&f);
     assert_eq!(links.len(), 1);
     assert_eq!(links[0]["from"], "iss");
@@ -179,6 +185,27 @@ fn upgrade_links_the_module_of_a_single_issuer_once() {
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["moduleLinked"], false);
     assert!(module_links(&f).is_empty());
+}
+
+#[test]
+fn a_refused_module_link_does_not_stop_the_upgrade() {
+    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    f.objects.insert(
+        "iss".into(),
+        obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
+    );
+    f.objects.insert(
+        "mod".into(),
+        obj("base:Module", json!({ "name": "accounting" }), json!({})),
+    );
+    f.refuse_reference = Some("base:ModuleConfig.module".into());
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["moduleLinked"], false);
+    assert_eq!(out["moduleLinkError"], "reference.unknown");
+    // the other parts ran all the same
+    assert_eq!(out["frozenEntries"], 2);
+    assert_eq!(out["frozenClearings"], 1);
 }
 
 #[test]

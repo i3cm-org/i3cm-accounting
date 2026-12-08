@@ -179,7 +179,7 @@ The work is done in the views. Two pages serve administration
 for the head of accounting: mandates and desks, the sources of the profiles `advisor` and `desk`)
 and `setup` (module administration, for every reader: chart of accounts, fiscal years, issuer; only
 the head of accounting writes). For now each page holds a short text pointing to the views; the
-server lists the pages (`GET /v1/ui/pages`), but the frame of kernel 0.12 opens only a module's page
+server lists the pages (`GET /v1/ui/pages`), but the frame of kernel 0.12.0 opens only a module's page
 `main`, so neither page is reachable in the frame yet. Each view names an icon per type it shows;
 each type carries an icon weight (50, the debtor 10). The module's colour start number is 11. The
 module ships no fixed colours. Pages, icons, icon weights, the colour start and the configuration

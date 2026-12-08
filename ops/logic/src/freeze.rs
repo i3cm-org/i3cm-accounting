@@ -119,9 +119,9 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     freeze_all(host, &clearings)?;
     let rooms = crate::rooms::upgrade_rooms(host)?;
     let mut issuers = all(host, ISSUER, "name.exists()")?;
-    let module_linked = match issuers.as_slice() {
+    let (module_linked, module_link_error) = match issuers.as_slice() {
         [one] => link_module(host, one)?,
-        _ => false,
+        _ => (false, None),
     };
     if issuers.len() < 2 {
         issuers.clear();
@@ -134,6 +134,7 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
         "ended": rooms["ended"],
         "issuers": issuers,
         "moduleLinked": module_linked,
+        "moduleLinkError": module_link_error,
     }))
 }
 
@@ -149,19 +150,30 @@ fn module_object(host: &dyn Host) -> Result<Option<String>, String> {
 }
 
 /// Link the issuer's `module` to the module's object, only when it is empty. Answers whether it
-/// linked.
-fn link_module(host: &dyn Host, issuer: &str) -> Result<bool, String> {
+/// linked, and the error id if the link was refused: a refused link does not stop the upgrade.
+fn link_module(host: &dyn Host, issuer: &str) -> Result<(bool, Option<String>), String> {
     let Ok(view) = host.get(issuer) else {
-        return Ok(false);
+        return Ok((false, None));
     };
     if part(&view, ISSUER).is_none() || first_end(&view, "module").is_some() {
-        return Ok(false);
+        return Ok((false, None));
     }
     let Some(module) = module_object(host)? else {
-        return Ok(false);
+        return Ok((false, None));
     };
-    host.order(&json!([
+    let linked = host.order(&json!([
         { "op": "link", "reference": "base:ModuleConfig.module", "from": issuer, "to": module }
-    ]))?;
-    Ok(true)
+    ]));
+    Ok(match linked {
+        Ok(_) => (true, None),
+        Err(e) => (false, Some(error_id_of(&e))),
+    })
+}
+
+/// The error id of an error answer, or the whole text when it carries none.
+fn error_id_of(e: &str) -> String {
+    serde_json::from_str::<Value>(e)
+        .ok()
+        .and_then(|v| v["error_id"].as_str().map(String::from))
+        .unwrap_or_else(|| e.to_string())
 }

@@ -20,6 +20,8 @@ struct Fake {
     orders: RefCell<Vec<Value>>,
     system_orders: RefCell<Vec<Value>>,
     queries: RefCell<Vec<String>>,
+    /// An order of the caller with an op naming this reference fails with `reference.unknown`.
+    refuse_reference: Option<String>,
 }
 
 impl Fake {
@@ -33,7 +35,21 @@ impl Fake {
             .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
     }
     /// Objects of a type; of the filter only `status = 'finalized'` and `_frozen = false` count.
+    /// `equals` compares own attributes and answers a plain array, as the kernel does.
     fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
+        if let Some(eq) = filter_value["equals"].as_object() {
+            let mut ids: Vec<&String> = self
+                .objects
+                .iter()
+                .filter(|(id, v)| (as_system || !self.hidden.contains(id)) && part(v, t).is_some())
+                .filter(|(_, v)| {
+                    part(v, t).is_some_and(|p| eq.iter().all(|(k, want)| p.get(k) == Some(want)))
+                })
+                .map(|(id, _)| id)
+                .collect();
+            ids.sort();
+            return json!(ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>());
+        }
         let filter = filter_value["where"].as_str().unwrap_or("");
         let finalized = filter.contains("status = 'finalized'");
         let unfrozen = filter.contains("_frozen = false");
@@ -123,6 +139,14 @@ impl Host for Fake {
             .collect())
     }
     fn order(&self, ops: &Value) -> Result<Value, String> {
+        if let Some(r) = &self.refuse_reference {
+            let named = ops
+                .as_array()
+                .is_some_and(|o| o.iter().any(|op| op["reference"] == r.as_str()));
+            if named {
+                return Err(error("reference.unknown", 400, "no such reference", "", json!({})));
+            }
+        }
         self.orders.borrow_mut().push(ops.clone());
         Ok(json!({}))
     }

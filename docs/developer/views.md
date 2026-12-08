@@ -38,7 +38,7 @@ under `accounting-page-<name>` in the texts:
 The module declares no `work` page: its work is done in the views. For now the pages hold a short
 text that says where the data is kept and points to the views `mandates`, `desks`, `accounts` and
 `journal`; they will show these views themselves once the frame can embed a view in a page. The
-server lists the pages (`GET /v1/ui/pages`); the frame of kernel 0.12 does not read that list yet
+server lists the pages (`GET /v1/ui/pages`); the frame of kernel 0.12.0 does not read that list yet
 and opens only a module's page `main`, so `access` and `setup` are not reachable in the frame yet.
 
 ## Icons and colours
