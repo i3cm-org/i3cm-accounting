@@ -59,7 +59,9 @@ export const profiles: ProfileDef[] = [
   { name: "keeper", assign: "account",
     selfService: "the module's account writes open items from finalized entries and their clearings, freezes finalized entries, and assigns the profiles of desks and mandates from the data",
     rights: [
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Issuer", "accounting:Mandate"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Mandate"], room: "accounting" },
+    /* write on the issuer: on upgrade the module links its end `module` if the kernel has not */
+    { sign: "+", art: ["read", "write"], types: ["accounting:Issuer"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     /* write on desks and fiscal years: the module links their end `room` */
     { sign: "+", art: ["read", "write"], types: ["accounting:Desk", "accounting:FiscalYear"], room: "accounting" },
@@ -68,8 +70,8 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["read", "create"], types: ["base:Room"], room: "accounting" },
     { sign: "+", art: ["read", "grant"], types: ["base:Assignment"], room: "accounting" },
     { sign: "+", art: ["place", "remove"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:FiscalYear", "accounting:Desk"], room: "accounting" },
-    /* profiles are found by name to assign them; they lie outside the module's rooms */
-    { sign: "+", art: ["read"], types: ["accounting:Debtor", "base:Carrier", "base:Profile"], room: "root" } ] },
+    /* profiles are found by name to assign them, the module's object to link the issuer; they lie outside the module's rooms */
+    { sign: "+", art: ["read"], types: ["accounting:Debtor", "base:Carrier", "base:Profile", "base:Module"], room: "root" } ] },
 ];
 /** The module's own account: writes open items, freezes finalized entries, keeps rooms and assignments. */
 export const carriers: CarrierDef[] = [ { name: "system", profiles: ["keeper"] } ];

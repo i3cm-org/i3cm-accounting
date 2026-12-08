@@ -22,7 +22,7 @@
     <base-action op="accounting/finalize" params='{"id": "{id}"}'><span data-label="finalizeAction">Finalize</span></base-action>
   </div>
 </template>
-<template data-page="accounting" data-name="access">
+<template data-page="accounting" data-name="access" data-title="Mandates and desks" data-title-key="accounting-page-access">
   <!-- TODO: show the views `mandates` and `desks` inside the page once the frame offers a way to
        embed a view in a page; until then the page points to them. -->
   <section class="accounting-page">
@@ -30,7 +30,7 @@
     <p data-label="accounting-page-access-intro">Mandates give tax advisors read access to the fiscal years they cover. Desks give clerks the place where they book. Keep both in the views Mandates and Desks; the module assigns the profiles from them.</p>
   </section>
 </template>
-<template data-page="accounting" data-name="setup">
+<template data-page="accounting" data-name="setup" data-title="Accounts, years and issuer" data-title-key="accounting-page-setup">
   <!-- TODO: show the view `accounts`, the fiscal years and the issuer inside the page once the frame
        offers a way to embed a view or an object form in a page. -->
   <section class="accounting-page">

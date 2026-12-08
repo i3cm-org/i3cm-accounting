@@ -6,7 +6,10 @@
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{CLEARING, ENTRY, Host, ISSUER, error, is_finalized, param, part};
+use crate::{CLEARING, ENTRY, Host, ISSUER, error, first_end, is_finalized, param, part};
+
+/// The kernel's type of a module's object in the tenant.
+const MODULE: &str = "base:Module";
 
 fn is_frozen(view: &Value) -> bool {
     view.get("frozen").and_then(Value::as_bool) == Some(true)
@@ -97,8 +100,9 @@ fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
 /// fiscal year without one and assigns the advisors from their mandates (see `rooms`). Part C looks
 /// at the issuer, which is the module's configuration: a tenant has at most one. Data from before
 /// that rule may hold several; part C deletes none and names them under `issuers` (empty when there
-/// is at most one), so the head of accounting keeps one by hand. A second run finds nothing and
-/// writes nothing.
+/// is at most one), so the head of accounting keeps one by hand. A single issuer without `module`
+/// is linked to the module's object, in case the kernel has not done so (`moduleLinked`). A second
+/// run finds nothing and writes nothing.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if params.get("on").and_then(Value::as_str).is_none() {
         return Err(error(
@@ -115,6 +119,10 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     freeze_all(host, &clearings)?;
     let rooms = crate::rooms::upgrade_rooms(host)?;
     let mut issuers = all(host, ISSUER, "name.exists()")?;
+    let module_linked = match issuers.as_slice() {
+        [one] => link_module(host, one)?,
+        _ => false,
+    };
     if issuers.len() < 2 {
         issuers.clear();
     }
@@ -125,5 +133,35 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
         "assigned": rooms["assigned"],
         "ended": rooms["ended"],
         "issuers": issuers,
+        "moduleLinked": module_linked,
     }))
+}
+
+/// The module's object (`base:Module` named `accounting`), if the module's account can read it.
+fn module_object(host: &dyn Host) -> Result<Option<String>, String> {
+    let found = host.query(MODULE, &json!({ "equals": { "name": "accounting" } }))?;
+    // `equals` answers a plain array; a paged answer carries `items`
+    let items = found.as_array().or_else(|| found["items"].as_array());
+    Ok(items
+        .and_then(|i| i.first())
+        .and_then(|i| i["id"].as_str())
+        .map(String::from))
+}
+
+/// Link the issuer's `module` to the module's object, only when it is empty. Answers whether it
+/// linked.
+fn link_module(host: &dyn Host, issuer: &str) -> Result<bool, String> {
+    let Ok(view) = host.get(issuer) else {
+        return Ok(false);
+    };
+    if part(&view, ISSUER).is_none() || first_end(&view, "module").is_some() {
+        return Ok(false);
+    }
+    let Some(module) = module_object(host)? else {
+        return Ok(false);
+    };
+    host.order(&json!([
+        { "op": "link", "reference": "base:ModuleConfig.module", "from": issuer, "to": module }
+    ]))?;
+    Ok(true)
 }

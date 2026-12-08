@@ -145,6 +145,61 @@ fn upgrade_names_several_issuers_and_deletes_none() {
     assert!(!deleted);
 }
 
+/// The orders that link an issuer's `module`.
+fn module_links(f: &Fake) -> Vec<Value> {
+    f.orders
+        .borrow()
+        .iter()
+        .flat_map(|o| o.as_array().cloned().unwrap_or_default())
+        .filter(|op| op["reference"] == "base:ModuleConfig.module")
+        .collect()
+}
+
+#[test]
+fn upgrade_links_the_module_of_a_single_issuer_once() {
+    let mut f = with_item(&[], "69.00", "open");
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    f.objects.insert(
+        "iss".into(),
+        obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
+    );
+    f.objects.insert(
+        "mod".into(),
+        obj("base:Module", json!({ "name": "accounting" }), json!({})),
+    );
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["moduleLinked"], true);
+    let links = module_links(&f);
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["from"], "iss");
+    assert_eq!(links[0]["to"], "mod");
+    // linked now: a second run leaves it alone
+    f.objects.get_mut("iss").unwrap()["references"]["module"] = json!(["mod"]);
+    f.orders.borrow_mut().clear();
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["moduleLinked"], false);
+    assert!(module_links(&f).is_empty());
+}
+
+#[test]
+fn upgrade_links_no_module_with_several_issuers() {
+    let mut f = with_item(&[], "69.00", "open");
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    for id in ["iss1", "iss2"] {
+        f.objects.insert(
+            id.into(),
+            obj(ISSUER, json!({ "name": id, "country": "DE" }), json!({})),
+        );
+    }
+    f.objects.insert(
+        "mod".into(),
+        obj("base:Module", json!({ "name": "accounting" }), json!({})),
+    );
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["moduleLinked"], false);
+    assert!(module_links(&f).is_empty());
+}
+
 #[test]
 fn seal_refuses_an_entry_the_carrier_cannot_read() {
     let f = books("finalized", "open", &BALANCED);
