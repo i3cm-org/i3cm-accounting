@@ -144,7 +144,13 @@ impl Host for Fake {
                 .as_array()
                 .is_some_and(|o| o.iter().any(|op| op["reference"] == r.as_str()));
             if named {
-                return Err(error("reference.unknown", 400, "no such reference", "", json!({})));
+                return Err(error(
+                    "reference.unknown",
+                    400,
+                    "no such reference",
+                    "",
+                    json!({}),
+                ));
             }
         }
         self.orders.borrow_mut().push(ops.clone());
