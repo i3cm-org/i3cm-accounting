@@ -61,8 +61,8 @@ The module's own profile:
 
 - `accounting:keeper` is only for the module's own account. It reads accounts, fiscal years,
   desks, mandates, journal entries, lines, clearings and the issuer; writes desks and fiscal years
-  (to link their rooms) and the issuer (to link its `module` on upgrade); reads, writes, creates and deletes entries and lines; reads the module's
-  profiles (`base:Profile` in the root room) to assign them; reads, creates and writes open items; reads debtors, carriers and the module's object (`base:Module`) in
+  (to link their rooms); reads, writes, creates and deletes entries and lines; reads the module's
+  profiles (`base:Profile` in the root room) to assign them; reads, creates and writes open items; reads debtors and carriers in
   the root room; freezes journal entries, lines and clearings; creates rooms and assigns the
   profiles above; places and removes entries, lines, fiscal years and desks. No other profile of
   the module carries `freeze`, `place` or `remove`; do not give them to people. Freezing an entry
@@ -118,6 +118,8 @@ through `includes`. For this module:
   accounting deletes all but one; until then `invoiceData` answers `accounting.issuer_ambiguous`.
   If the kernel refuses the upgrade with `config.exists` instead, delete the extra issuers before
   upgrading.
+- If the upgrade's result says `moduleUnset: true`, the kernel has not linked the issuer's
+  `module`: link it to the module's object by hand. The upgrade writes nothing for the issuer.
 
 ## First steps
 

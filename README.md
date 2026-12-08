@@ -122,11 +122,12 @@ accounting creates, changes and deletes it.
 
 - **Change for callers in 0.4.0:** `config.exists` replaces the module's error
   `accounting.issuer_exists`.
-- An issuer from before 0.4.0 becomes the configuration object without anyone touching it. If
-  its `module` is still empty after the update, the upgrade links it to the module's object; an
-  issuer already linked is left alone.
+- An issuer from before 0.4.0 becomes the configuration object without anyone touching it. The kernel
+  is expected to link its `module`; the upgrade writes nothing for it and only reports
+  `moduleUnset` when it stays empty. Then the tenant administrator links it, or a later version of
+  the module does.
 - Data from before 0.3.0 may hold several issuers. The upgrade deletes none: it names them in its
-  result (`issuers`) and goes on, and it links no `module` then; `invoiceData` answers
+  result (`issuers`) and goes on; `invoiceData` answers
   `accounting.issuer_ambiguous` until the head of accounting has deleted all but one. If the kernel
   refuses such a tenant's upgrade with `config.exists` instead, the head of accounting deletes the
   extra issuers before the upgrade.

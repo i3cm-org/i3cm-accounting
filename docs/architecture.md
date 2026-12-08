@@ -98,8 +98,7 @@ The module has one account of its own, `system`, with the profile `accounting:ke
 read and write as this account, so that their checks do not depend on what the caller can see and
 nobody else can create or change open items. It is also the only account that freezes and places:
 its profile carries `freeze` on entries, lines and clearings and `place` and `remove` on entries,
-lines, fiscal years and desks, and writes desks and fiscal years to link their rooms and the
-issuer to link its `module` on upgrade (reading `base:Module` in the root room). It creates
+lines, fiscal years and desks, and writes desks and fiscal years to link their rooms. It creates
 rooms (`create` on `base:Room` in the room `accounting`, which covers the module rooms below it; a
 new room needs no `place` or `remove` on rooms) and assignments (`grant` on `base:Assignment`),
 finds the module's profiles by name (read on `base:Profile` in the root room) and holds every right

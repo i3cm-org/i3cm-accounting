@@ -94,10 +94,10 @@ instead.
 
 The hook also looks for issuers: the issuer is the module's configuration, of which a tenant has
 one, but data from before 0.3.0 may hold several. It deletes none and does not stop; it names them
-in its result under `issuers`, and the head of accounting deletes all but one. A single issuer
-whose `module` is still empty after the update is linked to the module's object by the hook; if
-the kernel does not allow that link (the hook asks first and then sends nothing), the upgrade goes
-on and says why under `moduleLinkSkipped`. If the kernel refuses
+in its result under `issuers`, and the head of accounting deletes all but one. The hook writes
+nothing for the issuer: the kernel is expected to link its `module`. If `moduleUnset` in the result
+is true, the tenant administrator links `module` to the module's object, or a later version of the
+module does. If the kernel refuses
 such a tenant's upgrade with `config.exists` instead, the head of accounting deletes the extra
 issuers before the upgrade.
 

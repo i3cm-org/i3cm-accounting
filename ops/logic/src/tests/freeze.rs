@@ -145,94 +145,33 @@ fn upgrade_names_several_issuers_and_deletes_none() {
     assert!(!deleted);
 }
 
-/// The orders that link an issuer's `module`.
-fn module_links(f: &Fake) -> Vec<Value> {
+/// Every op the orders of the caller carried.
+fn all_ops(f: &Fake) -> Vec<Value> {
     f.orders
         .borrow()
         .iter()
         .flat_map(|o| o.as_array().cloned().unwrap_or_default())
-        .filter(|op| op["reference"] == "base:ModuleConfig.module")
         .collect()
 }
 
-/// `with_item` with one issuer and the module objects of `accounting` and another module.
-fn with_issuer() -> Fake {
-    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+#[test]
+fn upgrade_reports_an_issuer_without_module_and_writes_nothing_for_it() {
+    let mut f = with_item(&[], "69.00", "open");
     f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["moduleUnset"], false);
     f.objects.insert(
         "iss".into(),
         obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
     );
-    // another module's object sorts first: the lookup has to go by name
-    f.objects.insert(
-        "a-mod".into(),
-        obj("base:Module", json!({ "name": "members" }), json!({})),
-    );
-    f.objects.insert(
-        "mod".into(),
-        obj("base:Module", json!({ "name": "accounting" }), json!({})),
-    );
-    f.may_write = true;
-    f
-}
-
-#[test]
-fn upgrade_links_the_module_of_a_single_issuer_once() {
-    let mut f = with_issuer();
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleLinked"], true);
-    assert_eq!(out["moduleLinkSkipped"], Value::Null);
-    let links = module_links(&f);
-    assert_eq!(links.len(), 1);
-    assert_eq!(links[0]["from"], "iss");
-    assert_eq!(links[0]["to"], "mod");
-    // linked now: a second run leaves it alone
-    f.objects.get_mut("iss").unwrap()["references"]["module"] = json!(["mod"]);
     f.orders.borrow_mut().clear();
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleLinked"], false);
-    assert_eq!(out["moduleLinkSkipped"], "linked_already");
-    assert!(module_links(&f).is_empty());
-}
-
-#[test]
-fn a_link_the_kernel_would_refuse_is_not_tried() {
-    for art in ["write@base:ModuleConfig", "read@base:Module"] {
-        let mut f = with_issuer();
-        // a link order would fail and abort the whole upgrade; it must not be sent
-        f.refuse_reference = Some("base:ModuleConfig.module".into());
-        f.refuse_may = vec![art.into()];
-        let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-        assert_eq!(out["moduleLinked"], false, "{art}");
-        assert_eq!(out["moduleLinkSkipped"], "not_permitted", "{art}");
-        assert!(!f.poisoned.get(), "{art}");
-        assert!(module_links(&f).is_empty());
-        // the other parts ran all the same
-        assert_eq!(out["frozenEntries"], 2);
-        assert_eq!(out["frozenClearings"], 1);
-    }
-}
-
-#[test]
-fn without_the_module_object_nothing_is_linked() {
-    let mut f = with_issuer();
-    f.objects.remove("mod");
+    assert_eq!(out["moduleUnset"], true);
+    assert!(all_ops(&f).iter().all(|op| op["from"] != "iss" && op["id"] != "iss"));
+    // linked by the kernel: nothing to report
+    f.objects.get_mut("iss").unwrap()["references"]["module"] = json!(["mod"]);
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleLinkSkipped"], "no_module_object");
-    assert!(module_links(&f).is_empty());
-}
-
-#[test]
-fn upgrade_links_no_module_with_several_issuers() {
-    let mut f = with_issuer();
-    f.objects.insert(
-        "iss2".into(),
-        obj(ISSUER, json!({ "name": "B", "country": "DE" }), json!({})),
-    );
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleLinked"], false);
-    assert_eq!(out["moduleLinkSkipped"], "several_issuers");
-    assert!(module_links(&f).is_empty());
+    assert_eq!(out["moduleUnset"], false);
 }
 
 #[test]

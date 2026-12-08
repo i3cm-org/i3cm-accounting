@@ -4,8 +4,8 @@
 - Date: 2026-11-30
 - Note (2026-12-08): point 2 is built in version 0.4.0: `accounting:Issuer` is a subtype of
   `base:ModuleConfig`, the module's check of a second issuer is gone, and the kernel answers
-  `config.exists` (409). The upgrade names several issuers under `issuers` and deletes none, and links the `module` of a
-  single issuer if it is empty.
+  `config.exists` (409). The upgrade names several issuers under `issuers` and deletes none; it writes nothing for the
+  issuer and reports `moduleUnset` when the kernel has not linked `module`.
 
 ## Context
 

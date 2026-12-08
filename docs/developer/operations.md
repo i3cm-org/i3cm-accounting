@@ -228,18 +228,15 @@ call by hand.
 5. It looks for issuers. The issuer is the module's configuration, of which a tenant has one; data
    from before 0.3.0 may hold several. The hook deletes none and does not stop: it names them under
    `issuers`, and the head of accounting deletes all but one. Until then `invoiceData` answers
-   `accounting.issuer_ambiguous`. When there is exactly one issuer and its `module` is empty, it
-   links `module` to the module's object (`base:Module` named `accounting`), in case the kernel has
-   not done so; an issuer already linked is left alone. A write the kernel refuses would abort the
-   whole upgrade, so the hook asks first (`may`: write on `base:ModuleConfig` at the issuer, read
-   on the module's object) and sends no order when the answer is no.
+   `accounting.issuer_ambiguous`. It writes nothing for the issuer:
+   the kernel is expected to link the issuer's `module` itself. The hook only reports under
+   `moduleUnset` whether an issuer still lacks it; then the tenant administrator links `module` to
+   the module's object, or a later version of the module does.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
-is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers", "moduleLinked", "moduleLinkSkipped" }`;
+is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers", "moduleUnset" }`;
 `issuers` lists the ids of the issuers when there is more than one, and is empty otherwise;
-`moduleLinked` says whether the hook linked the issuer's `module`; otherwise `moduleLinkSkipped`
-says why: `no_issuer`, `several_issuers`, `linked_already`, `no_module_object`, `not_permitted` or
-`issuer_not_readable`. A second run finds
+`moduleUnset` is true when an issuer's `module` is empty. A second run finds
 nothing and writes nothing. Drafts are not touched, and no desks are created: drafts from before
 0.4.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
 what the module's account reads, the objects in the rooms of the module. The kernel runs it after
