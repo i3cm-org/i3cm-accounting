@@ -10,6 +10,8 @@ use crate::{CLEARING, ENTRY, Host, ISSUER, error, first_end, is_finalized, param
 
 /// The kernel's type of a module's object in the tenant.
 const MODULE: &str = "base:Module";
+/// The kernel's supertype of a module's configuration.
+const CONFIG: &str = "base:ModuleConfig";
 
 fn is_frozen(view: &Value) -> bool {
     view.get("frozen").and_then(Value::as_bool) == Some(true)
@@ -101,8 +103,9 @@ fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
 /// at the issuer, which is the module's configuration: a tenant has at most one. Data from before
 /// that rule may hold several; part C deletes none and names them under `issuers` (empty when there
 /// is at most one), so the head of accounting keeps one by hand. A single issuer without `module`
-/// is linked to the module's object, in case the kernel has not done so (`moduleLinked`). A second
-/// run finds nothing and writes nothing.
+/// is linked to the module's object, in case the kernel has not done so (`moduleLinked`), if the
+/// kernel says beforehand that the link may be written; else it is skipped (`moduleLinkSkipped`).
+/// A second run finds nothing and writes nothing.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if params.get("on").and_then(Value::as_str).is_none() {
         return Err(error(
@@ -119,9 +122,10 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     freeze_all(host, &clearings)?;
     let rooms = crate::rooms::upgrade_rooms(host)?;
     let mut issuers = all(host, ISSUER, "name.exists()")?;
-    let (module_linked, module_link_error) = match issuers.as_slice() {
+    let (module_linked, module_link_skipped) = match issuers.as_slice() {
         [one] => link_module(host, one)?,
-        _ => (false, None),
+        [] => (false, Some("no_issuer")),
+        _ => (false, Some("several_issuers")),
     };
     if issuers.len() < 2 {
         issuers.clear();
@@ -134,7 +138,7 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
         "ended": rooms["ended"],
         "issuers": issuers,
         "moduleLinked": module_linked,
-        "moduleLinkError": module_link_error,
+        "moduleLinkSkipped": module_link_skipped,
     }))
 }
 
@@ -149,31 +153,30 @@ fn module_object(host: &dyn Host) -> Result<Option<String>, String> {
         .map(String::from))
 }
 
-/// Link the issuer's `module` to the module's object, only when it is empty. Answers whether it
-/// linked, and the error id if the link was refused: a refused link does not stop the upgrade.
-fn link_module(host: &dyn Host, issuer: &str) -> Result<(bool, Option<String>), String> {
+/// Link the issuer's `module` to the module's object, only when it is empty. A failed write would
+/// abort the whole upgrade, even if caught, so the hook asks first and sends no order when the
+/// answer is no: write on the configuration type at the issuer (false or an error also when the
+/// kernel does not know the type) and read on the module's object. Answers whether it linked, or
+/// why it skipped.
+fn link_module(host: &dyn Host, issuer: &str) -> Result<(bool, Option<&'static str>), String> {
     let Ok(view) = host.get(issuer) else {
-        return Ok((false, None));
+        return Ok((false, Some("issuer_not_readable")));
     };
-    if part(&view, ISSUER).is_none() || first_end(&view, "module").is_some() {
-        return Ok((false, None));
+    if part(&view, ISSUER).is_none() {
+        return Ok((false, Some("issuer_not_readable")));
+    }
+    if first_end(&view, "module").is_some() {
+        return Ok((false, Some("linked_already")));
     }
     let Some(module) = module_object(host)? else {
-        return Ok((false, None));
+        return Ok((false, Some("no_module_object")));
     };
-    let linked = host.order(&json!([
+    let may = |id: &str, art: &str| host.may(id, art).unwrap_or(false);
+    if !may(issuer, &format!("write@{CONFIG}")) || !may(&module, &format!("read@{MODULE}")) {
+        return Ok((false, Some("not_permitted")));
+    }
+    host.order(&json!([
         { "op": "link", "reference": "base:ModuleConfig.module", "from": issuer, "to": module }
-    ]));
-    Ok(match linked {
-        Ok(_) => (true, None),
-        Err(e) => (false, Some(error_id_of(&e))),
-    })
-}
-
-/// The error id of an error answer, or the whole text when it carries none.
-fn error_id_of(e: &str) -> String {
-    serde_json::from_str::<Value>(e)
-        .ok()
-        .and_then(|v| v["error_id"].as_str().map(String::from))
-        .unwrap_or_else(|| e.to_string())
+    ]))?;
+    Ok((true, None))
 }

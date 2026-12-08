@@ -155,9 +155,9 @@ fn module_links(f: &Fake) -> Vec<Value> {
         .collect()
 }
 
-#[test]
-fn upgrade_links_the_module_of_a_single_issuer_once() {
-    let mut f = with_item(&[], "69.00", "open");
+/// `with_item` with one issuer and the module objects of `accounting` and another module.
+fn with_issuer() -> Fake {
+    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
     f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
     f.objects.insert(
         "iss".into(),
@@ -172,9 +172,16 @@ fn upgrade_links_the_module_of_a_single_issuer_once() {
         "mod".into(),
         obj("base:Module", json!({ "name": "accounting" }), json!({})),
     );
+    f.may_write = true;
+    f
+}
+
+#[test]
+fn upgrade_links_the_module_of_a_single_issuer_once() {
+    let mut f = with_issuer();
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["moduleLinked"], true);
-    assert_eq!(out["moduleLinkError"], Value::Null);
+    assert_eq!(out["moduleLinkSkipped"], Value::Null);
     let links = module_links(&f);
     assert_eq!(links.len(), 1);
     assert_eq!(links[0]["from"], "iss");
@@ -184,46 +191,47 @@ fn upgrade_links_the_module_of_a_single_issuer_once() {
     f.orders.borrow_mut().clear();
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["moduleLinked"], false);
+    assert_eq!(out["moduleLinkSkipped"], "linked_already");
     assert!(module_links(&f).is_empty());
 }
 
 #[test]
-fn a_refused_module_link_does_not_stop_the_upgrade() {
-    let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
-    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
-    f.objects.insert(
-        "iss".into(),
-        obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
-    );
-    f.objects.insert(
-        "mod".into(),
-        obj("base:Module", json!({ "name": "accounting" }), json!({})),
-    );
-    f.refuse_reference = Some("base:ModuleConfig.module".into());
+fn a_link_the_kernel_would_refuse_is_not_tried() {
+    for art in ["write@base:ModuleConfig", "read@base:Module"] {
+        let mut f = with_issuer();
+        // a link order would fail and abort the whole upgrade; it must not be sent
+        f.refuse_reference = Some("base:ModuleConfig.module".into());
+        f.refuse_may = vec![art.into()];
+        let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+        assert_eq!(out["moduleLinked"], false, "{art}");
+        assert_eq!(out["moduleLinkSkipped"], "not_permitted", "{art}");
+        assert!(!f.poisoned.get(), "{art}");
+        assert!(module_links(&f).is_empty());
+        // the other parts ran all the same
+        assert_eq!(out["frozenEntries"], 2);
+        assert_eq!(out["frozenClearings"], 1);
+    }
+}
+
+#[test]
+fn without_the_module_object_nothing_is_linked() {
+    let mut f = with_issuer();
+    f.objects.remove("mod");
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleLinked"], false);
-    assert_eq!(out["moduleLinkError"], "reference.unknown");
-    // the other parts ran all the same
-    assert_eq!(out["frozenEntries"], 2);
-    assert_eq!(out["frozenClearings"], 1);
+    assert_eq!(out["moduleLinkSkipped"], "no_module_object");
+    assert!(module_links(&f).is_empty());
 }
 
 #[test]
 fn upgrade_links_no_module_with_several_issuers() {
-    let mut f = with_item(&[], "69.00", "open");
-    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
-    for id in ["iss1", "iss2"] {
-        f.objects.insert(
-            id.into(),
-            obj(ISSUER, json!({ "name": id, "country": "DE" }), json!({})),
-        );
-    }
+    let mut f = with_issuer();
     f.objects.insert(
-        "mod".into(),
-        obj("base:Module", json!({ "name": "accounting" }), json!({})),
+        "iss2".into(),
+        obj(ISSUER, json!({ "name": "B", "country": "DE" }), json!({})),
     );
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["moduleLinked"], false);
+    assert_eq!(out["moduleLinkSkipped"], "several_issuers");
     assert!(module_links(&f).is_empty());
 }
 

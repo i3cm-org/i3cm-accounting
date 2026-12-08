@@ -20,8 +20,12 @@ struct Fake {
     orders: RefCell<Vec<Value>>,
     system_orders: RefCell<Vec<Value>>,
     queries: RefCell<Vec<String>>,
-    /// An order of the caller with an op naming this reference fails with `reference.unknown`.
+    /// An order of the caller with an op naming this reference fails with `reference.unknown`, and
+    /// poisons the run: the kernel aborts the whole order at its end, even if the error is caught.
     refuse_reference: Option<String>,
+    poisoned: std::cell::Cell<bool>,
+    /// Arts `may` answers false for (else `may_write`).
+    refuse_may: Vec<String>,
 }
 
 impl Fake {
@@ -144,6 +148,7 @@ impl Host for Fake {
                 .as_array()
                 .is_some_and(|o| o.iter().any(|op| op["reference"] == r.as_str()));
             if named {
+                self.poisoned.set(true);
                 return Err(error(
                     "reference.unknown",
                     400,
@@ -156,8 +161,8 @@ impl Host for Fake {
         self.orders.borrow_mut().push(ops.clone());
         Ok(json!({}))
     }
-    fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
-        Ok(self.may_write)
+    fn may(&self, _id: &str, art: &str) -> Result<bool, String> {
+        Ok(self.may_write && !self.refuse_may.iter().any(|r| r == art))
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         self.queries.borrow_mut().push(t.to_string());
