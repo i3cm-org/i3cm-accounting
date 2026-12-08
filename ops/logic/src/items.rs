@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
-    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, end_of, error, first_end,
-    is_finalized, param, part,
+    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, end_of, error, first_end, is_finalized, param,
+    part,
 };
 
 fn bad_clearing(reason: &str, params: Value) -> String {
