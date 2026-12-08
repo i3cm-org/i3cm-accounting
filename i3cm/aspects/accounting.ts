@@ -1,5 +1,16 @@
 import { aspect } from "@i3cm/lib";
 
+/*
+ * Icons: each view names one icon per type it shows (files under `ui/icons/`); an object with
+ * several types shows their icons side by side, ordered by the types' `@iconWeight`. Each view also
+ * has an icon of its own (`ui/icons/<view>.svg`, e.g. for its node in the tree).
+ * TODO: name the view's own icon in the declaration once the kernel gives it a place.
+ */
+const entryIcons = {
+  "accounting:JournalEntry": "journal-entry.svg",
+  "accounting:JournalLine": "journal-line.svg",
+};
+
 const entryNode = {
   attributes: { documentNumber: "documentNumber", documentDate: "documentDate", postingDate: "postingDate",
     text: "text", status: "status", lineCount: "lines.count()" },
@@ -10,6 +21,7 @@ const entryNode = {
 /** Journal: fiscal years with their entries. */
 export const journal = aspect("journal", {
   entry: { type: "accounting:FiscalYear" },
+  icons: { "accounting:FiscalYear": "fiscal-year.svg", ...entryIcons },
   nodes: {
     "accounting:FiscalYear": {
       attributes: { year: "year", status: "status", entryCount: "entries.count()" },
@@ -22,12 +34,14 @@ export const journal = aspect("journal", {
 /** Drafts not yet finalized, by month of posting. */
 export const drafts = aspect("drafts", {
   entry: { type: "accounting:JournalEntry", groupBy: ["postingDate.toString().substring(0, 7)"], where: "@draft" },
+  icons: entryIcons,
   nodes: { "accounting:JournalEntry": entryNode },
 });
 
 /** Chart of accounts, by kind. */
 export const accounts = aspect("accounts", {
   entry: { type: "accounting:Account", groupBy: ["kind"] },
+  icons: { "accounting:Account": "account.svg" },
   nodes: {
     "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active" } },
   },
@@ -36,6 +50,7 @@ export const accounts = aspect("accounts", {
 /** Mandates of tax advisors. */
 export const mandates = aspect("mandates", {
   entry: { type: "accounting:Mandate" },
+  icons: { "accounting:Mandate": "mandate.svg", "accounting:FiscalYear": "fiscal-year.svg" },
   nodes: {
     "accounting:Mandate": {
       attributes: { startDate: "startDate", endDate: "endDate" },
@@ -47,10 +62,23 @@ export const mandates = aspect("mandates", {
 /** Open items not yet cleared, by month due. */
 export const openItems = aspect("openItems", {
   entry: { type: "accounting:OpenItem", groupBy: ["dueDate.toString().substring(0, 7)"], where: "@unpaid" },
+  icons: { "accounting:OpenItem": "open-item.svg", "accounting:Clearing": "clearing.svg" },
   nodes: {
     "accounting:OpenItem": {
       attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status" },
       tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount" } } },
+    },
+  },
+});
+
+/** Desks: where each clerk books. */
+export const desks = aspect("desks", {
+  entry: { type: "accounting:Desk" },
+  icons: { "accounting:Desk": "desk.svg" },
+  nodes: {
+    "accounting:Desk": {
+      attributes: { name: "name" },
+      tabs: { clerk: { path: "clerk" } },
     },
   },
 });

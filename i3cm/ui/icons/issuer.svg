@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <title>Issuer</title>
+  <path d="M4 21V8l8-5 8 5v13z"/>
+  <rect x="9" y="13" width="6" height="8"/>
+</svg>

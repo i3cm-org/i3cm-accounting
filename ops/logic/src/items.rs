@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
-    ACCOUNT, CLEARING, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, end_of, error, first_end,
+    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, end_of, error, first_end,
     is_finalized, param, part,
 };
 
@@ -546,23 +546,6 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
         || i.get("status").and_then(Value::as_str) != Some(status)
     {
         return Err(fixed("its open amount and status follow its clearings"));
-    }
-    Ok(json!({}))
-}
-
-/// Commit hook on a new issuer: one issuer per tenant, counted as the carrier.
-pub fn check_issuer(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    hook_only(params, "checkIssuer")?;
-    let sys = host.system()?;
-    let page = sys.query(ISSUER, &json!({ "where": "name.exists()", "limit": 2 }))?;
-    if page["items"].as_array().map_or(0, Vec::len) > 1 {
-        return Err(error(
-            "accounting.issuer_exists",
-            409,
-            "there is an issuer already; a tenant has one",
-            "Change the existing accounting:Issuer instead of creating another.",
-            json!({}),
-        ));
     }
     Ok(json!({}))
 }

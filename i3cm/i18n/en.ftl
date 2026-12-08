@@ -89,3 +89,12 @@ accounting-openItems--label-status = Status
 accounting-openItems--label-clearings = Clearings
 accounting-openItems--label-date = Date
 accounting-openItems--label-_none = No value
+
+accounting-desks--label-_name = Desks
+accounting-desks--label-name = Name
+accounting-desks--label-clerk = Clerk
+
+accounting-page-access = Mandates and desks
+accounting-page-access-intro = Mandates give tax advisors read access to the fiscal years they cover. Desks give clerks the place where they book. Keep both in the views Mandates and Desks; the module assigns the profiles from them.
+accounting-page-setup = Accounts, years and issuer
+accounting-page-setup-intro = The chart of accounts is in the view Chart of accounts, the fiscal years in the view Journal. The issuer of invoices is the module's configuration: there is at most one. Only the head of accounting changes them.

@@ -97,7 +97,6 @@ impl Guest for Accounting {
             "syncItem" => accounting_logic::items::sync_item(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
-            "checkIssuer" => accounting_logic::items::check_issuer(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
             other => Err(accounting_logic::error(
                 "accounting.unknown_operation",

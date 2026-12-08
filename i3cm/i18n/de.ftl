@@ -89,3 +89,12 @@ accounting-openItems--label-status = Status
 accounting-openItems--label-clearings = Ausgleiche
 accounting-openItems--label-date = Datum
 accounting-openItems--label-_none = Ohne Wert
+
+accounting-desks--label-_name = Erfassungsplätze
+accounting-desks--label-name = Name
+accounting-desks--label-clerk = Erfasser
+
+accounting-page-access = Mandate und Erfassungsplätze
+accounting-page-access-intro = Mandate geben Steuerberatern Lesezugriff auf die Geschäftsjahre, die sie umfassen. Erfassungsplätze geben Erfassern den Ort, an dem sie buchen. Beides pflegen Sie in den Sichten Mandate und Erfassungsplätze; das Modul vergibt die Profile daraus.
+accounting-page-setup = Konten, Jahre und Rechnungssteller
+accounting-page-setup-intro = Der Kontenrahmen steht in der Sicht Kontenrahmen, die Geschäftsjahre in der Sicht Journal. Der Rechnungssteller ist die Konfiguration des Moduls: Es gibt höchstens einen. Ändern kann das alles nur die Leitung der Buchhaltung.

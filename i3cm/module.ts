@@ -1,6 +1,8 @@
-import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PlacementDef } from "@i3cm/lib";
+import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PlacementDef, PageDef } from "@i3cm/lib";
 
 export const module = { name: "accounting", requires: ["base"], version: "0.4.0" };
+/** Start number of the module on the colour circle of the tenant's colour scheme. */
+export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
 export const rooms: string[] = ["accounting", "accounting/desks", "accounting/years"];
 export const profiles: ProfileDef[] = [
@@ -107,7 +109,6 @@ export const operations: OperationDef[] = [
   { name: "syncItem", impersonates: ["system"] },
   { name: "checkClearing", impersonates: ["system"] },
   { name: "checkItem", impersonates: ["system"] },
-  { name: "checkIssuer", impersonates: ["system"] },
   { name: "backfillOpenItems", impersonates: ["system"] },
 ];
 export const hooks: HookDef[] = [
@@ -140,7 +141,18 @@ export const hooks: HookDef[] = [
   { type: "accounting:OpenItem", on: "unlink", end: "debtor", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "link", end: "line", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "unlink", end: "line", phase: "commit", op: "checkItem" },
-  { type: "accounting:Issuer", on: "create", phase: "commit", op: "checkIssuer" },
   { on: "activate", op: "upgrade" },
   { on: "upgrade", op: "upgrade" },
+];
+/**
+ * Administration pages; the work itself stays in the views. `access`: who advises on which fiscal
+ * years (mandates) and who books at which desk, which is where the profiles `advisor` and `desk`
+ * come from. `setup`: chart of accounts, fiscal years and the issuer of invoices; every reader sees
+ * it, only the head of accounting changes anything there.
+ */
+export const pages: PageDef[] = [
+  { name: "access", level: "useradmin", title: "Mandates and desks", titleKey: "accounting-page-access",
+    requires: { profiles: ["chief"] } },
+  { name: "setup", level: "moduleadmin", title: "Accounts, years and issuer", titleKey: "accounting-page-setup",
+    requires: { profiles: ["reader"] } },
 ];

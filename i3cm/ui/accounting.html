@@ -1,3 +1,13 @@
+<!--
+  State signals. Each state below gets one of the colour scheme's signal classes, by class name
+  only; this module ships no CSS and no fixed colour values. The tool header of the module never
+  carries a signal class.
+    JournalEntry  draft: in progress        finalized: done, fixed
+    OpenItem      open: open                partial: notice, partly paid      cleared: done
+    FiscalYear    open: in progress         closed: done
+  TODO: put the class names on the elements below once the colour scheme publishes its list of
+  signal class names; until then the templates name none.
+-->
 <template data-aspect="journal" data-type="accounting:JournalEntry">
   <div class="accounting-entry">
     <div><span data-label="status"></span>: <span data-attr="status"></span></div>
@@ -11,4 +21,20 @@
     <div><span data-label="lineCount"></span>: <span data-attr="lineCount"></span></div>
     <base-action op="accounting/finalize" params='{"id": "{id}"}'><span data-label="finalizeAction">Finalize</span></base-action>
   </div>
+</template>
+<template data-page="accounting" data-name="access">
+  <!-- TODO: show the views `mandates` and `desks` inside the page once the frame offers a way to
+       embed a view in a page; until then the page points to them. -->
+  <section class="accounting-page">
+    <h2 data-label="accounting-page-access">Mandates and desks</h2>
+    <p data-label="accounting-page-access-intro">Mandates give tax advisors read access to the fiscal years they cover. Desks give clerks the place where they book. Keep both in the views Mandates and Desks; the module assigns the profiles from them.</p>
+  </section>
+</template>
+<template data-page="accounting" data-name="setup">
+  <!-- TODO: show the view `accounts`, the fiscal years and the issuer inside the page once the frame
+       offers a way to embed a view or an object form in a page. -->
+  <section class="accounting-page">
+    <h2 data-label="accounting-page-setup">Accounts, years and issuer</h2>
+    <p data-label="accounting-page-setup-intro">The chart of accounts is in the view Chart of accounts, the fiscal years in the view Journal. The issuer of invoices is the module's configuration: there is at most one. Only the head of accounting changes them.</p>
+  </section>
 </template>

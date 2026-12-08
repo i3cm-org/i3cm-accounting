@@ -1,4 +1,4 @@
-use super::items::with_item;
+use super::items::{obj, with_item};
 use super::*;
 use crate::freeze::*;
 
@@ -119,6 +119,30 @@ fn a_second_upgrade_writes_nothing() {
     assert_eq!(out["frozenEntries"], 0);
     assert_eq!(out["frozenClearings"], 0);
     assert!(f.orders.borrow().is_empty());
+}
+
+#[test]
+fn upgrade_names_several_issuers_and_deletes_none() {
+    let mut f = with_item(&[], "69.00", "open");
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["issuers"], json!([]));
+    for id in ["iss1", "iss2"] {
+        f.objects.insert(
+            id.into(),
+            obj(ISSUER, json!({ "name": id, "country": "DE" }), json!({})),
+        );
+    }
+    f.orders.borrow_mut().clear();
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["issuers"], json!(["iss1", "iss2"]));
+    let deleted = f
+        .orders
+        .borrow()
+        .iter()
+        .flat_map(|o| o.as_array().cloned().unwrap_or_default())
+        .any(|op| op["op"] == "delete");
+    assert!(!deleted);
 }
 
 #[test]
