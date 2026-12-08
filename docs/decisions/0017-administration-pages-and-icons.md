@@ -1,14 +1,14 @@
 # 0017 — Administration pages, icons and colours (kernel 0.12)
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 
 ## Context
 
-Kernel 0.12 lets a module declare pages per level, lets views name an icon per type with a weight on
-the type, and gives every module a start number on the tenant's colour circle. The module's work is
+Kernels after 0.12.0 let a module declare pages per level, let views name an icon per type with a weight on
+the type, and give every module a start number on the tenant's colour circle. The module's work is
 already done in its views. Two things are set up rather than worked in: who reaches what through
-mandates and desks, and the chart of accounts, fiscal years and issuer. The kernel's generic page
+mandates and desks, and the chart of accounts, fiscal years and issuer. The kernel's planned generic page
 of profiles offers only profiles assigned to persons, not `advisor`, `advisor-base` and `desk`,
 which the module assigns from mandates and desks.
 
@@ -21,8 +21,8 @@ which the module assigns from mandates and desks.
    years, issuer. Readers see it; only the head of accounting changes anything.
 4. Icon weight 50 for every type, 10 for the debtor, which is a part of a person and stands behind
    the person's icon.
-5. Colour start number 11. States are marked only with the colour scheme's signal classes; the
-   module ships no fixed colours and no CSS.
+5. Colour start number 11. States are to be marked only with the colour scheme's signal classes,
+   once it names them; the module ships no fixed colours and no CSS.
 
 ## Alternatives considered
 

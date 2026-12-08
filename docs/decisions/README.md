@@ -22,4 +22,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0014](0014-one-issuer-per-tenant.md) | One issuer per tenant | accepted; the kernel 0.12 form is built |
 | [0015](0015-advisor-rights-at-year-rooms.md) | Tax advisors get rights at the rooms of fiscal years (kernel 0.12) | accepted |
 | [0016](0016-profiles-without-conditions-before-rooms.md) | Profiles without conditions before the rooms exist (kernel 0.12) | accepted; points 1–2 superseded by 0008 and 0015, point 3 by 0009 |
-| [0017](0017-administration-pages-and-icons.md) | Administration pages, icons and colours (kernel 0.12) | proposed |
+| [0017](0017-administration-pages-and-icons.md) | Administration pages, icons and colours (kernel 0.12) | accepted |

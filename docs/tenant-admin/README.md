@@ -9,9 +9,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
 `accounting/desks` and `accounting/years`, the module's profiles and its own account `system` (see
 below). This version needs kernel 0.12 with assignments as objects (`base:Assignment`), placement
-rules (`placements`), `assign` on profiles, rights without a room in profiles, pages per level, the
-module configuration type (`base:ModuleConfig`), icons on views and a colour start number; kernel
-0.12 candidates without them refuse the module.
+rules (`placements`), `assign` on profiles and rights without a room in profiles; kernel 0.12
+candidates without them refuse the module. Pages per level, the module configuration type
+`base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`), icons
+on views, icon weights on types and the colour start number need a kernel later than 0.12.0: the
+type check of kernel 0.12.0 refuses these declarations, so this state is packed only against a
+kernel that has them.
 
 ## Rooms in short
 
@@ -58,8 +61,8 @@ The module's own profile:
 
 - `accounting:keeper` is only for the module's own account. It reads accounts, fiscal years,
   desks, mandates, journal entries, lines, clearings and the issuer; writes desks and fiscal years
-  (to link their rooms); reads, writes, creates and deletes entries and lines; reads the module's
-  profiles (`base:Profile` in the root room) to assign them; reads, creates and writes open items; reads debtors and carriers in
+  (to link their rooms) and the issuer (to link its `module` on upgrade); reads, writes, creates and deletes entries and lines; reads the module's
+  profiles (`base:Profile` in the root room) to assign them; reads, creates and writes open items; reads debtors, carriers and the module's object (`base:Module`) in
   the root room; freezes journal entries, lines and clearings; creates rooms and assigns the
   profiles above; places and removes entries, lines, fiscal years and desks. No other profile of
   the module carries `freeze`, `place` or `remove`; do not give them to people. Freezing an entry
@@ -149,16 +152,20 @@ it, freezes the entries finalized before and all clearings (see
 
 ## Pages
 
-Beside the generic pages the kernel offers for every module (its page of profiles lists only
-`accounting:reader`, `accounting:clerk` and `accounting:chief`), the module brings two pages under
-"Administration":
+The module declares two administration pages. For now each holds a short text that says where the
+data is kept and points to the views:
 
-- `access` "Mandates and desks" (user administration), for holders of `accounting:chief`: the
-  mandates of tax advisors and the desks of clerks. The module assigns `accounting:advisor`,
-  `accounting:advisor-base` and `accounting:desk` from them, so this is where these profiles are
-  given.
+- `access` "Mandates and desks" (user administration), for holders of `accounting:chief`: points
+  to the views `mandates` and `desks`. The module assigns `accounting:advisor`,
+  `accounting:advisor-base` and `accounting:desk` from mandates and desks, so this is where these
+  profiles are given.
 - `setup` "Accounts, years and issuer" (module administration), for holders of
-  `accounting:reader` (clerks and the head of accounting included): the chart of accounts, the
-  fiscal years and the issuer. Only the head of accounting changes them.
+  `accounting:reader` (clerks and the head of accounting included): points to the chart of
+  accounts, the fiscal years and the issuer. Only the head of accounting changes them.
 
-A page is only shown; every change is still checked against the caller's rights.
+The server lists these pages to whoever may see them (`GET /v1/ui/pages`). The frame does not read
+that list yet and opens only a module's page `main`, which this module does not have, so both pages
+are not reachable in the frame yet. Generic pages per module (`profiles`, `module`) are not in the
+kernel yet; once they are, `profiles` offers only `accounting:reader`, `accounting:clerk` and
+`accounting:chief`. A page is only shown; every change is still checked against the caller's
+rights.

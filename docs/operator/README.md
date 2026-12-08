@@ -3,10 +3,12 @@
 ## Requirements
 
 - An i3cm instance (kernel 0.12) with the module `base`. This version needs kernel 0.12 with
-  assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
-  rights without a room in profiles, pages per level, the module configuration type
-  (`base:ModuleConfig`), icons on views with an icon weight on types, and a colour start number;
-  kernel 0.12 candidates without them refuse the module.
+  assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles and
+  rights without a room in profiles; kernel 0.12 candidates without them refuse the module. Pages per
+  level, the module configuration type `base:ModuleConfig` (with the error `config.exists` and
+  `GET /v1/modules/accounting/config`), icons on views, icon weights on types and the colour start number
+  need a kernel later than 0.12.0: the type check of kernel 0.12.0 refuses these declarations, so this
+  state is packed only against a kernel that has them.
 - No settings, no secrets and no services of its own. Its one configuration object in a tenant is
   the issuer of invoices, kept by the head of accounting. The module's code runs inside the kernel as a
   WebAssembly component.
@@ -47,8 +49,10 @@ node $KERNEL/tools/typecat/pack.mjs $KERNEL/types . \
 `<version>` is the module's version, the same as `module.version` in `i3cm/module.ts` and the
 version of the Cargo workspace; the kernel runs the module's `upgrade` hook when it rises.
 
-The icons in `i3cm/ui/icons/` belong in the package under `ui/icons/`; this needs a `pack.mjs` of a
-kernel that packs the icons of views.
+The icons in `i3cm/ui/icons/` belong in the package under `ui/icons/`. Two things of kernel 0.12.0
+stand in the way: its type check refuses the icon declarations of the views (`icons`) and the icon
+weights of the types, and its `pack.mjs` packs no icons, it would leave `i3cm/ui/icons/` out. Pack
+this state with the `typecat` and `pack.mjs` of a kernel that knows both.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
@@ -90,7 +94,8 @@ instead.
 
 The hook also looks for issuers: the issuer is the module's configuration, of which a tenant has
 one, but data from before 0.3.0 may hold several. It deletes none and does not stop; it names them
-in its result under `issuers`, and the head of accounting deletes all but one. If the kernel refuses
+in its result under `issuers`, and the head of accounting deletes all but one. A single issuer
+whose `module` is still empty after the update is linked to the module's object by the hook. If the kernel refuses
 such a tenant's upgrade with `config.exists` instead, the head of accounting deletes the extra
 issuers before the upgrade.
 

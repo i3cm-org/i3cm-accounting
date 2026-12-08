@@ -61,10 +61,12 @@ Receivables are kept as open items, settled by clearings, and the operation `inv
 the data of an e-invoice for an open item.
 
 The module requires kernel 0.12 and only the module `base`. This version needs kernel 0.12 with
-assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
-rights without a room in profiles, pages per level, the module configuration type
-(`base:ModuleConfig`), icons on views with an icon weight on types, and a colour start number;
-kernel 0.12 candidates without them refuse the module. This
+assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles and
+rights without a room in profiles; kernel 0.12 candidates without them refuse the module. Pages per
+level, the module configuration type `base:ModuleConfig` (with the error `config.exists` and
+`GET /v1/modules/accounting/config`), icons on views, icon weights on types and the colour start number
+need a kernel later than 0.12.0: the type check of kernel 0.12.0 refuses these declarations, so this
+state is packed only against a kernel that has them. This
 repository holds the declarative part (types, views, texts) and the code (`ops/`, a WebAssembly
 component).
 
@@ -120,30 +122,44 @@ accounting creates, changes and deletes it.
 
 - **Change for callers in 0.4.0:** `config.exists` replaces the module's error
   `accounting.issuer_exists`.
+- An issuer from before 0.4.0 becomes the configuration object without anyone touching it. If
+  its `module` is still empty after the update, the upgrade links it to the module's object; an
+  issuer already linked is left alone.
 - Data from before 0.3.0 may hold several issuers. The upgrade deletes none: it names them in its
-  result (`issuers`) and goes on; `invoiceData` answers `accounting.issuer_ambiguous` until the head
-  of accounting has deleted all but one. If the kernel refuses such a tenant's upgrade with
-  `config.exists` instead, the head of accounting deletes the extra issuers before the upgrade.
+  result (`issuers`) and goes on, and it links no `module` then; `invoiceData` answers
+  `accounting.issuer_ambiguous` until the head of accounting has deleted all but one. If the kernel
+  refuses such a tenant's upgrade with `config.exists` instead, the head of accounting deletes the
+  extra issuers before the upgrade.
 
 ## Pages, icons and colours
 
 The module's work is in its views (`journal`, `drafts`, `accounts`, `mandates`, `openItems`,
-`desks`). Beside them it declares two administration pages:
+`desks`). Beside them it declares two administration pages. For now each page holds a short text
+that says where the data is kept and points to the views; showing the views inside the pages waits
+for the frame.
 
-| Page | Level | Who sees it | Content |
+| Page | Level | Shown to | Content today |
 |---|---|---|---|
-| `access` "Mandates and desks" | user administration | the head of accounting | the mandates of tax advisors and the desks of clerks, from which the module assigns `accounting:advisor` and `accounting:desk` |
-| `setup` "Accounts, years and issuer" | module administration | `accounting:reader` (and so clerks and the head of accounting) | the chart of accounts, the fiscal years and the issuer; only the head of accounting changes them |
+| `access` "Mandates and desks" | user administration | holders of `accounting:chief` | a text pointing to the views `mandates` and `desks`, from which the module assigns `accounting:advisor`, `accounting:advisor-base` and `accounting:desk` |
+| `setup` "Accounts, years and issuer" | module administration | holders of `accounting:reader` (clerks and the head of accounting included) | a text pointing to the chart of accounts, the fiscal years and the issuer; only the head of accounting changes them |
 
-The kernel's generic page of profiles offers only the profiles assigned to persons: `reader`,
-`clerk` and `chief`. `access` is its counterpart for the profiles the module assigns from data.
+The server lists the pages a caller may see (`GET /v1/ui/pages`); the frame does not read that
+list yet and opens only a module's page `main`. This module has no page `main`, so `access` and
+`setup` are declared and listed, but not reachable in the frame yet. Generic pages per module
+(`profiles`, `module`) are not in the kernel yet; once they are, `profiles` offers only the profiles
+assigned to persons (`reader`, `clerk`, `chief`), and `access` is its counterpart for the profiles
+the module assigns from data.
 
-Every view names an icon for each type it shows (`i3cm/ui/icons/`, plain SVG drawn in
-`currentColor`), and every type carries an icon weight: 50, and 10 for the debtor, which is part of
-a person and stands behind the person's icon. The module's start number on the tenant's colour
-circle is 11. States (draft and finalized entries; open, partly paid and cleared items; open and
-closed years) are marked with the colour scheme's signal classes only; the module ships no fixed
-colours.
+Every view names an icon for each type it shows (`icons`; the files are in `i3cm/ui/icons/`, drawn
+in `currentColor` only, so they follow the colour scheme). A type carries only its icon weight: 50,
+and 10 for the debtor, which is part of a person and stands behind the person's icon. The module's
+first colour on the scheme's circle is 11 (`color.start`). Icons, icon weights and the colour start
+are declarations that the type check of kernel 0.12.0 does not know yet: it refuses them, and its
+packer leaves the icons out, so this state is packed only against a kernel that has both.
+
+**Planned:** marking the states (draft and finalized entries; open, partly paid and cleared items;
+open and closed years) with the colour scheme's signal classes, once the colour scheme publishes
+their names. The module ships no fixed colours.
 
 ## Upgrading from 0.3
 

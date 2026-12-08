@@ -35,14 +35,17 @@ under `accounting-page-<name>` in the texts:
 | `access` ("Mandates and desks") | `useradmin` | profile `chief` | mandates and desks: where the profiles `advisor`, `advisor-base` and `desk` come from |
 | `setup` ("Accounts, years and issuer") | `moduleadmin` | profile `reader` | chart of accounts, fiscal years, issuer; only `chief` writes |
 
-The module declares no `work` page: its work is done in the views. For now the pages explain where
-the data is kept and point to the views `mandates`, `desks` and `accounts`; they will show these
-views themselves once the frame can embed a view in a page.
+The module declares no `work` page: its work is done in the views. For now the pages hold a short
+text that says where the data is kept and points to the views `mandates`, `desks`, `accounts` and
+`journal`; they will show these views themselves once the frame can embed a view in a page. The
+server lists the pages (`GET /v1/ui/pages`); the frame of kernel 0.12 does not read that list yet
+and opens only a module's page `main`, so `access` and `setup` are not reachable in the frame yet.
 
 ## Icons and colours
 
 Each view names one icon per type it shows (`icons`, files in `i3cm/ui/icons/`, packed under
-`ui/icons/`):
+`ui/icons/`). The type check of kernel 0.12.0 refuses `icons` and `@iconWeight`, and its packer
+leaves the icons out; both need a later kernel.
 
 | View | Icons |
 |---|---|
@@ -59,8 +62,8 @@ yet. The icons use only `currentColor` and `none`, so they follow the colour sch
 Each type carries an icon weight ([types.md](types.md)): an object with several types shows their
 icons side by side, heaviest first.
 
-The module's start number on the colour circle is 11 (`color` in `i3cm/module.ts`). States are
-marked with the colour scheme's signal classes, never with fixed colours: a draft entry, an open
+The module's start number on the colour circle is 11 (`color` in `i3cm/module.ts`). The module
+ships no fixed colours. **Planned:** states are to be marked with the colour scheme's signal classes: a draft entry, an open
 item and an open year as in progress or open; a partly paid item as a notice; a finalized entry,
 a cleared item and a closed year as done. The templates name these classes once the colour scheme
 publishes their names.

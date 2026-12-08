@@ -228,11 +228,14 @@ call by hand.
 5. It looks for issuers. The issuer is the module's configuration, of which a tenant has one; data
    from before 0.3.0 may hold several. The hook deletes none and does not stop: it names them under
    `issuers`, and the head of accounting deletes all but one. Until then `invoiceData` answers
-   `accounting.issuer_ambiguous`.
+   `accounting.issuer_ambiguous`. When there is exactly one issuer and its `module` is empty, it
+   links `module` to the module's object (`base:Module` named `accounting`), in case the kernel has
+   not done so; an issuer already linked is left alone.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
-is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers" }`;
-`issuers` lists the ids of the issuers when there is more than one, and is empty otherwise. A second run finds
+is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers", "moduleLinked" }`;
+`issuers` lists the ids of the issuers when there is more than one, and is empty otherwise;
+`moduleLinked` says whether the hook linked the issuer's `module`. A second run finds
 nothing and writes nothing. Drafts are not touched, and no desks are created: drafts from before
 0.4.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
 what the module's account reads, the objects in the rooms of the module. The kernel runs it after

@@ -98,7 +98,8 @@ The module has one account of its own, `system`, with the profile `accounting:ke
 read and write as this account, so that their checks do not depend on what the caller can see and
 nobody else can create or change open items. It is also the only account that freezes and places:
 its profile carries `freeze` on entries, lines and clearings and `place` and `remove` on entries,
-lines, fiscal years and desks, and writes desks and fiscal years to link their rooms. It creates
+lines, fiscal years and desks, and writes desks and fiscal years to link their rooms and the
+issuer to link its `module` on upgrade (reading `base:Module` in the root room). It creates
 rooms (`create` on `base:Room` in the room `accounting`, which covers the module rooms below it; a
 new room needs no `place` or `remove` on rooms) and assignments (`grant` on `base:Assignment`),
 finds the module's profiles by name (read on `base:Profile` in the root room) and holds every right
@@ -177,14 +178,20 @@ The work is done in the views. Two pages serve administration
 ([decision 0017](decisions/0017-administration-pages-and-icons.md)): `access` (user administration,
 for the head of accounting: mandates and desks, the sources of the profiles `advisor` and `desk`)
 and `setup` (module administration, for every reader: chart of accounts, fiscal years, issuer; only
-the head of accounting writes). Each view names an icon per type it shows; each type carries an
-icon weight (50, the debtor 10). The module's colour start number is 11. States are marked with the
-colour scheme's signal classes, never with fixed colours.
+the head of accounting writes). For now each page holds a short text pointing to the views; the
+server lists the pages (`GET /v1/ui/pages`), but the frame of kernel 0.12 opens only a module's page
+`main`, so neither page is reachable in the frame yet. Each view names an icon per type it shows;
+each type carries an icon weight (50, the debtor 10). The module's colour start number is 11. The
+module ships no fixed colours. Pages, icons, icon weights, the colour start and the configuration
+type need a kernel later than 0.12.0.
 
 ## Planned
 
 **Planned**:
 
+- **Signal classes for states.** Draft and finalized entries, open, partly paid and cleared items,
+  and open and closed years are to be marked with the colour scheme's signal classes once it
+  publishes their names; the templates name none yet.
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
 - **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;
