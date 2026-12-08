@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use crate::items::hook_only;
 use crate::{CLEARING, ENTRY, Host, ISSUER, error, first_end, is_finalized, param, part};
 
-
 fn is_frozen(view: &Value) -> bool {
     view.get("frozen").and_then(Value::as_bool) == Some(true)
 }

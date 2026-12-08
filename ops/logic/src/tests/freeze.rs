@@ -167,7 +167,11 @@ fn upgrade_reports_an_issuer_without_module_and_writes_nothing_for_it() {
     f.orders.borrow_mut().clear();
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["moduleUnset"], true);
-    assert!(all_ops(&f).iter().all(|op| op["from"] != "iss" && op["id"] != "iss"));
+    assert!(
+        all_ops(&f)
+            .iter()
+            .all(|op| op["from"] != "iss" && op["id"] != "iss")
+    );
     // linked by the kernel: nothing to report
     f.objects.get_mut("iss").unwrap()["references"]["module"] = json!(["mod"]);
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
