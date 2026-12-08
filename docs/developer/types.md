@@ -16,7 +16,7 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
-| `accounting:Issuer` | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
+| `accounting:Issuer` (subtype of `base:ModuleConfig`) | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
 | `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 
@@ -53,8 +53,10 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   `number` is the debtor's number at the issuer, e.g. a customer or member number;
   `name` is the name on invoices, if it is not the person's first and last name (e.g. a
   household or a firm); `country` is an ISO 3166 code of two capital letters.
-- The `Issuer` is who issues the invoices: one per tenant (hook `checkIssuer`, see
-  [Invoice data](interfaces.md#invoice-data)). `registration` is an entry
+- The `Issuer` is who issues the invoices. It is a subtype of `base:ModuleConfig`, the module's
+  configuration in the tenant, and brings that type's `module` and `colorScheme`; the kernel allows
+  one per tenant and refuses a second one with `config.exists` (409), see
+  [Invoice data](interfaces.md#invoice-data). `registration` is an entry
   in a register, `sellerId` a legal registration identifier of the seller; `iban`, `bic`
   and `accountName` name the account to pay to.
 - An `OpenItem` is what a debit line on an account with open items still claims:
@@ -70,7 +72,5 @@ hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@an
 object matches, so deleting one leaves the filter and runs the hook. They are not meant for views
 or queries.
 
-## Planned
-
-**Planned:** the issuer becomes the module's configuration object. See
-[../architecture.md](../architecture.md#planned).
+Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person and stands
+behind the person's icon. The icons themselves are named by the views (see [views.md](views.md)).

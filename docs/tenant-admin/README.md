@@ -9,8 +9,9 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
 `accounting/desks` and `accounting/years`, the module's profiles and its own account `system` (see
 below). This version needs kernel 0.12 with assignments as objects (`base:Assignment`), placement
-rules (`placements`), `assign` on profiles and rights without a room in profiles; kernel 0.12
-candidates without them refuse the module.
+rules (`placements`), `assign` on profiles, rights without a room in profiles, pages per level, the
+module configuration type (`base:ModuleConfig`), icons on views and a colour start number; kernel
+0.12 candidates without them refuse the module.
 
 ## Rooms in short
 
@@ -68,7 +69,7 @@ The module has one account of its own, `system`, with the profile `accounting:ke
 A clerk clears an open item only when both lines belong to entries of their own desk; otherwise
 `clear` answers `accounting.not_readable`. The head of accounting clears across desks.
 
-The hooks `openItems`, `syncItem`, `checkClearing`, `checkItem` and `checkIssuer`, and
+The hooks `openItems`, `syncItem`, `checkClearing` and `checkItem`, and
 `checkEntry` when an entry is frozen, read as this account, so their checks do not depend on what
 the caller can read; `openItems` and `syncItem` also write open items as it, and so does the
 operation `backfillOpenItems`. No other profile of the module may create or write open items. The
@@ -110,6 +111,10 @@ through `includes`. For this module:
 - Then the head of accounting creates a desk for each clerk (and for the treasurer). The upgrade
   creates no desks. Drafts from before stay in the room `accounting`, where only the head of
   accounting reaches them; the head of accounting finalizes or deletes them there.
+- If the upgrade's result names several `issuers` (data from before 0.3.0), the head of
+  accounting deletes all but one; until then `invoiceData` answers `accounting.issuer_ambiguous`.
+  If the kernel refuses the upgrade with `config.exists` instead, delete the extra issuers before
+  upgrading.
 
 ## First steps
 
@@ -122,7 +127,8 @@ through `includes`. For this module:
    VAT category applies is the tenant's decision, with its tax advisor.
 3. Create a fiscal year (`accounting:FiscalYear`, status `open`) for each year that is booked. The
    module creates its room.
-4. If invoices are made: create the one issuer (`accounting:Issuer`) and add the part
+4. If invoices are made: create the one issuer (`accounting:Issuer`, the module's configuration;
+   a second one is refused with `config.exists`) and add the part
    `accounting:Debtor` to the persons who receive invoices (`country` is required).
 5. Create a desk (`accounting:Desk`) for each clerk, with the clerk's account as `clerk`.
 6. For a tax advisor: create a mandate with the advisor's account and the fiscal years it covers.
@@ -141,7 +147,18 @@ finalizing such an entry fails. Activating the module, and every upgrade of
 it, freezes the entries finalized before and all clearings (see
 [../operator/README.md](../operator/README.md#upgrades)).
 
-## Planned
+## Pages
 
-**Planned:** the issuer becomes the module's configuration object, of which the kernel allows one
-per tenant.
+Beside the generic pages the kernel offers for every module (its page of profiles lists only
+`accounting:reader`, `accounting:clerk` and `accounting:chief`), the module brings two pages under
+"Administration":
+
+- `access` "Mandates and desks" (user administration), for holders of `accounting:chief`: the
+  mandates of tax advisors and the desks of clerks. The module assigns `accounting:advisor`,
+  `accounting:advisor-base` and `accounting:desk` from them, so this is where these profiles are
+  given.
+- `setup` "Accounts, years and issuer" (module administration), for holders of
+  `accounting:reader` (clerks and the head of accounting included): the chart of accounts, the
+  fiscal years and the issuer. Only the head of accounting changes them.
+
+A page is only shown; every change is still checked against the caller's rights.

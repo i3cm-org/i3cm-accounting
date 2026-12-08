@@ -4,11 +4,12 @@
 
 | Part | Path | Content |
 |---|---|---|
-| Manifest | `i3cm/module.ts` | name, required modules, rooms, profiles, the module's own account, placement rules, named filters, operations, hooks |
+| Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own account, placement rules, named filters, operations, hooks, pages |
 | Types | `i3cm/types/accounting.ts` | accounts, fiscal years, desks, journal entries and lines, mandates, debtors, the issuer, open items, clearings |
-| Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems` |
+| Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `desks`, each with the icons of the types it shows |
 | Texts | `i3cm/i18n/{de,en}.ftl` | labels in German and English (error texts come from the code) |
-| UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize" |
+| UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize"; the pages `access` and `setup` |
+| Icons | `i3cm/ui/icons/` | one SVG per view and per type |
 | Code | `ops/` | a Cargo workspace: `logic/` (operations and hooks in plain Rust, tested without the kernel) and `component/` (the WebAssembly component the kernel runs) |
 
 ## Data model
@@ -24,7 +25,7 @@
 | `OpenItem` | `line`, `debtor` | `JournalLine` (debit), `Debtor` |
 | `Clearing` | `item`, `by` | `OpenItem`, `JournalLine` (credit) |
 
-The issuer stands alone; there is one per tenant. A journal entry carries its receipt as content.
+The issuer stands alone: it is the module's configuration object (`base:ModuleConfig`), of which the kernel allows one per tenant ([decision 0014](decisions/0014-one-issuer-per-tenant.md)). A journal entry carries its receipt as content.
 
 - **Journal entries** are double-entry booking records with their lines as parts. A draft may be
   unbalanced. Finalizing sets the status to `finalized`; debit and credit then balance per currency,
@@ -170,13 +171,21 @@ Requires only `base`. The clerk of a desk and the advisor of a mandate are `base
 debtor is a part of a `base:Person`. Rooms are `base:Room`s and assignments `base:Assignment`s. The templates module (`tpl`) is not required; it only uses the answer of
 `invoiceData` to make invoice documents.
 
+## Pages, icons and colours
+
+The work is done in the views. Two pages serve administration
+([decision 0017](decisions/0017-administration-pages-and-icons.md)): `access` (user administration,
+for the head of accounting: mandates and desks, the sources of the profiles `advisor` and `desk`)
+and `setup` (module administration, for every reader: chart of accounts, fiscal years, issuer; only
+the head of accounting writes). Each view names an icon per type it shows; each type carries an
+icon weight (50, the debtor 10). The module's colour start number is 11. States are marked with the
+colour scheme's signal classes, never with fixed colours.
+
 ## Planned
 
 **Planned**:
 
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
-- **Configuration.** The issuer becomes the module's configuration object, one per tenant
-  ([decision 0014](decisions/0014-one-issuer-per-tenant.md)).
 - **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;
   they can be blanked on request as the kernel provides.

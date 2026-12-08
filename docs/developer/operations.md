@@ -225,9 +225,14 @@ call by hand.
    syncs only advisors who hold a mandate and does not end leftover `advisor` or `advisor-base`
    assignments of holders without one. Coming from 0.3.0 there are none: earlier versions made
    no such assignments.
+5. It looks for issuers. The issuer is the module's configuration, of which a tenant has one; data
+   from before 0.3.0 may hold several. The hook deletes none and does not stop: it names them under
+   `issuers`, and the head of accounting deletes all but one. Until then `invoiceData` answers
+   `accounting.issuer_ambiguous`.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
-is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended" }`. A second run finds
+is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers" }`;
+`issuers` lists the ids of the issuers when there is more than one, and is empty otherwise. A second run finds
 nothing and writes nothing. Drafts are not touched, and no desks are created: drafts from before
 0.4.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
 what the module's account reads, the objects in the rooms of the module. The kernel runs it after
@@ -254,5 +259,3 @@ Errors of the module carry `error_id`, `description`, `hint`, `params` and an HT
 
 - `invoiceData` will read the debtor in its state at finalizing, once module code can read the
   links of a frozen entry in that state.
-- The second issuer is refused with the kernel's error for configuration objects instead of
-  `accounting.issuer_exists`.

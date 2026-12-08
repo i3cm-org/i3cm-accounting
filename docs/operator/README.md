@@ -3,9 +3,12 @@
 ## Requirements
 
 - An i3cm instance (kernel 0.12) with the module `base`. This version needs kernel 0.12 with
-  assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles
-  and rights without a room in profiles; kernel 0.12 candidates without them refuse the module.
-- No settings, no secrets and no services of its own. The module's code runs inside the kernel as a
+  assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
+  rights without a room in profiles, pages per level, the module configuration type
+  (`base:ModuleConfig`), icons on views with an icon weight on types, and a colour start number;
+  kernel 0.12 candidates without them refuse the module.
+- No settings, no secrets and no services of its own. Its one configuration object in a tenant is
+  the issuer of invoices, kept by the head of accounting. The module's code runs inside the kernel as a
   WebAssembly component.
 - Optional: the templates module (`tpl`) to make invoice documents from `invoiceData`.
 
@@ -43,6 +46,9 @@ node $KERNEL/tools/typecat/pack.mjs $KERNEL/types . \
 
 `<version>` is the module's version, the same as `module.version` in `i3cm/module.ts` and the
 version of the Cargo workspace; the kernel runs the module's `upgrade` hook when it rises.
+
+The icons in `i3cm/ui/icons/` belong in the package under `ui/icons/`; this needs a `pack.mjs` of a
+kernel that packs the icons of views.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
@@ -82,8 +88,11 @@ module's operations in that tenant with `module.upgrade_pending` (409). Callers 
 `accounting.finalized` or `accounting.clearing_fixed` must match on the kernel's `object.frozen`
 instead.
 
-**Planned** (details may change): the upgrade hook also reports more than one issuer (it deletes
-none; the head of accounting cleans up by hand), instead of failing.
+The hook also looks for issuers: the issuer is the module's configuration, of which a tenant has
+one, but data from before 0.3.0 may hold several. It deletes none and does not stop; it names them
+in its result under `issuers`, and the head of accounting deletes all but one. If the kernel refuses
+such a tenant's upgrade with `config.exists` instead, the head of accounting deletes the extra
+issuers before the upgrade.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds

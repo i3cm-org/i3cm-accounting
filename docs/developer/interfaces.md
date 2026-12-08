@@ -135,9 +135,10 @@ debtor and the revenue accounts with their VAT category and rate at the time of 
 call, so a later change of them changes the invoice data of entries booked before. A
 new VAT rate therefore means a new revenue account.
 
-There is one issuer per tenant: `checkIssuer` runs at the end of an order (phase
-`commit`) for every issuer created, counts the issuers as the module's account and
-refuses a second one with `accounting.issuer_exists` (409).
+There is one issuer per tenant: the issuer is the module's configuration object
+(`base:ModuleConfig`), and the kernel refuses a second one with `config.exists` (409). Data from
+before that rule may hold several; then `invoiceData` answers `accounting.issuer_ambiguous` until
+all but one are deleted.
 
 ### Revenue not subject to VAT or exempt: O and E
 
