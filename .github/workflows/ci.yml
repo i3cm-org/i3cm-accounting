@@ -20,7 +20,7 @@ jobs:
       tag-runner: github                 # tag builds on GitHub-hosted runners (see i3cm-org/.github)
       rust-toolchain: stable
       typecat: true
-      kernel-ref: 8b9af4cc3bc0f9b93c77ac84bfd72ef257e595e5  # kernel 0.12 candidate (main); a tag once 0.12 is released
+      kernel-ref: v0.12.0
 
   release:
     needs: ci
