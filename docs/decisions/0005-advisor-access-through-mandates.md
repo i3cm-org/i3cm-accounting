@@ -30,3 +30,6 @@ The advisor must not be able to widen their own access.
 
 - Access to an advisor is given and taken back by the head of accounting, in one place.
 - An advisor never sees drafts.
+
+Note (2026-12-16): shipped with version 0.5.0, not 0.4.0. Version 0.4.0 brought only the freezing of
+finalized entries and clearings; rooms, desks and assignments came with 0.5.0.

@@ -49,3 +49,6 @@ further kernel features and new code. The module has to load on kernel 0.12 befo
 Note (2026-12-07, end): this interim ends with version 0.4.0. Clerks book at desks and reach only
 the drafts of their own desk; `accounting:clerk` no longer carries rights on entries and lines.
 Tax advisors read the fiscal years of their mandates again, through the rooms of these years.
+
+Note (2026-12-16): shipped with version 0.5.0, not 0.4.0. Version 0.4.0 brought only the freezing of
+finalized entries and clearings; rooms, desks and assignments came with 0.5.0.

@@ -22,3 +22,6 @@ only one parent, so a room per mandate cannot hold the years.
 Note (2026-12-07, later): accepted and built with version 0.4.0: the profile `advisor` is assigned at
 the year rooms and `advisor-base` at the room `accounting`, both from the mandates; two mandates of
 one advisor for the same year keep the assignment until the last one ends.
+
+Note (2026-12-16): shipped with version 0.5.0, not 0.4.0. Version 0.4.0 brought only the freezing of
+finalized entries and clearings; rooms, desks and assignments came with 0.5.0.
