@@ -3,15 +3,17 @@
 - Status: accepted
 - Date: 2026-12-08
 - Note (2026-12-16): checked against kernel 0.12.6, which brings pages, icons on views, icon
-  weights and the colour start. The server lists the pages, but its browser frame does not place
-  pages by level yet, and the kernel offers no way to show a view inside a page. A view has no icon
-  of its own in the kernel, so the module ships only icons of types. The frame publishes no signal
-  class names yet.
+  weights, default views and the colour start number. The server lists the pages, but its browser
+  frame does not read that list yet: it shows a header button for each page template to everyone
+  who sees the module and opens the first template, so both buttons open `access`. The kernel
+  offers no way to show a view inside a page. A view has no icon of its own in the kernel, so the
+  module ships only icons of the types; the types also bring them in their default views
+  ([0019](0019-types-bring-a-default-view.md)). The colour scheme names no classes for states yet.
 
 ## Context
 
-Kernels after 0.12.0 let a module declare pages per level, let views name an icon per type with a weight on
-the type, and give every module a start number on the tenant's colour circle. The module's work is
+Kernel 0.12.6 lets a module declare pages per level, lets views name an icon per type with a weight
+on the type, and gives every module a colour start number on the tenant's colour circle. The module's work is
 already done in its views. Two things are set up rather than worked in: who reaches what through
 mandates and desks, and the chart of accounts, fiscal years and issuer. The kernel's planned generic page
 of profiles offers only profiles assigned to persons, not `advisor`, `advisor-base` and `desk`,
@@ -26,7 +28,7 @@ which the module assigns from mandates and desks.
    years, issuer. Readers see it; only the head of accounting changes anything.
 4. Icon weight 50 for every type, 10 for the debtor, which is a part of a person and stands behind
    the person's icon.
-5. Colour start number 11. States are to be marked only with the colour scheme's signal classes,
+5. Colour start number 11. States are to be marked only with the colour scheme's classes for states,
    once it names them; the module ships no fixed colours and no CSS.
 
 ## Alternatives considered
@@ -39,6 +41,6 @@ which the module assigns from mandates and desks.
 ## Consequences
 
 - A tenant sees the module's administration in two places, beside the kernel's generic pages.
-- The weights may change once the kernel's own types carry weights and the order of icons is
-  settled; the rule (parts of a person behind the person) stays.
+- The kernel's own types carry weights too (`base:Person` 600, `base:PersonAccount` 300), so the
+  debtor's 10 stands behind both; the rule (parts of a person behind the person) stays.
 - Until the frame can embed a view in a page, the pages explain and point to the views.

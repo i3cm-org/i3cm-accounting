@@ -21,7 +21,7 @@ carry the origin the kernel gives them; one made by module code has the origin `
    items and clearings and the operation `backfillOpenItems` act as it.
 2. Only the hooks `yearRoom`, `syncDesk` and `syncMandate` act as `system`. They stay hooks and keep
    the kernel's warning: they only write what the data of desks, mandates and fiscal years implies,
-   and the kernel never lets module code create an assignment in the order of an invited agent.
+   and the kernel never lets module code create an assignment in the order of an agent a person invited.
 3. Every handler of a hook is marked `hookOnly`.
 4. The hooks keep only the assignments the module made (origin `module:accounting`) in step; an
    assignment of the same profile made by hand is neither counted nor ended.
@@ -36,8 +36,10 @@ carry the origin the kernel gives them; one made by module code has the origin `
 
 ## Consequences
 
-- An agent a person invited cannot create a desk with its clerk, link a clerk or change a mandate's
-  advisor or years: its order fails with `grant.reserved`. A person does it.
+- An agent a person invited holds no profile of the module meant for people, since those are never
+  copied to it (`rights.denied`). If a tenant administrator assigned one to it by hand, its order
+  that would create a desk with its clerk, link a clerk or change a mandate's advisor or years fails
+  with `grant.reserved`. A person does it.
 - A tenant administrator may still assign `desk` or `advisor` by hand; the module leaves such an
   assignment alone, and it stays until the administrator ends it.
 - If another module attaches a type of its own to journal entries, the account `ledger` needs

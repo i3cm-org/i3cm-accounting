@@ -5,7 +5,7 @@
 | Part | Path | Content |
 |---|---|---|
 | Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own accounts, placement rules, named filters, operations, hooks, pages |
-| Types | `i3cm/types/accounting.ts` | accounts, fiscal years, desks, journal entries and lines, mandates, debtors, the issuer, open items, clearings |
+| Types | `i3cm/types/accounting.ts` | with their default views and icon weights: accounts, fiscal years, desks, journal entries and lines, mandates, debtors, the issuer, open items, clearings |
 | Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `desks`, each with the icons of the types it shows |
 | Texts | `i3cm/i18n/{de,en}.ftl` | labels in German and English (error texts come from the code) |
 | UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize"; the pages `access` and `setup` |
@@ -62,7 +62,7 @@ keeps its name when the desk is renamed.
 | Account, fiscal year, desk, mandate, issuer, open item, clearing | `accounting` (where it was created) |
 | Fiscal year | also its own room (rule `yearInRoom`) |
 | Desk | also its own room (rule `deskInRoom`) |
-| Draft | where it was created: the room of a desk, or `accounting` for drafts of the head of accounting and drafts from before 0.4.0 |
+| Draft | where it was created: the room of a desk, or `accounting` for drafts of the head of accounting and drafts from before 0.5.0 |
 | Finalized entry | also the room of its fiscal year (rule `finalizedInYear`; the room `accounting` if the year has none) |
 | Journal line | wherever its entry lies (a part of the entry) |
 | Debtor | where the person lies (a part of `base:Person`) |
@@ -197,19 +197,22 @@ for the head of accounting: mandates and desks, the sources of the profiles `adv
 and `setup` (module administration, for every reader: chart of accounts, fiscal years, issuer; only
 the head of accounting writes). Each page holds a short text pointing to the views, since the kernel
 offers no way to show a view inside a page. The server lists the pages (`GET /v1/ui/pages`), but the
-browser frame of kernel 0.12.6 does not read that list yet and opens only a module's page `main`, so
-the frame shows neither page until it places pages by level. Each view names an icon per type it
-shows; a view has no icon of its own, for the kernel offers no place for one. Each type carries an
-icon weight (50, the debtor 10). The module's colour start number is 11. The module ships no fixed
-colours.
+browser frame of kernel 0.12.6 does not read that list yet: it shows a header button for each page
+template to everyone who sees the module and opens the first template, so both buttons open
+`access`, and `setup` is not reachable there yet. The types bring a default view with their icon and
+the view they open in ([decision 0019](decisions/0019-types-bring-a-default-view.md)); the debtor
+and the issuer, which no view shows, have none. Each view names an icon per type it shows, which
+replaces the type's icon there; a view has no icon of its own, for the kernel offers no place for
+one. Each type carries an icon weight (50, the debtor 10). The module's colour start number is 11.
+The module ships no fixed colours.
 
 ## Planned
 
 **Planned**:
 
-- **Signal classes for states.** Draft and finalized entries, open, partly paid and cleared items,
-  and open and closed years are to be marked with signal classes once the frame publishes their
-  names; the templates name none yet.
+- **Classes for states.** Draft and finalized entries, open, partly paid and cleared items, and open
+  and closed years are to be marked with classes for states once the colour scheme names them; the
+  templates name none yet.
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
 - **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;

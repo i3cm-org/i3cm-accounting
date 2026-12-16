@@ -8,7 +8,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
 `accounting/desks` and `accounting/years`, the module's profiles and its own accounts `system` and
-`ledger` (see below). This version needs kernel 0.12.6 or later.
+`ledger` (see below). This version needs kernel 0.12.6 or later; an earlier kernel refuses to install the package (`module.kernel_too_old`).
 
 ## Rooms in short
 
@@ -99,11 +99,21 @@ no profile by hand.
   year by hand is refused with `placement.end_reserved` (409), also for administrators.
 - The module keeps only the assignments it made (origin `module:accounting`). If you assign
   `accounting:desk` or `accounting:advisor` by hand, the module neither counts nor ends it.
-- An agent a person invited cannot create a desk with its clerk, link a clerk, or change a
-  mandate's advisor or years: the kernel never lets module code create assignments in such an
-  agent's order, and the order fails with `grant.reserved` (404). A person does it.
 
-### Moving a tenant to kernel 0.12 and accounting 0.4.0
+### Agents
+
+- An agent a person invited gets a copy of that person's rights, but never a profile meant for
+  people (`assign: "person"`): `accounting:reader`, `accounting:clerk` and `accounting:chief` are
+  not copied, nor the assignments the module makes (`desk`, `advisor`, `advisor-base`). Such an
+  agent normally reaches nothing in accounting and gets `rights.denied`.
+- If you assign such a profile to an agent a person invited by hand, the agent works with it, but
+  an order of the agent that would make the module assign a profile (a new desk with its clerk,
+  linking a clerk, a mandate's advisor or years) fails as a whole with `grant.reserved` (404): the
+  kernel never lets module code create assignments in such an agent's order. A person does it.
+- Agent accounts that no person invited, with assignments you made, are not affected: they work
+  like any other account.
+
+### Moving a tenant to kernel 0.12 and accounting 0.5.0
 
 The kernel does not carry over assignments of profiles that had a condition, directly or
 through `includes`. For this module:
@@ -167,8 +177,9 @@ kept and points to the views (the kernel offers no way to show a view inside a p
   accounts, the fiscal years and the issuer. Only the head of accounting changes them.
 
 The server lists these pages to whoever may see them (`GET /v1/ui/pages`). The browser frame of
-kernel 0.12.6 does not read that list yet and opens only a module's page `main`, which this module
-does not have, so the frame shows both pages only once it places pages by level. The kernel's
+kernel 0.12.6 does not read that list yet: it shows a header button for each page template of a
+module to everyone who sees the module, and opens the module's first template, here `access`. So
+both buttons open `access`, and `setup` is not reachable in the frame yet. The kernel's
 generic page "Profiles of a module" is not listed yet; it is meant to offer only
 `accounting:reader`, `accounting:clerk` and `accounting:chief`. A page is only shown; every change is still checked against the caller's
 rights.

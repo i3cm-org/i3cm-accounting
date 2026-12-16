@@ -38,8 +38,9 @@ under `accounting-page-<name>` in the texts:
 The module declares no `work` page: its work is done in the views. The pages hold a short text that
 says where the data is kept and points to the views `mandates`, `desks`, `accounts` and `journal`:
 the kernel offers no way to show a view inside a page. The server lists the pages
-(`GET /v1/ui/pages`); the browser frame of kernel 0.12.6 does not read that list yet and opens only
-a module's page `main`, so the frame shows `access` and `setup` only once it places pages by level.
+(`GET /v1/ui/pages`); the browser frame of kernel 0.12.6 does not read that list yet: it shows a
+header button for each page template to everyone who sees the module and opens the module's first
+template, so both buttons open `access`, and `setup` is not reachable there yet.
 
 ## Icons and colours
 
@@ -61,8 +62,7 @@ The types bring the same icons in their default views, which the search and mixe
 name the view an object opens in ([types.md](types.md)). Each type carries an icon weight: an object with several types shows their
 icons side by side, heaviest first.
 
-The module's start number on the colour circle is 11 (`color` in `i3cm/module.ts`). The module
-ships no fixed colours. **Planned:** states are to be marked with signal classes: a draft entry, an
-open item and an open year as in progress or open; a partly paid item as a notice; a finalized
-entry, a cleared item and a closed year as done. The templates name these classes once the frame
-publishes their names.
+The module's colour start number is 11 (`color` in `i3cm/module.ts`). The module ships no fixed
+colours. **Planned:** classes for states: a draft entry, an open item and an open year as in
+progress or open; a partly paid item as a notice; a finalized entry, a cleared item and a closed
+year as done. The templates name these classes once the colour scheme names them.

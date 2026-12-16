@@ -26,7 +26,7 @@ A module that requires `accounting` may:
 - rely on finalized entries and clearings being frozen: changes to them are refused with the
   kernel's `object.frozen` (409), and an entry that is not finalized is never frozen
   (`accounting.not_finalized`). A type a module attaches to entries needs the right `freeze` for
-  the module's account `accounting:system`, or finalizing such an entry fails. A module that links its own objects to entries (for example a run
+  the module's account `accounting:ledger`, which freezes finalized entries (hook `seal`), or finalizing such an entry fails. A module that links its own objects to entries (for example a run
   that created them) keeps those links, since they are its own objects' attributes.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
@@ -35,7 +35,7 @@ answer of `invoiceData` are what other modules use. Until version 1.0 they may s
 Since 0.4.0 the errors `accounting.finalized` and `accounting.clearing_fixed` are gone; callers get
 `object.frozen` instead.
 
-Since 0.4.0 drafts are created at desks; `accounting:clerk` no longer carries rights on entries
+Since 0.5.0 drafts are created at desks; `accounting:clerk` no longer carries rights on entries
 and lines.
 
 ## Invoice data

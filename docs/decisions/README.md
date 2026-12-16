@@ -24,3 +24,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0016](0016-profiles-without-conditions-before-rooms.md) | Profiles without conditions before the rooms exist (kernel 0.12) | accepted; points 1–2 superseded by 0008 and 0015, point 3 by 0009 |
 | [0017](0017-administration-pages-and-icons.md) | Administration pages, icons and colours (kernel 0.12) | accepted |
 | [0018](0018-two-accounts-one-that-grants.md) | Two accounts of the module: one that grants, one that does not | accepted |
+| [0019](0019-types-bring-a-default-view.md) | Types bring a default view with their icon | accepted |

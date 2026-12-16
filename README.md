@@ -63,8 +63,9 @@ the data of an e-invoice for an open item.
 The module requires kernel 0.12.6 or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
-`config.exists` and `GET /v1/modules/accounting/config`), icons on views, icon weights on types and
-the colour start number; earlier kernels refuse some of these declarations. This repository holds
+`config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
+icons on views and the colour start number. An earlier kernel refuses to install the package
+(`module.kernel_too_old`). This repository holds
 the declarative part (types, views, texts) and the code (`ops/`, a WebAssembly component).
 
 ## Rights through rooms
@@ -87,10 +88,21 @@ made at; a finalized entry lies also in the room of its fiscal year.
 - Only the module links a desk's or a fiscal year's room; anyone else gets
   `placement.end_reserved` (409).
 - The module keeps only the assignments it made itself (the kernel marks them with the origin
-  `module:accounting`); an assignment a tenant administrator made by hand stays as it is.
-- An agent a person invited cannot create desks, link a clerk or change mandates and fiscal years
-  in a way that needs a new assignment: the kernel never lets module code create assignments in such
-  an agent's order, and the whole order fails with `grant.reserved` (404). A person does it.
+  `module:accounting`); an assignment a tenant administrator made by hand stays as it is. Versions
+  before 0.5.0 made no assignments, so there are none without that origin to take over.
+
+## Agents
+
+- An agent a person invited gets a copy of that person's rights, but never a profile meant for
+  people (`assign: "person"`): `accounting:reader`, `accounting:clerk` and `accounting:chief` are
+  not copied, nor the assignments the module makes (`desk`, `advisor`, `advisor-base`). Such an
+  agent normally reaches nothing in accounting and gets `rights.denied`.
+- If a tenant administrator assigned such a profile to the agent by hand, the agent works with it,
+  but an order of the agent that would make the module assign a profile (a new desk with its clerk,
+  linking a clerk, a mandate's advisor or years) fails as a whole with `grant.reserved` (404): the
+  kernel never lets module code create assignments in such an agent's order. A person does it.
+- Agent accounts that no person invited, with assignments a tenant administrator made, are not
+  affected: they work like any other account.
 
 ## Frozen entries and clearings
 
@@ -122,9 +134,9 @@ second one with `config.exists` (409); `GET /v1/modules/accounting/config` answe
 may read it. It lies in the room `accounting`: `accounting:reader` reads it, the head of
 accounting creates, changes and deletes it.
 
-- **Change for callers in 0.4.0:** `config.exists` replaces the module's error
+- **Change for callers in 0.5.0:** `config.exists` replaces the module's error
   `accounting.issuer_exists`.
-- An issuer from before 0.4.0 becomes the configuration object without anyone touching it; the
+- An issuer from before 0.5.0 becomes the configuration object without anyone touching it; the
   upgrade writes nothing for it.
 - A right on the configuration names both types, `accounting:Issuer` and `base:ModuleConfig`: the
   colour scheme chosen for the module (`colorScheme`) belongs to `base:ModuleConfig`.
@@ -146,27 +158,31 @@ page.
 | `setup` "Accounts, years and issuer" | module administration | holders of `accounting:reader` (clerks and the head of accounting included) | a text pointing to the chart of accounts, the fiscal years and the issuer; only the head of accounting changes them |
 
 The server lists the pages a caller may see (`GET /v1/ui/pages`). The browser frame of kernel
-0.12.6 does not read that list yet and opens only a module's page `main`; this module has no page
-`main`, so `access` and `setup` are declared and listed, but the frame shows them only once it
-places pages by level. The kernel's generic page "Profiles of a module" is not listed yet; it is
+0.12.6 does not read that list yet: it shows a header button for each page template of a module, to
+everyone who sees the module, and opens the module's first template, here `access`. So both
+buttons open `access`, and `setup` is not reachable in the frame yet. A page is only shown; every
+change is still checked against the caller's rights. The kernel's generic page "Profiles of a module" is not listed yet; it is
 meant to offer only the profiles assigned to persons (`reader`, `clerk`, `chief`), and `access` is
 its counterpart for the profiles the module assigns from data.
 
-Every view names an icon for each type it shows (`icons`; the files are in `i3cm/ui/icons/`, drawn
-in `currentColor` only, so they follow the colour scheme). A type carries only its icon weight: 50,
-and 10 for the debtor, which is part of a person and stands behind the person's icon. The module's
-first colour on the scheme's circle is 11 (`color.start`). The packer checks the icons and puts them
-into the package. A view has no icon of its own: the kernel offers no place for one.
+The types bring a default view with their icon (`@defaultView`): search hits and mixed lists show
+their objects with it, and the search finds only types that have one. Each default view names the
+view the object opens in; journal lines and clearings have no view of their own, and the debtor and
+the issuer, which no view shows, have no default view. Every view names an icon for each type it
+shows (`icons`), which replaces the type's icon there. The icons of the types are in
+`i3cm/ui/icons/`, drawn in `currentColor` only, so they follow the colour scheme; the packer checks
+them and puts them into the package. A view has no icon of its own: the kernel offers no place for
+one. Icon weights: 50, and 10 for the debtor, which is part of a person and stands behind the
+person's icon. The module's colour start number is 11 (`color.start`).
 
-**Planned:** marking the states (draft and finalized entries; open, partly paid and cleared items;
-open and closed years) with signal classes, once the frame publishes their names. The module ships
-no fixed colours.
+**Planned:** classes for states (draft and finalized entries; open, partly paid and cleared items;
+open and closed years) once the colour scheme names them. The module ships no fixed colours.
 
-## Upgrading from 0.3
+## Upgrading from 0.3 or 0.4
 
-The upgrade runs in one go per tenant: it freezes the entries finalized before and all clearings,
-gives every fiscal year its room, and assigns the tax advisors from their mandates. A second run
-changes nothing. Then, by hand:
+The upgrade to 0.5.0 runs in one go per tenant: it freezes the entries finalized before and all
+clearings (nothing left to do after 0.4.0), gives every fiscal year its room, and assigns the tax
+advisors from their mandates. A second run changes nothing. Then, by hand:
 
 1. Assign `accounting:clerk` and `accounting:chief` again at the room `accounting` (the kernel does
    not carry them over), and a customizing module's profile that includes `accounting:clerk`, such
@@ -176,7 +192,7 @@ changes nothing. Then, by hand:
 3. Drafts from before stay in the room `accounting`; only the head of accounting reaches them there.
 4. If the upgrade's result names several `issuers`, delete all but one as the head of accounting.
 
-See [setting up a tenant](docs/tenant-admin/README.md#moving-a-tenant-to-kernel-012-and-accounting-040).
+See [setting up a tenant](docs/tenant-admin/README.md#moving-a-tenant-to-kernel-012-and-accounting-050).
 
 ## Documentation
 
@@ -195,7 +211,7 @@ The reference documentation is in [docs/](docs/README.md):
 - `i3cm/aspects/` — aspects
 - `i3cm/i18n/{de,en}.ftl` — texts
 - `i3cm/ui/<namespace>.html` — UI templates and pages
-- `i3cm/ui/icons/` — icons of the views
+- `i3cm/ui/icons/` — icons of the types
 - `ops/` — module code: `logic/` (testable without the kernel), `component/` (WebAssembly component), `wit/`
 - `docs/` — reference documentation
 

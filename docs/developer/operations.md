@@ -182,8 +182,11 @@ module's rooms with the kernel's list of module rooms. They consider only the as
 module made, which the kernel marks with the origin `module:accounting`: an assignment of the same
 profile made by hand is neither counted nor ended.
 
-The kernel never lets module code create an assignment in the order of an agent a person invited.
-An order of such an agent that would make the module assign a profile (a new desk with its clerk,
+An agent a person invited normally holds no profile of this module: profiles meant for people
+(`assign: "person"`) and the assignments module code made are never copied to it, so it gets
+`rights.denied`. If a tenant administrator assigned it such a profile by hand, it works with it,
+but the kernel never lets module code create an assignment in its order: an order of the agent
+that would make the module assign a profile (a new desk with its clerk,
 linking a clerk, a mandate with its advisor and years) fails as a whole with `grant.reserved`
 (404); a person does it. Ending an assignment is not refused.
 
@@ -243,7 +246,7 @@ is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "iss
 `issuers` lists the ids of the issuers when there is more than one, and is empty otherwise. A
 second run finds
 nothing and writes nothing. Drafts are not touched, and no desks are created: drafts from before
-0.4.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
+0.5.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
 what the account `system` reads, the objects in the rooms of the module. The kernel runs it after
 it has carried over the assignments of the tenant and before it applies the placement rules, so
 the rules then find the rooms of the fiscal years and place the finalized entries there.
@@ -266,7 +269,7 @@ kernel runs `upgrade` and the placement rules as it. The kernel's type check war
 hooks with `operation.grants_without_human`, since an operation acting as an account that may grant
 should be started only by a person (`humanOnly`). An operation for hooks cannot be `humanOnly`;
 the three only write what the data implies, and the kernel refuses them to create assignments in
-the order of an invited agent (see above).
+the order of an agent a person invited (see above).
 
 ## Errors
 
