@@ -5,13 +5,12 @@ accounts, fiscal years, desks, journal entries with their lines, tax advisors' m
 clearings, and the data of e-invoices for open items. Its code runs inside the kernel as a
 WebAssembly component.
 
-This documentation describes version 0.4.0 (last release v0.3.0). This version needs kernel 0.12
-with assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on
-profiles and rights without a room in profiles; kernel 0.12 candidates without them refuse the
-module. Pages per level, the module configuration type `base:ModuleConfig` (with the error
-`config.exists` and `GET /v1/modules/accounting/config`), icons on views, icon weights on types and
-the colour start number need a kernel later than 0.12.0: the type check of kernel 0.12.0 refuses
-these declarations, so this state is packed only against a kernel that has them. What is not built yet is marked **Planned**.
+This documentation describes version 0.4.0 (last release v0.3.0). This version needs kernel 0.12.6
+or later: it uses assignments as objects (`base:Assignment`), placement rules (`placements`),
+`assign` on profiles, rights without a room in profiles, pages per level, the module configuration
+type `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
+icons on views, icon weights on types and the colour start number; earlier kernels refuse some of
+these declarations. What is not built yet is marked **Planned**.
 
 | You want to | Read |
 |---|---|

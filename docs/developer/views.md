@@ -35,17 +35,16 @@ under `accounting-page-<name>` in the texts:
 | `access` ("Mandates and desks") | `useradmin` | profile `chief` | mandates and desks: where the profiles `advisor`, `advisor-base` and `desk` come from |
 | `setup` ("Accounts, years and issuer") | `moduleadmin` | profile `reader` | chart of accounts, fiscal years, issuer; only `chief` writes |
 
-The module declares no `work` page: its work is done in the views. For now the pages hold a short
-text that says where the data is kept and points to the views `mandates`, `desks`, `accounts` and
-`journal`; they will show these views themselves once the frame can embed a view in a page. The
-server lists the pages (`GET /v1/ui/pages`); the frame of kernel 0.12.0 does not read that list yet
-and opens only a module's page `main`, so `access` and `setup` are not reachable in the frame yet.
+The module declares no `work` page: its work is done in the views. The pages hold a short text that
+says where the data is kept and points to the views `mandates`, `desks`, `accounts` and `journal`:
+the kernel offers no way to show a view inside a page. The server lists the pages
+(`GET /v1/ui/pages`); the browser frame of kernel 0.12.6 does not read that list yet and opens only
+a module's page `main`, so the frame shows `access` and `setup` only once it places pages by level.
 
 ## Icons and colours
 
-Each view names one icon per type it shows (`icons`, files in `i3cm/ui/icons/`, packed under
-`ui/icons/`). The type check of kernel 0.12.0 refuses `icons` and `@iconWeight`, and its packer
-leaves the icons out; both need a later kernel.
+Each view names one icon per type it shows (`icons`, files in `i3cm/ui/icons/`; the packer checks
+them and puts them into the package under `ui/accounting/icons/`).
 
 | View | Icons |
 |---|---|
@@ -56,14 +55,13 @@ leaves the icons out; both need a later kernel.
 | `openItems` | `OpenItem` `open-item.svg`, `Clearing` `clearing.svg` |
 | `desks` | `Desk` `desk.svg` |
 
-Each view also has an icon of its own, `<view>.svg` (for example `openItems.svg`). `debtor.svg` and
-`issuer.svg` are ready for views that show debtors or the issuer; none of this module's views does
-yet. The icons use only `currentColor` and `none`, so they follow the colour scheme, light or dark.
+A view has no icon of its own: the kernel offers no place for one. `debtor.svg` and `issuer.svg`
+are ready for views that show debtors or the issuer; none of this module's views does yet. The icons use only `currentColor` and `none`, so they follow the colour scheme, light or dark.
 Each type carries an icon weight ([types.md](types.md)): an object with several types shows their
 icons side by side, heaviest first.
 
 The module's start number on the colour circle is 11 (`color` in `i3cm/module.ts`). The module
-ships no fixed colours. **Planned:** states are to be marked with the colour scheme's signal classes: a draft entry, an open
-item and an open year as in progress or open; a partly paid item as a notice; a finalized entry,
-a cleared item and a closed year as done. The templates name these classes once the colour scheme
+ships no fixed colours. **Planned:** states are to be marked with signal classes: a draft entry, an
+open item and an open year as in progress or open; a partly paid item as a notice; a finalized
+entry, a cleared item and a closed year as done. The templates name these classes once the frame
 publishes their names.

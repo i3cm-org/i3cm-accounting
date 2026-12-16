@@ -60,15 +60,12 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.12 and only the module `base`. This version needs kernel 0.12 with
-assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles and
-rights without a room in profiles; kernel 0.12 candidates without them refuse the module. Pages per
-level, the module configuration type `base:ModuleConfig` (with the error `config.exists` and
-`GET /v1/modules/accounting/config`), icons on views, icon weights on types and the colour start number
-need a kernel later than 0.12.0: the type check of kernel 0.12.0 refuses these declarations, so this
-state is packed only against a kernel that has them. This
-repository holds the declarative part (types, views, texts) and the code (`ops/`, a WebAssembly
-component).
+The module requires kernel 0.12.6 or later and only the module `base`. It uses assignments as
+objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
+room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
+`config.exists` and `GET /v1/modules/accounting/config`), icons on views, icon weights on types and
+the colour start number; earlier kernels refuse some of these declarations. This repository holds
+the declarative part (types, views, texts) and the code (`ops/`, a WebAssembly component).
 
 ## Rights through rooms
 
@@ -89,6 +86,11 @@ made at; a finalized entry lies also in the room of its fiscal year.
 - **The head of accounting** works at the room `accounting` and reaches every desk and year room.
 - Only the module links a desk's or a fiscal year's room; anyone else gets
   `placement.end_reserved` (409).
+- The module keeps only the assignments it made itself (the kernel marks them with the origin
+  `module:accounting`); an assignment a tenant administrator made by hand stays as it is.
+- An agent a person invited cannot create desks, link a clerk or change mandates and fiscal years
+  in a way that needs a new assignment: the kernel never lets module code create assignments in such
+  an agent's order, and the whole order fails with `grant.reserved` (404). A person does it.
 
 ## Frozen entries and clearings
 
@@ -122,45 +124,43 @@ accounting creates, changes and deletes it.
 
 - **Change for callers in 0.4.0:** `config.exists` replaces the module's error
   `accounting.issuer_exists`.
-- An issuer from before 0.4.0 becomes the configuration object without anyone touching it. The kernel
-  is expected to link its `module`; the upgrade writes nothing for it and only reports
-  `moduleUnset` when it stays empty. Then the tenant administrator links it, or a later version of
-  the module does.
+- An issuer from before 0.4.0 becomes the configuration object without anyone touching it; the
+  upgrade writes nothing for it.
+- A right on the configuration names both types, `accounting:Issuer` and `base:ModuleConfig`: the
+  colour scheme chosen for the module (`colorScheme`) belongs to `base:ModuleConfig`.
 - Data from before 0.3.0 may hold several issuers. The upgrade deletes none: it names them in its
-  result (`issuers`) and goes on; `invoiceData` answers
-  `accounting.issuer_ambiguous` until the head of accounting has deleted all but one. If the kernel
-  refuses such a tenant's upgrade with `config.exists` instead, the head of accounting deletes the
-  extra issuers before the upgrade.
+  result (`issuers`) and goes on; `invoiceData` answers `accounting.issuer_ambiguous` until the head
+  of accounting has deleted all but one. The kernel does not enforce one issuer in such a tenant and
+  warns about it at every server start until only one is left.
 
 ## Pages, icons and colours
 
 The module's work is in its views (`journal`, `drafts`, `accounts`, `mandates`, `openItems`,
-`desks`). Beside them it declares two administration pages. For now each page holds a short text
-that says where the data is kept and points to the views; showing the views inside the pages waits
-for the frame.
+`desks`). Beside them it declares two administration pages. Each page holds a short text that says
+where the data is kept and points to the views: the kernel offers no way to show a view inside a
+page.
 
 | Page | Level | Shown to | Content today |
 |---|---|---|---|
 | `access` "Mandates and desks" | user administration | holders of `accounting:chief` | a text pointing to the views `mandates` and `desks`, from which the module assigns `accounting:advisor`, `accounting:advisor-base` and `accounting:desk` |
 | `setup` "Accounts, years and issuer" | module administration | holders of `accounting:reader` (clerks and the head of accounting included) | a text pointing to the chart of accounts, the fiscal years and the issuer; only the head of accounting changes them |
 
-The server lists the pages a caller may see (`GET /v1/ui/pages`); the frame does not read that
-list yet and opens only a module's page `main`. This module has no page `main`, so `access` and
-`setup` are declared and listed, but not reachable in the frame yet. Generic pages per module
-(`profiles`, `module`) are not in the kernel yet; once they are, `profiles` offers only the profiles
-assigned to persons (`reader`, `clerk`, `chief`), and `access` is its counterpart for the profiles
-the module assigns from data.
+The server lists the pages a caller may see (`GET /v1/ui/pages`). The browser frame of kernel
+0.12.6 does not read that list yet and opens only a module's page `main`; this module has no page
+`main`, so `access` and `setup` are declared and listed, but the frame shows them only once it
+places pages by level. The kernel's generic page "Profiles of a module" is not listed yet; it is
+meant to offer only the profiles assigned to persons (`reader`, `clerk`, `chief`), and `access` is
+its counterpart for the profiles the module assigns from data.
 
 Every view names an icon for each type it shows (`icons`; the files are in `i3cm/ui/icons/`, drawn
 in `currentColor` only, so they follow the colour scheme). A type carries only its icon weight: 50,
 and 10 for the debtor, which is part of a person and stands behind the person's icon. The module's
-first colour on the scheme's circle is 11 (`color.start`). Icons, icon weights and the colour start
-are declarations that the type check of kernel 0.12.0 does not know yet: it refuses them, and its
-packer leaves the icons out, so this state is packed only against a kernel that has both.
+first colour on the scheme's circle is 11 (`color.start`). The packer checks the icons and puts them
+into the package. A view has no icon of its own: the kernel offers no place for one.
 
 **Planned:** marking the states (draft and finalized entries; open, partly paid and cleared items;
-open and closed years) with the colour scheme's signal classes, once the colour scheme publishes
-their names. The module ships no fixed colours.
+open and closed years) with signal classes, once the frame publishes their names. The module ships
+no fixed colours.
 
 ## Upgrading from 0.3
 

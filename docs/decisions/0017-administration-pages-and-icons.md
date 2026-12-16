@@ -2,6 +2,11 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Note (2026-12-16): checked against kernel 0.12.6, which brings pages, icons on views, icon
+  weights and the colour start. The server lists the pages, but its browser frame does not place
+  pages by level yet, and the kernel offers no way to show a view inside a page. A view has no icon
+  of its own in the kernel, so the module ships only icons of types. The frame publishes no signal
+  class names yet.
 
 ## Context
 

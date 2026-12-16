@@ -29,7 +29,7 @@ Corrections are made by a reversing entry.
 
 - `seal` runs when an entry enters the filter `@finalized`, in the order that set the status:
   through `finalize`, through a direct order, or because the entry was created as finalized. Acting
-  as the module's account, it marks the entry to be frozen (`{"op": "freeze", "id"}`); at the end of
+  as the module's account `ledger`, it marks the entry to be frozen (`{"op": "freeze", "id"}`); at the end of
   the order the kernel freezes the entry with its lines and its receipt, at the state the order
   leaves. The caller stays the one who changed the entry. An entry that is already frozen is left
   alone.
@@ -44,11 +44,11 @@ Corrections are made by a reversing entry.
   `freeze`. The module freezes only whole entries and has no hook on freezing a line: an identity
   with its own right `freeze` on lines could freeze a single line, which the module does not
   prevent.
-- If the module's account cannot read the entry `seal` is to freeze, the order is refused with
+- If the account `ledger` cannot read the entry `seal` is to freeze, the order is refused with
   `accounting.not_sealable` (409). Entries lie in the rooms of the module, where it reads them.
-- Freezing needs `freeze` on each explicit type of the entry. The module's account has it on
-  entries, lines and clearings; if another module attaches a type of its own to an entry,
-  finalizing the entry fails unless the module's account may freeze that type as well.
+- Freezing needs `freeze` on each explicit type of the entry. The account `ledger` has it on
+  entries and lines; if another module attaches a type of its own to an entry, finalizing the entry
+  fails unless that account may freeze that type as well.
 
 | Error | Status | When |
 |---|---|---|
@@ -77,7 +77,7 @@ Drafts are not checked for balance. Amounts are summed exactly as decimal number
 `openItems` runs when an entry enters the filter `@finalized`, that is, when it is
 finalized. For every debit line of the entry with an amount above zero, on an account
 with `openItems` set, that has no open item yet, it creates one open item in the room
-`accounting`, as the module's account:
+`accounting`, as the module's account `ledger`:
 
 - `amount` and `openAmount` are the amount of the line, `status` is `open`;
 - `dueDate` is the entry's `dueDate`, or its document date if the due date is empty;
@@ -147,13 +147,13 @@ Two more hooks keep open items and lines right, also for a clearing created with
 the operation:
 
 - `checkClearing` runs at the end of an order (phase `commit`) for every clearing
-  created. It checks the end state, reading as the module's account: it refuses a
+  created. It checks the end state, reading as the module's account `ledger`: it refuses a
   clearing without an open item or a line, one whose line does not fit as described
   above, one that brings the clearings of its line above the amount of the line or
   below zero, one that brings the clearings between its open item and its line
   below zero, and one with fractions of a cent on an open item in whole cents.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
-  clearings of the item, reading as the module's account, and sets `openAmount` (amount minus
+  clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
   otherwise `partial`. It refuses clearings that exceed the amount of the item or
   reverse more than was cleared, and a clearing in another currency.
@@ -172,12 +172,20 @@ the operation:
 ## Rooms of fiscal years and desks
 
 Three hooks create the rooms of fiscal years and desks and keep the assignments that give clerks and
-tax advisors their access. They run as the module's account and only as hooks; each computes the
-assignments of the holders concerned from the data and writes only the difference, so it can run
-several times in one order, in any order, and a second run writes nothing. An assignment is a
-`base:Assignment` with `profileRooms = false`, lying in the room where it acts; the hooks find a
-holder's assignments through the holder's end `assignments`, by profile and room. They find the
-module's profiles by name and its rooms with the kernel's list of module rooms.
+tax advisors their access. They run as the module's account `system` and only as hooks; each
+computes the assignments of the holders concerned from the data and writes only the difference, so
+it can run several times in one order, in any order, and a second run writes nothing. An assignment
+is a `base:Assignment` naming its profile (`accounting:desk`, `accounting:advisor`,
+`accounting:advisor-base`) with `profileRooms = false`, lying in the room where it acts; the hooks
+find a holder's assignments through the holder's end `assignments`, by profile and room, and the
+module's rooms with the kernel's list of module rooms. They consider only the assignments the
+module made, which the kernel marks with the origin `module:accounting`: an assignment of the same
+profile made by hand is neither counted nor ended.
+
+The kernel never lets module code create an assignment in the order of an agent a person invited.
+An order of such an agent that would make the module assign a profile (a new desk with its clerk,
+linking a clerk, a mandate with its advisor and years) fails as a whole with `grant.reserved`
+(404); a person does it. Ending an assignment is not refused.
 
 Deleting a fiscal year, a desk or a mandate is seen by a filter hook on leaving `@anyYear`,
 `@anyDesk` or `@anyMandate` (filters every such object matches). It runs after the delete with
@@ -205,17 +213,16 @@ mandates. A `before` hook on `delete` would not do: its handle is read-only.
 
 | Error | Status | When |
 |---|---|---|
-| `accounting.profile_missing` | 409 | a profile of the module is not found in the tenant; sync the module again |
 | `accounting.room_missing` | 409 | a room of the module is not found in the tenant; sync the module again |
 
 Rooms are found through the end `room`, never by name; a renamed desk keeps its room's name. Only
-the module's account may link or unlink `FiscalYear.room` and `Desk.room`; anyone else gets the
+the module's accounts may link or unlink `FiscalYear.room` and `Desk.room`; anyone else gets the
 kernel's `placement.end_reserved` (409).
 
 ## Upgrade
 
 The hook `upgrade` runs once per tenant when the module is activated (`activate`) and when a newer
-version of it is brought into the tenant (`upgrade`), as the module's account, in one go: nothing to
+version of it is brought into the tenant (`upgrade`), as the module's account `system`, in one go: nothing to
 call by hand.
 
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
@@ -228,18 +235,16 @@ call by hand.
 5. It looks for issuers. The issuer is the module's configuration, of which a tenant has one; data
    from before 0.3.0 may hold several. The hook deletes none and does not stop: it names them under
    `issuers`, and the head of accounting deletes all but one. Until then `invoiceData` answers
-   `accounting.issuer_ambiguous`. It writes nothing for the issuer:
-   the kernel is expected to link the issuer's `module` itself. The hook only reports under
-   `moduleUnset` whether an issuer still lacks it; then the tenant administrator links `module` to
-   the module's object, or a later version of the module does.
+   `accounting.issuer_ambiguous`. It writes nothing for the issuer. The kernel does not enforce one
+   issuer in such a tenant and warns about it at every server start until only one is left.
 
 Balance is not checked again: every finalized entry was checked when it was finalized. The result
-is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers", "moduleUnset" }`;
-`issuers` lists the ids of the issuers when there is more than one, and is empty otherwise;
-`moduleUnset` is true when an issuer's `module` is empty. A second run finds
+is `{ "frozenEntries", "frozenClearings", "yearRooms", "assigned", "ended", "issuers" }`;
+`issuers` lists the ids of the issuers when there is more than one, and is empty otherwise. A
+second run finds
 nothing and writes nothing. Drafts are not touched, and no desks are created: drafts from before
 0.4.0 stay in the room `accounting`, where the head of accounting works on them. The hook sees only
-what the module's account reads, the objects in the rooms of the module. The kernel runs it after
+what the account `system` reads, the objects in the rooms of the module. The kernel runs it after
 it has carried over the assignments of the tenant and before it applies the placement rules, so
 the rules then find the rooms of the fiscal years and place the finalized entries there.
 
@@ -247,9 +252,21 @@ The hook has the kernel's deadline for module code, 10 seconds for the whole run
 many finalized entries and clearings not yet frozen may need more; the upgrade then fails with
 `module.timeout`, and the module stays held in that tenant (`module.upgrade_pending`).
 
-`seal`, `yearRoom`, `syncDesk`, `syncMandate` and `upgrade` run only as hooks of the module: the
-kernel refuses a direct call with `module.hook_only` (400), and called without the kernel's hook
+`checkEntry`, `seal`, `openItems`, `syncItem`, `checkClearing`, `checkItem`, `yearRoom`,
+`syncDesk`, `syncMandate` and `upgrade` run only as hooks of the module (`hookOnly`): the kernel
+refuses a direct call with `module.hook_only` (400), and called without the kernel's hook
 parameters they answer `accounting.hook_only` (400).
+
+## The module's accounts
+
+The hooks and `backfillOpenItems` act as one of the module's two accounts. `ledger` grants nothing:
+`checkEntry`, `seal`, `openItems`, `syncItem`, `checkClearing`, `checkItem` and `backfillOpenItems`
+act as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
+kernel runs `upgrade` and the placement rules as it. The kernel's type check warns about the three
+hooks with `operation.grants_without_human`, since an operation acting as an account that may grant
+should be started only by a person (`humanOnly`). An operation for hooks cannot be `humanOnly`;
+the three only write what the data implies, and the kernel refuses them to create assignments in
+the order of an invited agent (see above).
 
 ## Errors
 

@@ -54,8 +54,10 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   `name` is the name on invoices, if it is not the person's first and last name (e.g. a
   household or a firm); `country` is an ISO 3166 code of two capital letters.
 - The `Issuer` is who issues the invoices. It is a subtype of `base:ModuleConfig`, the module's
-  configuration in the tenant, and brings that type's `module` and `colorScheme`; the kernel allows
-  one per tenant and refuses a second one with `config.exists` (409), see
+  configuration in the tenant, and brings that type's `colorScheme` (the colour scheme chosen for
+  the module); a right on the issuer names both types, `accounting:Issuer` and
+  `base:ModuleConfig`. The kernel allows one per tenant and refuses a second one with
+  `config.exists` (409), see
   [Invoice data](interfaces.md#invoice-data). `registration` is an entry
   in a register, `sellerId` a legal registration identifier of the seller; `iban`, `bic`
   and `accountName` name the account to pay to.

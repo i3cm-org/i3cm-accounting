@@ -7,14 +7,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 ```
 
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
-`accounting/desks` and `accounting/years`, the module's profiles and its own account `system` (see
-below). This version needs kernel 0.12 with assignments as objects (`base:Assignment`), placement
-rules (`placements`), `assign` on profiles and rights without a room in profiles; kernel 0.12
-candidates without them refuse the module. Pages per level, the module configuration type
-`base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`), icons
-on views, icon weights on types and the colour start number need a kernel later than 0.12.0: the
-type check of kernel 0.12.0 refuses these declarations, so this state is packed only against a
-kernel that has them.
+`accounting/desks` and `accounting/years`, the module's profiles and its own accounts `system` and
+`ledger` (see below). This version needs kernel 0.12.6 or later.
 
 ## Rooms in short
 
@@ -28,7 +22,8 @@ desk's room, and a tax advisor only the rooms of the years of their mandates.
 
 Profiles you assign (people):
 
-- `accounting:reader` reads the chart of accounts, the fiscal years and the issuer.
+- `accounting:reader` reads the chart of accounts, the fiscal years and the issuer (with the
+  colour scheme chosen for the module, which belongs to `base:ModuleConfig`).
 - `accounting:clerk` (includes `reader`), assigned at the room `accounting`: reads open items and
   clearings and creates clearings, and reads debtors (`accounting:Debtor` in the root room). It
   carries no right on journal entries: **a clerk books at a desk.** Clerk and desk belong
@@ -40,7 +35,8 @@ Profiles you assign (people):
   issuer, and all journal entries and lines in every desk and year room. Finalized entries are
   frozen for a chief too, so a chief changes drafts only. A chief holds the right `history`
   (earlier versions) on entries, lines, open items and clearings; no other profile does. The
-  kernel does not yet check this right when versions are read. To link the clerk of a desk and the
+  kernel asks for it when earlier versions are read; the version in which an entry was frozen is
+  read without it. To link the clerk of a desk and the
   advisor of a mandate, the profile reads carriers (`base:Carrier` in the root room). The head of
   accounting keeps the debtors: the profile reads, creates and writes `accounting:Debtor` in the
   root room.
@@ -57,29 +53,32 @@ offer them, and you do not assign them by hand):
 - `accounting:advisor-base` at the room `accounting`, to every advisor with a mandate: reads the
   chart of accounts.
 
-The module's own profile:
+The module's own profiles, each for one of its own accounts:
 
-- `accounting:keeper` is only for the module's own account. It reads accounts, fiscal years,
-  desks, mandates, journal entries, lines, clearings and the issuer; writes desks and fiscal years
-  (to link their rooms); reads, writes, creates and deletes entries and lines; reads the module's
-  profiles (`base:Profile` in the root room) to assign them; reads, creates and writes open items; reads debtors and carriers in
-  the root room; freezes journal entries, lines and clearings; creates rooms and assigns the
-  profiles above; places and removes entries, lines, fiscal years and desks. No other profile of
-  the module carries `freeze`, `place` or `remove`; do not give them to people. Freezing an entry
-  that is not finalized is refused (`accounting.not_finalized`).
+- `accounting:keeper`, for the account `system`. It reads accounts, fiscal years, desks, mandates,
+  journal entries, lines, clearings and the issuer; writes desks and fiscal years (to link their
+  rooms); reads, writes, creates and deletes entries and lines; reads carriers in the root room
+  (to find their assignments); freezes journal entries, lines and clearings; creates rooms and
+  assigns the profiles above; places and removes entries, lines, fiscal years and desks. The kernel
+  runs the module's placement rules and its `activate` and `upgrade` hook as this account.
+- `accounting:ledger`, for the account `ledger`. It grants nothing: it reads accounts, fiscal years,
+  entries, lines and clearings, reads debtors in the root room, reads, creates and writes open
+  items, and freezes journal entries and lines.
 
-The module has one account of its own, `system`, with the profile `accounting:keeper`.
+No other profile of the module carries `freeze`, `place` or `remove`; do not give them to people.
+Freezing an entry that is not finalized is refused (`accounting.not_finalized`).
+
 A clerk clears an open item only when both lines belong to entries of their own desk; otherwise
 `clear` answers `accounting.not_readable`. The head of accounting clears across desks.
 
-The hooks `openItems`, `syncItem`, `checkClearing` and `checkItem`, and
-`checkEntry` when an entry is frozen, read as this account, so their checks do not depend on what
-the caller can read; `openItems` and `syncItem` also write open items as it, and so does the
-operation `backfillOpenItems`. No other profile of the module may create or write open items. The
-hook `seal` freezes finalized entries as this account; `yearRoom`, `syncDesk` and `syncMandate`
-create rooms and keep the assignments as it; and the module's `activate` and `upgrade` hook
+The hooks `openItems`, `syncItem`, `checkClearing` and `checkItem`, and `checkEntry` when an entry
+is frozen, read as the account `ledger`, so their checks do not depend on what the caller can read;
+`openItems` and `syncItem` also write open items as it, and so does the operation
+`backfillOpenItems`. No other profile of the module may create or write open items. The hook `seal`
+freezes finalized entries as `ledger`. Only `yearRoom`, `syncDesk` and `syncMandate` act as
+`system`: they create rooms and keep the assignments. The module's `activate` and `upgrade` hook
 freezes existing finalized entries and clearings and sets up the rooms of fiscal years and the
-advisors' assignments as it.
+advisors' assignments as `system`.
 
 These hooks are not operations for callers: called directly, they refuse with
 `accounting.hook_only` (400), or the kernel refuses them with `module.hook_only` (400).
@@ -98,6 +97,11 @@ no profile by hand.
   accounting reaches them there.
 - The desk's room is linked by the module only. Linking or unlinking `room` of a desk or a fiscal
   year by hand is refused with `placement.end_reserved` (409), also for administrators.
+- The module keeps only the assignments it made (origin `module:accounting`). If you assign
+  `accounting:desk` or `accounting:advisor` by hand, the module neither counts nor ends it.
+- An agent a person invited cannot create a desk with its clerk, link a clerk, or change a
+  mandate's advisor or years: the kernel never lets module code create assignments in such an
+  agent's order, and the order fails with `grant.reserved` (404). A person does it.
 
 ### Moving a tenant to kernel 0.12 and accounting 0.4.0
 
@@ -115,11 +119,8 @@ through `includes`. For this module:
   creates no desks. Drafts from before stay in the room `accounting`, where only the head of
   accounting reaches them; the head of accounting finalizes or deletes them there.
 - If the upgrade's result names several `issuers` (data from before 0.3.0), the head of
-  accounting deletes all but one; until then `invoiceData` answers `accounting.issuer_ambiguous`.
-  If the kernel refuses the upgrade with `config.exists` instead, delete the extra issuers before
-  upgrading.
-- If the upgrade's result says `moduleUnset: true`, the kernel has not linked the issuer's
-  `module`: link it to the module's object by hand. The upgrade writes nothing for the issuer.
+  accounting deletes all but one; until then `invoiceData` answers `accounting.issuer_ambiguous`,
+  and the server warns about the tenant at every start. The upgrade writes nothing for the issuer.
 
 ## First steps
 
@@ -147,15 +148,15 @@ through `includes`. For this module:
 
 Once an entry is finalized, the accounts, fiscal year and debtor it references can no longer be
 deleted, and neither can an open item with clearings. If another module attaches a type of its own
-to journal entries, the module's account needs the right `freeze` on that type as well, or
+to journal entries, the module's account `ledger` needs the right `freeze` on that type as well, or
 finalizing such an entry fails. Activating the module, and every upgrade of
 it, freezes the entries finalized before and all clearings (see
 [../operator/README.md](../operator/README.md#upgrades)).
 
 ## Pages
 
-The module declares two administration pages. For now each holds a short text that says where the
-data is kept and points to the views:
+The module declares two administration pages. Each holds a short text that says where the data is
+kept and points to the views (the kernel offers no way to show a view inside a page):
 
 - `access` "Mandates and desks" (user administration), for holders of `accounting:chief`: points
   to the views `mandates` and `desks`. The module assigns `accounting:advisor`,
@@ -165,9 +166,9 @@ data is kept and points to the views:
   `accounting:reader` (clerks and the head of accounting included): points to the chart of
   accounts, the fiscal years and the issuer. Only the head of accounting changes them.
 
-The server lists these pages to whoever may see them (`GET /v1/ui/pages`). The frame does not read
-that list yet and opens only a module's page `main`, which this module does not have, so both pages
-are not reachable in the frame yet. Generic pages per module (`profiles`, `module`) are not in the
-kernel yet; once they are, `profiles` offers only `accounting:reader`, `accounting:clerk` and
-`accounting:chief`. A page is only shown; every change is still checked against the caller's
+The server lists these pages to whoever may see them (`GET /v1/ui/pages`). The browser frame of
+kernel 0.12.6 does not read that list yet and opens only a module's page `main`, which this module
+does not have, so the frame shows both pages only once it places pages by level. The kernel's
+generic page "Profiles of a module" is not listed yet; it is meant to offer only
+`accounting:reader`, `accounting:clerk` and `accounting:chief`. A page is only shown; every change is still checked against the caller's
 rights.

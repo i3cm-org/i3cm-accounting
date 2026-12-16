@@ -4,12 +4,12 @@
 
 | Part | Path | Content |
 |---|---|---|
-| Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own account, placement rules, named filters, operations, hooks, pages |
+| Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own accounts, placement rules, named filters, operations, hooks, pages |
 | Types | `i3cm/types/accounting.ts` | accounts, fiscal years, desks, journal entries and lines, mandates, debtors, the issuer, open items, clearings |
 | Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `desks`, each with the icons of the types it shows |
 | Texts | `i3cm/i18n/{de,en}.ftl` | labels in German and English (error texts come from the code) |
 | UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize"; the pages `access` and `setup` |
-| Icons | `i3cm/ui/icons/` | one SVG per view and per type |
+| Icons | `i3cm/ui/icons/` | one SVG per type |
 | Code | `ops/` | a Cargo workspace: `logic/` (operations and hooks in plain Rust, tested without the kernel) and `component/` (the WebAssembly component the kernel runs) |
 
 ## Data model
@@ -52,7 +52,7 @@ The issuer stands alone: it is the module's configuration object (`base:ModuleCo
 ## Rooms
 
 The module declares three rooms: `accounting`, and below it `accounting/desks` and
-`accounting/years`. The module's account creates one room per desk under `accounting/desks` and one
+`accounting/years`. The module's account `system` creates one room per desk under `accounting/desks` and one
 per fiscal year under `accounting/years`, named by the desk's name or the year. It finds a room
 through the object's end `room`, never by its name: room names need not be unique, and a room
 keeps its name when the desk is renamed.
@@ -68,8 +68,8 @@ keeps its name when the desk is renamed.
 | Debtor | where the person lies (a part of `base:Person`) |
 
 The placement rules are declared in `i3cm/module.ts` (`placements`); the kernel applies them at the
-end of every order as the module's account. The ends `FiscalYear.room` and `Desk.room` decide where
-the kernel places objects, so only an order in the identity of the module's account may link or
+end of every order as the module's first account, `system`. The ends `FiscalYear.room` and `Desk.room` decide where
+the kernel places objects, so only an order in the identity of one of the module's accounts may link or
 unlink them; anyone else, administrators included, gets the kernel's `placement.end_reserved`
 (409). Both ends are required: the hooks that create a fiscal year's or a desk's room link it in
 the same order.
@@ -94,15 +94,30 @@ removes or freezes objects.
   tenant administrator does not assign them by hand. `desk` and `advisor` name no room in their
   rights; they act at the room of the assignment.
 
-The module has one account of its own, `system`, with the profile `accounting:keeper`. Some hooks
-read and write as this account, so that their checks do not depend on what the caller can see and
-nobody else can create or change open items. It is also the only account that freezes and places:
-its profile carries `freeze` on entries, lines and clearings and `place` and `remove` on entries,
-lines, fiscal years and desks, and writes desks and fiscal years to link their rooms. It creates
-rooms (`create` on `base:Room` in the room `accounting`, which covers the module rooms below it; a
-new room needs no `place` or `remove` on rooms) and assignments (`grant` on `base:Assignment`),
-finds the module's profiles by name (read on `base:Profile` in the root room) and holds every right
-of `desk`, `advisor` and `advisor-base` itself, as the kernel requires of whoever assigns a profile.
+The module has two accounts of its own. Some hooks read and write as one of them, so that their
+checks do not depend on what the caller can see and nobody else can create or change open items.
+
+- **`system`** (profile `accounting:keeper`) comes first: the kernel runs the placement rules and
+  the module's `activate` and `upgrade` hook as this account. It is the only account that places
+  and assigns: its profile carries `place` and `remove` on entries, lines, fiscal years and desks,
+  writes desks and fiscal years to link their rooms, creates rooms (`create` on `base:Room` in the
+  room `accounting`, which covers the module rooms below it; a new room needs no `place` or `remove`
+  on rooms) and assignments (`grant` on `base:Assignment`), and reads carriers in the root room to
+  find their assignments. It holds every right of `desk`, `advisor` and `advisor-base` itself, as
+  the kernel requires of whoever assigns a profile, and `freeze` on entries, lines and clearings
+  for the upgrade.
+- **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
+  clearings and the operation `backfillOpenItems` act as it: it reads accounts, fiscal years,
+  entries, lines and clearings in the room `accounting` and debtors in the root room, creates and
+  writes open items, and freezes finalized entries with their lines.
+
+Only the hooks `yearRoom`, `syncDesk` and `syncMandate` act as `system`. The kernel's type check
+warns about them (`operation.grants_without_human`): an operation that acts as an account which may
+grant should be one only a person starts (`humanOnly`). These three run only as hooks, and an
+operation for hooks cannot be `humanOnly`. They are safe nevertheless: they only write what the
+data of desks, mandates and fiscal years implies, and the kernel never lets module code create an
+assignment in the order of an agent a person invited (`grant.reserved`), so such an agent cannot
+gain or hand out rights through them.
 
 ### Keeping assignments in step
 
@@ -117,9 +132,11 @@ which every fiscal year, desk and mandate matches: they run after the delete, wi
 old state, and may write (a `before` hook may not). Each hook computes the assignments of the
 holders concerned from the data and writes only the difference, so it may run several times in one
 order and in any order: a mandate linked before its year has a room is caught up when the year's
-room is created. The hooks find a holder's assignments through its end `assignments`, by profile
-and room, and the module's profiles by name (`accounting.profile_missing` if one is missing). All
-three run as the module's account and only as hooks.
+room is created. An assignment names its profile by name (`accounting:desk`); the hooks find a
+holder's assignments through its end `assignments`, by profile and room, and consider only those
+the module made: the kernel marks them with the origin `module:accounting`. An assignment a tenant
+administrator made by hand is never ended by the module. All three run as the account `system` and
+only as hooks.
 
 ## Freezing
 
@@ -128,9 +145,9 @@ identity, administrators included; the kernel enforces this, not module hooks.
 
 - **Finalized entries.** The filter hook `seal` runs when an entry enters the filter `@finalized`,
   in the order that set the status, whatever way it was set (the operation `finalize`, a direct
-  order, an entry created as finalized). Acting as the module's account, it marks the entry to be
+  order, an entry created as finalized). Acting as the module's account `ledger`, it marks the entry to be
   frozen; at the end of the order the kernel freezes it with its lines and receipt. The caller who
-  finalized stays the one who changed the entry. If the module's account cannot read the entry
+  finalized stays the one who changed the entry. If the account `ledger` cannot read the entry
   (for example outside the rooms of the module), the order is refused (`accounting.not_sealable`).
   The commit hook `checkEntry` also runs when an entry is frozen and refuses it unless the entry is
   finalized (`accounting.not_finalized`), so no draft entry is frozen, also not by an administrator
@@ -138,8 +155,8 @@ identity, administrators included; the kernel enforces this, not module hooks.
   line: an identity with its own right `freeze` on lines could freeze a single line, which the
   module does not prevent.
 - **Freezing needs the right on every type.** Freezing needs `freeze` on each explicit type of the
-  object. The module's account has it on entries, lines and clearings only; if another module
-  attaches a type of its own to an entry, finalizing that entry fails unless the module's account
+  object. The module's accounts have it on entries, lines and clearings only; if another module
+  attaches a type of its own to an entry, finalizing that entry fails unless the account `ledger`
   may freeze that type too.
 - **Clearings** are frozen when they are created (`@autoFreeze` on the type); this needs no right.
 - **What stays free:** references held by other objects, such as an open item's `line`, a
@@ -147,21 +164,22 @@ identity, administrators included; the kernel enforces this, not module hooks.
 - **What can no longer be deleted:** the accounts, fiscal year and debtor of a frozen entry, the line
   of a clearing, and an open item with clearings.
 - **Existing data.** The module's `activate` and `upgrade` hook freezes, in one go per tenant, every
-  finalized entry not frozen yet and then every clearing not frozen yet, as the module's account.
+  finalized entry not frozen yet and then every clearing not frozen yet, as the account `system`.
   Then it creates a room for every fiscal year without one and assigns the advisors from their
   mandates. It creates no desks. A second run finds nothing and writes nothing. The hook has the kernel's deadline for module code, 10 seconds per order; a tenant with very many finalized entries and clearings may need more time, and then the upgrade fails and the module stays held.
 
 The head of accounting (`accounting:chief`) holds the right `history` (earlier versions) on entries,
-lines, open items and clearings; no other profile does. The kernel does not yet check this right
-when versions are read.
+lines, open items and clearings; no other profile does. The kernel asks for it when earlier
+versions are read; the version in which an entry was frozen is read without it.
 
 ## How the code runs
 
 The kernel calls the component with the name of an operation or hook and its parameters as JSON.
 The component hands the call to the logic crate, which talks to the kernel only through a small
 `Host` trait: read an object, follow a reference end, query a type with a filter, check a right,
-send an order, act as the module's account. All calls carry the rights of the identity the kernel
-gives: the caller's, or the module's own account where a hook or operation acts as it (see above).
+send an order, act as one of the module's accounts. All calls carry the rights of the identity the kernel
+gives: the caller's, or one of the module's own accounts where a hook or operation acts as it (see
+above). The handlers of hooks are marked `hookOnly`: the kernel runs them only as hooks.
 Hooks in the phase `commit` check the end state of an order, so an order is accepted or refused as
 a whole. See [developer/operations.md](developer/operations.md).
 
@@ -177,20 +195,21 @@ The work is done in the views. Two pages serve administration
 ([decision 0017](decisions/0017-administration-pages-and-icons.md)): `access` (user administration,
 for the head of accounting: mandates and desks, the sources of the profiles `advisor` and `desk`)
 and `setup` (module administration, for every reader: chart of accounts, fiscal years, issuer; only
-the head of accounting writes). For now each page holds a short text pointing to the views; the
-server lists the pages (`GET /v1/ui/pages`), but the frame of kernel 0.12.0 opens only a module's page
-`main`, so neither page is reachable in the frame yet. Each view names an icon per type it shows;
-each type carries an icon weight (50, the debtor 10). The module's colour start number is 11. The
-module ships no fixed colours. Pages, icons, icon weights, the colour start and the configuration
-type need a kernel later than 0.12.0.
+the head of accounting writes). Each page holds a short text pointing to the views, since the kernel
+offers no way to show a view inside a page. The server lists the pages (`GET /v1/ui/pages`), but the
+browser frame of kernel 0.12.6 does not read that list yet and opens only a module's page `main`, so
+the frame shows neither page until it places pages by level. Each view names an icon per type it
+shows; a view has no icon of its own, for the kernel offers no place for one. Each type carries an
+icon weight (50, the debtor 10). The module's colour start number is 11. The module ships no fixed
+colours.
 
 ## Planned
 
 **Planned**:
 
 - **Signal classes for states.** Draft and finalized entries, open, partly paid and cleared items,
-  and open and closed years are to be marked with the colour scheme's signal classes once it
-  publishes their names; the templates name none yet.
+  and open and closed years are to be marked with signal classes once the frame publishes their
+  names; the templates name none yet.
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
 - **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;
