@@ -2,18 +2,21 @@
 
 All types live in the namespace `accounting:`. Source: `i3cm/types/accounting.ts`; the named filters are in `i3cm/module.ts`.
 
-The objects live in the room `accounting`, except debtors: a debtor is a part of a
-person and lives where the person lives.
+The objects are created in the room `accounting`, except drafts made at a desk, which are created in
+the desk's room, and debtors: a debtor is a part of a person and lives where the person lives.
+Fiscal years and desks lie also in their own rooms, and finalized entries also in the room of their
+fiscal year (see [../architecture.md](../architecture.md#rooms)).
 
 | Type | Attributes | References (opposite end) |
 |---|---|---|
 | `accounting:Account` | `number` (string, unique, indexed), `name` (string, indexed), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
-| `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | — |
+| `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | `room` → `base:Room` (`fiscalYear`, 0..1; required, linked by the module) |
+| `accounting:Desk` | `name` (string, indexed) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
 | `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed), `text?` (string), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`) |
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
-| `accounting:Issuer` | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
+| `accounting:Issuer` (subtype of `base:ModuleConfig`) | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
 | `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 
@@ -25,8 +28,16 @@ person and lives where the person lives.
 - `Clearing` carries `@autoFreeze`: a clearing is frozen at the end of the order that
   creates it.
 - The dates of a `Mandate` document its period; they do not end access by themselves.
-  A mandate ends by unlinking its fiscal years or deleting it. For now a mandate grants no
-  access.
+  A mandate ends by unlinking its fiscal years or deleting it. The module assigns the advisor
+  `accounting:advisor` at the rooms of the mandate's years and `accounting:advisor-base` at the
+  room `accounting`; the advisor does not read the mandate.
+- A `Desk` is where a clerk books. Only the head of accounting creates, changes and deletes
+  desks. The module creates the desk's room, named by the desk's name (names need not be
+  unique), and assigns `accounting:desk` there to the desk's `clerk`; changing the clerk moves the
+  assignment, deleting the desk ends it and leaves the room with its entries.
+- `FiscalYear.room` and `Desk.room` are required and linked only by the module's account in the
+  order that creates the year or the desk; anyone else who links or unlinks them gets
+  `placement.end_reserved` (409).
 
 - On an `Account`, `openItems` marks an account whose debit lines become open items
   when their entry is finalized (receivables). `vatCategory`, `vatRate` and
@@ -42,8 +53,12 @@ person and lives where the person lives.
   `number` is the debtor's number at the issuer, e.g. a customer or member number;
   `name` is the name on invoices, if it is not the person's first and last name (e.g. a
   household or a firm); `country` is an ISO 3166 code of two capital letters.
-- The `Issuer` is who issues the invoices: one per tenant (hook `checkIssuer`, see
-  [Invoice data](interfaces.md#invoice-data)). `registration` is an entry
+- The `Issuer` is who issues the invoices. It is a subtype of `base:ModuleConfig`, the module's
+  configuration in the tenant, and brings that type's `colorScheme` (the colour scheme chosen for
+  the module); a right on the issuer names both types, `accounting:Issuer` and
+  `base:ModuleConfig`. The kernel allows one per tenant and refuses a second one with
+  `config.exists` (409), see
+  [Invoice data](interfaces.md#invoice-data). `registration` is an entry
   in a register, `sellerId` a legal registration identifier of the seller; `iban`, `bic`
   and `accountName` name the account to pay to.
 - An `OpenItem` is what a debit line on an account with open items still claims:
@@ -53,10 +68,29 @@ person and lives where the person lives.
   (`by`), e.g. a payment or a credit.
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
-both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`.
+both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`. Internal to the
+hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@anyMandate`
+(`startDate.exists()`) on `Mandate` and `@anyYear` (`year.exists()`) on `FiscalYear`; every such
+object matches, so deleting one leaves the filter and runs the hook. They are not meant for views
+or queries.
 
-## Planned
+Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person and stands
+behind the person's icon. The views name an icon per type (see [views.md](views.md)).
 
-**Planned:** `FiscalYear` gets a required reference `room` to its own room, and a new type for desks
-(name, the clerk who books there, its room) is added. The issuer becomes the module's configuration
-object. See [../architecture.md](../architecture.md#planned).
+Default views (`@defaultView`): how an object shows in the search and in mixed lists, with its icon,
+its name, a short description (`accounting-<Type>--view-description`) and the view it opens in.
+Only types with a default view are found by the search.
+
+| Type | Icon | Opens in |
+|---|---|---|
+| `Account` | `account.svg` | `accounts` |
+| `FiscalYear` | `fiscal-year.svg` | `journal` |
+| `Desk` | `desk.svg` | `desks` |
+| `JournalEntry` | `journal-entry.svg` | `drafts` (only while it is a draft) |
+| `JournalLine` | `journal-line.svg` | none: no view starts at lines |
+| `Mandate` | `mandate.svg` | `mandates` |
+| `OpenItem` | `open-item.svg` | `openItems` (only while not cleared) |
+| `Clearing` | `clearing.svg` | none: no view starts at clearings |
+
+`Debtor` and `Issuer` have no default view, since no view of the module shows them; they are not
+found by the search unless the caller asks for all types.

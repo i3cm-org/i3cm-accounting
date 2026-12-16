@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
-    ACCOUNT, CLEARING, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, end_of, error, first_end,
-    is_finalized, param, part,
+    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, end_of, error, first_end, is_finalized, param,
+    part,
 };
 
 fn bad_clearing(reason: &str, params: Value) -> String {
@@ -89,7 +89,7 @@ fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
         .or_else(|| set("documentDate"))
         .unwrap_or(Value::Null);
     let debtor = first_end(&view, "debtor");
-    let room = view["room"].clone();
+    let room = crate::rooms::module_room(sys, crate::rooms::MAIN_ROOM)?;
     let mut ops = vec![];
     for line in end_of(sys, &view, entry, "lines")? {
         let lview = sys.get(&line)?;
@@ -143,7 +143,7 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(entry) = param(params, "id") else {
         return Ok(json!({ "created": 0 }));
     };
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     Ok(json!({ "created": open_items_for(sys.as_ref(), entry)? }))
 }
 
@@ -178,7 +178,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(after) = param(params, "after") {
         q["after"] = json!(after);
     }
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let page = sys.query(ENTRY, &q)?;
     let mut created = 0;
     let mut entries = 0;
@@ -274,7 +274,7 @@ fn pair_net(r: &dyn Host, item: &str, line: &str, currency: &str) -> Result<i128
 /// written as the carrier. Writes only when they change.
 pub fn sync_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "syncItem")?;
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let mut item = None;
     for key in ["other", "id"] {
         if let Some(id) = param(params, key)
@@ -391,7 +391,7 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let view = sys.get(id).map_err(|_| not_readable("clearing", id))?;
     if part(&view, CLEARING).is_none() {
         return Ok(json!({}));
@@ -476,7 +476,7 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if after > line_amount || after < 0 {
         return Err(line_exhausted(line, line_amount, after));
     }
-    let room = host.get(item)?["room"].clone();
+    let room = crate::rooms::module_room(host, crate::rooms::MAIN_ROOM)?;
     let mut values = json!({ "amount": money(amount, &currency) });
     if let Some(date) = param(params, "date") {
         values["date"] = json!(date);
@@ -497,7 +497,7 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
 /// clearings. So nobody moves an open item to another debtor or line or writes its amounts by hand.
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let mut item = None;
     for key in ["id", "other"] {
         if let Some(id) = param(params, key)
@@ -546,23 +546,6 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
         || i.get("status").and_then(Value::as_str) != Some(status)
     {
         return Err(fixed("its open amount and status follow its clearings"));
-    }
-    Ok(json!({}))
-}
-
-/// Commit hook on a new issuer: one issuer per tenant, counted as the carrier.
-pub fn check_issuer(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    hook_only(params, "checkIssuer")?;
-    let sys = host.system()?;
-    let page = sys.query(ISSUER, &json!({ "where": "name.exists()", "limit": 2 }))?;
-    if page["items"].as_array().map_or(0, Vec::len) > 1 {
-        return Err(error(
-            "accounting.issuer_exists",
-            409,
-            "there is an issuer already; a tenant has one",
-            "Change the existing accounting:Issuer instead of creating another.",
-            json!({}),
-        ));
     }
     Ok(json!({}))
 }

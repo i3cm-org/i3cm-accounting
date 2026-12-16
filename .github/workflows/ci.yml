@@ -20,7 +20,7 @@ jobs:
       tag-runner: github                 # tag builds on GitHub-hosted runners (see i3cm-org/.github)
       rust-toolchain: stable
       typecat: true
-      kernel-ref: v0.12.0
+      kernel-ref: v0.12.6
 
   release:
     needs: ci

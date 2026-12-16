@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{CLEARING, ENTRY, Host, error, is_finalized, param, part};
+use crate::{CLEARING, ENTRY, Host, ISSUER, error, is_finalized, param, part};
 
 fn is_frozen(view: &Value) -> bool {
     view.get("frozen").and_then(Value::as_bool) == Some(true)
@@ -20,13 +20,13 @@ pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let view = sys.get(id).map_err(|_| {
         error(
             "accounting.not_sealable",
             409,
             "the module cannot read the finalized entry to freeze it",
-            "Finalize entries in the room `accounting`, where the module's account reads them.",
+            "Finalize entries in the rooms of the module, where the module's account reads them.",
             json!({ "entry": id }),
         )
     })?;
@@ -39,7 +39,7 @@ pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
 
 /// Commit hook on freezing an entry: only a finalized entry is frozen, whoever freezes it.
 pub(crate) fn check_freeze(host: &dyn Host, id: &str) -> Result<(), String> {
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let Ok(view) = sys.get(id) else {
         return Ok(());
     };
@@ -91,9 +91,14 @@ fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Lifecycle hook on `activate` and `upgrade`, as the carrier and in one go: freeze every finalized
-/// entry not frozen yet, then every clearing not frozen yet. Balance is not checked again: every
-/// finalized entry was checked when it was finalized. A second run finds nothing and writes nothing.
+/// Lifecycle hook on `activate` and `upgrade`, as the carrier and in one go. Part B freezes every
+/// finalized entry not frozen yet, then every clearing not frozen yet; balance is not checked again,
+/// every finalized entry was checked when it was finalized. Part A then creates a room for every
+/// fiscal year without one and assigns the advisors from their mandates (see `rooms`). Part C looks
+/// at the issuer, which is the module's configuration: a tenant has at most one. Data from before
+/// that rule may hold several; part C deletes none and names them under `issuers` (empty when there
+/// is at most one), so the head of accounting keeps one by hand. It writes nothing for the issuer.
+/// A second run finds nothing and writes nothing.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if params.get("on").and_then(Value::as_str).is_none() {
         return Err(error(
@@ -108,8 +113,17 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     freeze_all(host, &entries)?;
     let clearings = all(host, CLEARING, "_frozen = false")?;
     freeze_all(host, &clearings)?;
+    let rooms = crate::rooms::upgrade_rooms(host)?;
+    let mut issuers = all(host, ISSUER, "name.exists()")?;
+    if issuers.len() < 2 {
+        issuers.clear();
+    }
     Ok(json!({
         "frozenEntries": entries.len(),
         "frozenClearings": clearings.len(),
+        "yearRooms": rooms["yearRooms"],
+        "assigned": rooms["assigned"],
+        "ended": rooms["ended"],
+        "issuers": issuers,
     }))
 }

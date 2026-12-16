@@ -2,8 +2,14 @@
 
 ## Requirements
 
-- An i3cm instance (kernel 0.12) with the module `base`.
-- No settings, no secrets and no services of its own. The module's code runs inside the kernel as a
+- An i3cm instance with kernel 0.12.6 or later and the module `base`. This version uses
+  assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
+  rights without a room in profiles, pages per level, the module configuration type
+  `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
+  default views and icon weights on types, icons on views and the colour start number. An earlier
+  kernel refuses to install the package (`module.kernel_too_old`).
+- No settings, no secrets and no services of its own. Its one configuration object in a tenant is
+  the issuer of invoices, kept by the head of accounting. The module's code runs inside the kernel as a
   WebAssembly component.
 - Optional: the templates module (`tpl`) to make invoice documents from `invoiceData`.
 
@@ -27,7 +33,8 @@ the tests, the WebAssembly build and the type check against the kernel on every 
 shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
-first line; it is not edited here.
+first line; it is not edited here. Kernel 0.12.6 still runs components built against
+`i3cm:module@0.8.0`.
 
 ## Package
 
@@ -41,6 +48,10 @@ node $KERNEL/tools/typecat/pack.mjs $KERNEL/types . \
 
 `<version>` is the module's version, the same as `module.version` in `i3cm/module.ts` and the
 version of the Cargo workspace; the kernel runs the module's `upgrade` hook when it rises.
+
+`pack.mjs` checks the icons in `i3cm/ui/icons/` and puts them into the package under
+`ui/accounting/icons/`; an icon it refuses stops the packing. Use the `typecat` and `pack.mjs` of
+kernel 0.12.6 or later.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
@@ -62,26 +73,35 @@ Upgrading from a version before 0.3.0, which had no open items: entries finalize
 have open items yet. The head of accounting creates them with the operation `backfillOpenItems`,
 page by page (see [../developer/operations.md](../developer/operations.md#open-items)).
 
-**Upgrading to 0.4.0 freezes old data.** The module has a hook that runs when it is activated in a
-tenant and when a newer version is brought into the tenant (version 0.4.0 is the first with it). In
-one go per tenant, as the module's own account, it freezes every journal entry finalized before, with
+**Upgrading to 0.5.0 freezes old data and sets up rooms.** The module has a hook that runs when it is activated in a
+tenant and when a newer version is brought into the tenant (version 0.4.0 is the first with it, and
+froze old data only; 0.5.0 adds rooms and assignments, so a tenant on 0.4.0 runs the hook again). In
+one go per tenant, as the module's own account `system`, it freezes every journal entry finalized before, with
 its lines and receipt, and then every clearing. From then on nobody can change them, administrators
-included. A second run changes nothing. Drafts are not touched. The hook sees what the module's own
-account reads: entries and clearings in the room `accounting`, where all of them lie on this
-version. It has the kernel's deadline for module code, 10 seconds for the whole run; a tenant with
+included. Then it creates the room of every fiscal year that has none and assigns the tax advisors
+from their mandates; it syncs only advisors who hold a mandate and ends no leftover advisor
+assignments of holders without one (coming from 0.3.0 or 0.4.0 there are none: no earlier version
+made assignments, so every assignment the module keeps carries the origin `module:accounting`). A
+second run changes
+nothing. Drafts are not touched and no desks are created:
+drafts from before stay in the room `accounting`, where the head of accounting reaches them and
+works on them. The hook sees what the module's own account reads: the objects in the rooms of the
+module. The kernel runs it after carrying over the tenant's assignments and before applying the
+placement rules, which then place finalized entries in the rooms of their fiscal years. It has the kernel's deadline for module code, 10 seconds for the whole run; a tenant with
 very many finalized entries and clearings not yet frozen may need more, and then the upgrade fails
 (`module.timeout`) and the module stays held in that tenant. Until the hook has run for the installed version, the kernel answers the
 module's operations in that tenant with `module.upgrade_pending` (409). Callers that matched on
 `accounting.finalized` or `accounting.clearing_fixed` must match on the kernel's `object.frozen`
 instead.
 
-**Planned** (details may change; it runs in one go per tenant): the upgrade hook also creates the
-rooms of existing fiscal years, rebuilds the tax advisors' rights from their mandates, and reports
-more than one issuer (it deletes none; the head of accounting cleans up by hand), instead of
-failing. Drafts from before stay in the room `accounting`, where the head of accounting reaches them
-and works on them.
+The hook also looks for issuers: the issuer is the module's configuration, of which a tenant has
+one, but data from before 0.3.0 may hold several. It deletes none and does not stop; it names them
+in its result under `issuers`, and the head of accounting deletes all but one. The hook writes
+nothing for the issuer. The kernel does not enforce one issuer in such a tenant: the server starts
+and warns at every start, naming the tenant and the type, until all but one are deleted.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
-`accounting:clerk`, `accounting:chief` and `accounting:advisor`; the tenant administrator assigns
-`accounting:clerk` and `accounting:chief` again and leaves `accounting:advisor` unassigned for now
-([../tenant-admin/README.md](../tenant-admin/README.md#moving-a-tenant-to-kernel-012)).
+`accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds
+`accounting:advisor` from the mandates; the tenant administrator assigns `accounting:clerk` and
+`accounting:chief` again, and the head of accounting creates a desk for each clerk
+([../tenant-admin/README.md](../tenant-admin/README.md#moving-a-tenant-to-kernel-012-and-accounting-050)).

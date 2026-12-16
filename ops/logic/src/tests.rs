@@ -3,6 +3,7 @@ use super::*;
 mod freeze;
 mod invoice;
 mod items;
+mod rooms;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -32,7 +33,21 @@ impl Fake {
             .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
     }
     /// Objects of a type; of the filter only `status = 'finalized'` and `_frozen = false` count.
+    /// `equals` compares own attributes and answers a plain array, as the kernel does.
     fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
+        if let Some(eq) = filter_value["equals"].as_object() {
+            let mut ids: Vec<&String> = self
+                .objects
+                .iter()
+                .filter(|(id, v)| (as_system || !self.hidden.contains(id)) && part(v, t).is_some())
+                .filter(|(_, v)| {
+                    part(v, t).is_some_and(|p| eq.iter().all(|(k, want)| p.get(k) == Some(want)))
+                })
+                .map(|(id, _)| id)
+                .collect();
+            ids.sort();
+            return json!(ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>());
+        }
         let filter = filter_value["where"].as_str().unwrap_or("");
         let finalized = filter.contains("status = 'finalized'");
         let unfrozen = filter.contains("_frozen = false");
@@ -91,8 +106,108 @@ impl Host for FakeSystem<'_> {
         self.0.queries.borrow_mut().push(t.to_string());
         Ok(self.0.find(t, filter, true))
     }
+    fn rooms(&self) -> Result<Value, String> {
+        Ok(
+            json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
+        )
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self.0)))
+    }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeLedger(self.0)))
+    }
+}
+
+/// The types the profile `ledger` reads (and its rooms hold them all).
+const LEDGER_READS: [&str; 7] = [ACCOUNT, YEAR, ENTRY, LINE, CLEARING, OPEN_ITEM, DEBTOR];
+
+fn denied(what: &str) -> String {
+    error(
+        "rights.denied",
+        403,
+        "the account `ledger` holds no such right",
+        "",
+        json!({ "what": what }),
+    )
+}
+
+/// The fake acting as the carrier `ledger`: it holds only the rights of the profile `ledger`, so a
+/// hook that needs more fails its test. Reads objects carrying one of `LEDGER_READS`; writes only
+/// open items (create, update, links from an open item) and freezes only entries and lines.
+struct FakeLedger<'a>(&'a Fake);
+
+impl FakeLedger<'_> {
+    fn carries(&self, id: &str, types: &[&str]) -> bool {
+        self.0
+            .objects
+            .get(id)
+            .is_some_and(|v| types.iter().any(|t| part(v, t).is_some()))
+    }
+
+    fn allowed(&self, op: &Value) -> bool {
+        let id = op["id"].as_str().unwrap_or_default();
+        match op["op"].as_str().unwrap_or_default() {
+            "create" => op["types"]
+                .as_object()
+                .is_some_and(|t| t.keys().all(|k| k == OPEN_ITEM)),
+            "update" => self.carries(id, &[OPEN_ITEM]),
+            "link" => op["reference"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("accounting:OpenItem.")),
+            "freeze" => self.carries(id, &[ENTRY, LINE]),
+            _ => false,
+        }
+    }
+}
+
+impl Host for FakeLedger<'_> {
+    fn get(&self, id: &str) -> Result<Value, String> {
+        let view = self.0.read(id, true)?;
+        if !LEDGER_READS.iter().any(|t| part(&view, t).is_some()) {
+            return Err(error("object.not_found", 404, "not found", "", json!({})));
+        }
+        Ok(view)
+    }
+    fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
+        let v = self.get(id)?;
+        Ok(v["references"][end]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .skip(offset as usize)
+            .take(limit as usize)
+            .collect())
+    }
+    fn order(&self, ops: &Value) -> Result<Value, String> {
+        let list = ops["ops"]
+            .as_array()
+            .or(ops.as_array())
+            .cloned()
+            .unwrap_or_default();
+        if let Some(op) = list.iter().find(|op| !self.allowed(op)) {
+            return Err(denied(&op.to_string()));
+        }
+        FakeSystem(self.0).order(ops)
+    }
+    fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+    fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
+        if !LEDGER_READS.contains(&t) {
+            return Err(denied(t));
+        }
+        FakeSystem(self.0).query(t, filter)
+    }
+    fn rooms(&self) -> Result<Value, String> {
+        FakeSystem(self.0).rooms()
+    }
+    fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeSystem(self.0)))
+    }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeLedger(self.0)))
     }
 }
 
@@ -127,8 +242,16 @@ impl Host for Fake {
         self.queries.borrow_mut().push(t.to_string());
         Ok(self.find(t, filter, false))
     }
+    fn rooms(&self) -> Result<Value, String> {
+        Ok(
+            json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
+        )
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self)))
+    }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeLedger(self)))
     }
 }
 
@@ -362,5 +485,29 @@ fn finalize_refuses_twice_and_without_right() {
     assert_eq!(
         error_id(&finalize(&f, &json!({})).unwrap_err()),
         "accounting.missing_id"
+    );
+}
+
+#[test]
+fn the_ledger_fake_holds_only_the_ledger_profile() {
+    let mut f = books("finalized", "open", &BALANCED);
+    f.objects.insert(
+        "iss".into(),
+        json!({ "parts": [{ "type": ISSUER, "attributes": { "name": "A" } }], "references": {} }),
+    );
+    let l = f.ledger().unwrap();
+    assert!(l.get("e").is_ok());
+    assert!(l.get("iss").is_err(), "no read on the issuer");
+    assert!(l.query("accounting:Desk", &json!({})).is_err());
+    let e = l
+        .order(&json!([{ "op": "update", "id": "e", "types": { ENTRY: { "text": "x" } } }]))
+        .unwrap_err();
+    assert_eq!(error_id(&e), "rights.denied");
+    assert!(l.order(&json!([{ "op": "freeze", "id": "e" }])).is_ok());
+    assert!(
+        l.order(
+            &json!([{ "op": "create", "ref": "r", "room": "room-acc", "types": { ISSUER: {} } }])
+        )
+        .is_err()
     );
 }

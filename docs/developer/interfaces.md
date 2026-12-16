@@ -11,19 +11,22 @@ A module that requires `accounting` may:
 
 - reference its types, for example an account as the revenue account of something it manages, or
   journal entries it created;
-- create draft journal entries with lines in the caller's identity (the caller needs the rights of
-  `accounting:clerk`); finalizing stays with `finalize`, and the checks of
+- create draft journal entries with lines in the caller's identity, in the room of a desk of the
+  caller (an `accounting:Desk` the caller reads; its end `room`): there the caller holds
+  `accounting:desk`, and besides it needs `accounting:clerk` at the room `accounting` for accounts
+  and fiscal years. Finalizing stays with `finalize`, and the checks of
   [operations.md](operations.md) apply as to any entry;
 - add the part `accounting:Debtor` to a person to make it a debtor;
-- include the profiles `accounting:reader` or `accounting:clerk` in its own profiles. For now a
-  profile that includes `accounting:clerk` reaches every journal entry in the room `accounting`, not
-  only the entries its holder created; rooms per desk will narrow this again;
+- include the profiles `accounting:reader` or `accounting:clerk` in its own profiles. A profile that
+  includes `accounting:clerk` reaches no journal entry by itself: its holder books at a desk the
+  head of accounting creates for them. `accounting:desk`, `accounting:advisor` and
+  `accounting:advisor-base` are assigned by the module from its data; do not include them;
 - call `invoiceData` to get the data of an invoice for an open item, also with `call-data`: it is a
   data source (see [Invoice data](#invoice-data));
 - rely on finalized entries and clearings being frozen: changes to them are refused with the
   kernel's `object.frozen` (409), and an entry that is not finalized is never frozen
   (`accounting.not_finalized`). A type a module attaches to entries needs the right `freeze` for
-  the module's account `accounting:system`, or finalizing such an entry fails. A module that links its own objects to entries (for example a run
+  the module's account `accounting:ledger`, which freezes finalized entries (hook `seal`), or finalizing such an entry fails. A module that links its own objects to entries (for example a run
   that created them) keeps those links, since they are its own objects' attributes.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
@@ -32,8 +35,8 @@ answer of `invoiceData` are what other modules use. Until version 1.0 they may s
 Since 0.4.0 the errors `accounting.finalized` and `accounting.clearing_fixed` are gone; callers get
 `object.frozen` instead.
 
-**Planned:** creating drafts needs, besides `accounting:clerk`, the profile of a desk at the desk's
-room (see [operations.md](operations.md#planned)).
+Since 0.5.0 drafts are created at desks; `accounting:clerk` no longer carries rights on entries
+and lines.
 
 ## Invoice data
 
@@ -132,9 +135,10 @@ debtor and the revenue accounts with their VAT category and rate at the time of 
 call, so a later change of them changes the invoice data of entries booked before. A
 new VAT rate therefore means a new revenue account.
 
-There is one issuer per tenant: `checkIssuer` runs at the end of an order (phase
-`commit`) for every issuer created, counts the issuers as the module's account and
-refuses a second one with `accounting.issuer_exists` (409).
+There is one issuer per tenant: the issuer is the module's configuration object
+(`base:ModuleConfig`), and the kernel refuses a second one with `config.exists` (409). Data from
+before that rule may hold several; then `invoiceData` answers `accounting.issuer_ambiguous` until
+all but one are deleted.
 
 ### Revenue not subject to VAT or exempt: O and E
 

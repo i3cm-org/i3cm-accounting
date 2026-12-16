@@ -1,8 +1,8 @@
-import { ns, partOf, autoFreeze, indexed, unique, hasContent, requires, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
-import { Carrier, Person } from "@i3cm/base";
+import { ns, defaultView, partOf, autoFreeze, indexed, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
+import { Carrier, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
-@ns("accounting")
+@ns("accounting") @defaultView({ icon: "account.svg", views: ["accounting:accounts"] }) @iconWeight(50)
 export class Account {
   @unique @indexed number!: string;
   @indexed name!: string;
@@ -18,23 +18,45 @@ export class Account {
   exemptionReason?: string;
 }
 
-/** A fiscal year. Entries belong to one; a tax advisor's mandate covers some. */
-@ns("accounting")
+/**
+ * A fiscal year. Entries belong to one; a tax advisor's mandate covers some. The year has a room of
+ * its own, created by the module: finalized entries of the year lie there too, and the advisors of
+ * the year's mandates read them there.
+ */
+@ns("accounting") @defaultView({ icon: "fiscal-year.svg", views: ["accounting:journal"] }) @iconWeight(50)
 export class FiscalYear {
   @unique @indexed year!: Int;
   startDate!: LocalDate;
   endDate!: LocalDate;
   @indexed status!: Enum<"open" | "closed">;
+  /** The year's room; linked only by the module. */
+  room!: Ref<Room, "fiscalYear", "0..1">;
+}
+
+/**
+ * A desk: where a clerk books. The desk has a room of its own, created by the module; drafts made at
+ * the desk lie there, and only the desk's clerk and the head of accounting reach them. The module
+ * assigns the profile `desk` at the room to the clerk and keeps it in step when the clerk changes.
+ * Only the head of accounting creates, changes and deletes desks. Deleting a desk ends the clerk's
+ * assignment; the room stays with its entries.
+ */
+@ns("accounting") @defaultView({ icon: "desk.svg", views: ["accounting:desks"] }) @iconWeight(50)
+export class Desk {
+  @indexed name!: string;
+  /** Who books at this desk. */
+  clerk!: Ref<Carrier, "desks">;
+  /** The desk's room; linked only by the module. */
+  room!: Ref<Room, "desk", "0..1">;
 }
 
 /**
  * A journal entry (double-entry booking record) with its lines. A draft may be unbalanced; when it is
  * finalized, debit and credit must balance per currency, and the module freezes it with its lines at
  * the end of that order: from then on nobody changes it. Corrections are made by a reversing entry.
- * The receipt is the entry's content. A clerk reads the entries in the room `accounting` and changes
- * drafts there.
+ * The receipt is the entry's content. A draft lies where it was created: in the room of a desk, or
+ * in the room `accounting`. A finalized entry lies also in the room of its fiscal year.
  */
-@ns("accounting") @hasContent()
+@ns("accounting") @hasContent() @defaultView({ icon: "journal-entry.svg", views: ["accounting:drafts"] }) @iconWeight(50)
 export class JournalEntry {
   @indexed documentDate!: LocalDate;
   @indexed postingDate!: LocalDate;
@@ -53,7 +75,7 @@ export class JournalEntry {
 
 /** One debit or credit line of a journal entry, a part of it: read and written with the rights on
  *  its entry, frozen with it. */
-@ns("accounting")
+@ns("accounting") @defaultView({ icon: "journal-line.svg" }) @iconWeight(50)
 export class JournalLine {
   @partOf entry!: Ref<JournalEntry, "lines", "1..n">;
   account!: Ref<Account, "lines">;
@@ -62,11 +84,13 @@ export class JournalLine {
 }
 
 /**
- * A tax advisor's mandate: which fiscal years the advisor may read. The dates document the period;
- * they do not end access by themselves. A mandate ends by unlinking its fiscal years or deleting it.
- * For now a mandate grants no access.
+ * A tax advisor's mandate: which fiscal years the advisor may read. The module assigns the advisor
+ * the profile `advisor` at the rooms of these years and `advisor-base` at the room `accounting`, and
+ * keeps both in step with the mandates. The dates document the period; they do not end access by
+ * themselves. A mandate ends by unlinking its fiscal years or deleting it. The advisor does not read
+ * the mandate itself.
  */
-@ns("accounting")
+@ns("accounting") @defaultView({ icon: "mandate.svg", views: ["accounting:mandates"] }) @iconWeight(50)
 export class Mandate {
   advisor!: Ref<Carrier, "mandates">;
   fiscalYears!: Ref<FiscalYear, "mandates">[];
@@ -78,7 +102,7 @@ export class Mandate {
  * Billing data of a person who receives invoices: a part of the person object itself, so the debtor
  * is the person.
  */
-@ns("accounting") @requires(Person)
+@ns("accounting") @requires(Person) @iconWeight(10)
 export class Debtor {
   /** The debtor's number at the issuer, e.g. a customer or member number. */
   @indexed number?: string;
@@ -93,9 +117,13 @@ export class Debtor {
   vatId?: string;
 }
 
-/** Who issues the invoices: one per tenant. */
-@ns("accounting")
-export class Issuer {
+/**
+ * Who issues the invoices: the module's configuration in the tenant, so a tenant has at most one;
+ * the kernel refuses a second one with `config.exists`. It lies in the room `accounting`; readers
+ * read it, the head of accounting writes, creates and deletes it.
+ */
+@ns("accounting") @iconWeight(50)
+export class Issuer extends ModuleConfig {
   name!: string;
   street?: string;
   postcode?: string;
@@ -122,7 +150,7 @@ export class Issuer {
  * An open item: what a debit line on an account with open items still claims. Created when its entry
  * is finalized; only the module changes it, from its clearings.
  */
-@ns("accounting")
+@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems"] }) @iconWeight(50)
 export class OpenItem {
   @indexed dueDate!: LocalDate;
   amount!: Money;
@@ -137,7 +165,7 @@ export class OpenItem {
  * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
  * one.
  */
-@ns("accounting") @autoFreeze
+@ns("accounting") @autoFreeze @defaultView({ icon: "clearing.svg" }) @iconWeight(50)
 export class Clearing {
   amount!: Money;
   @indexed date?: LocalDate;

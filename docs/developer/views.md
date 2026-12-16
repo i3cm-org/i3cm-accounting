@@ -9,6 +9,11 @@ Source: `i3cm/aspects/accounting.ts` and `i3cm/ui/accounting.html`. Labels are i
 | `accounts` ("Chart of accounts") | accounts grouped by kind, with number, name, kind and active flag |
 | `mandates` ("Mandates") | mandates with start and end date; advisor and fiscal years in tabs |
 | `openItems` ("Open items") | open items matching `@unpaid`, grouped by month due, with due date, amount, open amount and status; their clearings (date, amount) in a tab |
+| `desks` ("Desks") | desks with their name; the clerk in a tab |
+
+Every view shows what the caller reads: a clerk sees the entries of their own desk, the head of
+accounting all entries, and a tax advisor the fiscal years of their mandates with their finalized
+entries.
 
 An entry shows document number, document date, posting date, text, status and number of
 lines, its lines (side, amount) in a tab and the receipt as a file.
@@ -19,7 +24,45 @@ the button "Finalize", which runs `finalize` for that entry.
 
 Texts are available in English and German.
 
-## Planned
+## Pages
 
-**Planned:** pages per level as the kernel's frame offers them, and icons and colours for the views
-and types.
+Declared in `i3cm/module.ts` (`pages`), each with a template
+`<template data-page="accounting" data-name="<name>">` in `i3cm/ui/accounting.html` and its title
+under `accounting-page-<name>` in the texts:
+
+| Page | Level | `requires` | Content |
+|---|---|---|---|
+| `access` ("Mandates and desks") | `useradmin` | profile `chief` | mandates and desks: where the profiles `advisor`, `advisor-base` and `desk` come from |
+| `setup` ("Accounts, years and issuer") | `moduleadmin` | profile `reader` | chart of accounts, fiscal years, issuer; only `chief` writes |
+
+The module declares no `work` page: its work is done in the views. The pages hold a short text that
+says where the data is kept and points to the views `mandates`, `desks`, `accounts` and `journal`:
+the kernel offers no way to show a view inside a page. The server lists the pages
+(`GET /v1/ui/pages`); the browser frame of kernel 0.12.6 does not read that list yet: it shows a
+header button for each page template to everyone who sees the module and opens the module's first
+template, so both buttons open `access`, and `setup` is not reachable there yet.
+
+## Icons and colours
+
+Each view names one icon per type it shows (`icons`, files in `i3cm/ui/icons/`; the packer checks
+them and puts them into the package under `ui/accounting/icons/`).
+
+| View | Icons |
+|---|---|
+| `journal` | `FiscalYear` `fiscal-year.svg`, `JournalEntry` `journal-entry.svg`, `JournalLine` `journal-line.svg` |
+| `drafts` | `JournalEntry`, `JournalLine` as in `journal` |
+| `accounts` | `Account` `account.svg` |
+| `mandates` | `Mandate` `mandate.svg`, `FiscalYear` `fiscal-year.svg` |
+| `openItems` | `OpenItem` `open-item.svg`, `Clearing` `clearing.svg` |
+| `desks` | `Desk` `desk.svg` |
+
+A view has no icon of its own: the kernel offers no place for one. `debtor.svg` and `issuer.svg`
+are ready for views that show debtors or the issuer; none of this module's views does yet. The icons use only `currentColor` and `none`, so they follow the colour scheme, light or dark.
+The types bring the same icons in their default views, which the search and mixed lists show, and
+name the view an object opens in ([types.md](types.md)). Each type carries an icon weight: an object with several types shows their
+icons side by side, heaviest first.
+
+The module's colour start number is 11 (`color` in `i3cm/module.ts`). The module ships no fixed
+colours. **Planned:** classes for states: a draft entry, an open item and an open year as in
+progress or open; a partly paid item as a notice; a finalized entry, a cleared item and a closed
+year as done. The templates name these classes once the colour scheme names them.

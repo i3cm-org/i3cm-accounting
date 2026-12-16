@@ -1,6 +1,6 @@
 # 0008 — Rooms for desks and fiscal years
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-05
 
 ## Context
@@ -38,3 +38,10 @@ Note (2026-12-07): until the desks exist, [0016](0016-profiles-without-condition
 accepts one shared room for a while.
 Note (2026-12-07): the operation that moves drafts between desks is dropped; drafts from before the
 switch stay in the room `accounting`, where the head of accounting works on them.
+Note (2026-12-07, later): accepted and built with version 0.4.0. The module creates the rooms of
+desks and fiscal years with hooks and keeps the assignments in step; the upgrade creates the rooms
+of existing fiscal years but no desks. The interim of
+[0016](0016-profiles-without-conditions-before-rooms.md) ends with this version.
+
+Note (2026-12-16): shipped with version 0.5.0, not 0.4.0. Version 0.4.0 brought only the freezing of
+finalized entries and clearings; rooms, desks and assignments came with 0.5.0.

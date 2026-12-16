@@ -1,6 +1,7 @@
 # 0016 — Profiles without conditions before the rooms exist
 
-- Status: accepted
+- Status: accepted; points 1–2 superseded by [0008](0008-rooms-for-desks-and-years.md) and
+  [0015](0015-advisor-rights-at-year-rooms.md), point 3 by [0009](0009-freeze-finalized-entries.md)
 - Date: 2026-12-07
 - Note (2026-12-07, later): the guard hooks are gone with version 0.4.0; finalized entries and
   clearings are frozen instead. See [0009](0009-freeze-finalized-entries.md).
@@ -44,3 +45,10 @@ further kernel features and new code. The module has to load on kernel 0.12 befo
 - Finalized entries stay unchanged throughout.
 - When a tenant moves to kernel 0.12, assignments of `advisor`, `clerk` and `chief` (which includes
   `clerk`) are not carried over; the tenant administrator assigns `clerk` and `chief` again.
+
+Note (2026-12-07, end): this interim ends with version 0.4.0. Clerks book at desks and reach only
+the drafts of their own desk; `accounting:clerk` no longer carries rights on entries and lines.
+Tax advisors read the fiscal years of their mandates again, through the rooms of these years.
+
+Note (2026-12-16): shipped with version 0.5.0, not 0.4.0. Version 0.4.0 brought only the freezing of
+finalized entries and clearings; rooms, desks and assignments came with 0.5.0.

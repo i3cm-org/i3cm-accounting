@@ -1,4 +1,4 @@
-use super::items::with_item;
+use super::items::{obj, with_item};
 use super::*;
 use crate::freeze::*;
 
@@ -111,12 +111,65 @@ fn upgrade_freezes_finalized_entries_and_clearings_in_one_go() {
 #[test]
 fn a_second_upgrade_writes_nothing() {
     let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
+    // the fiscal year has its room already; rooms and assignments are tested with `rooms`
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
     upgrade(&f, &json!({ "on": "activate" })).unwrap();
     end_order(&mut f);
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["frozenEntries"], 0);
     assert_eq!(out["frozenClearings"], 0);
     assert!(f.orders.borrow().is_empty());
+}
+
+#[test]
+fn upgrade_names_several_issuers_and_deletes_none() {
+    let mut f = with_item(&[], "69.00", "open");
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["issuers"], json!([]));
+    for id in ["iss1", "iss2"] {
+        f.objects.insert(
+            id.into(),
+            obj(ISSUER, json!({ "name": id, "country": "DE" }), json!({})),
+        );
+    }
+    f.orders.borrow_mut().clear();
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["issuers"], json!(["iss1", "iss2"]));
+    let deleted = f
+        .orders
+        .borrow()
+        .iter()
+        .flat_map(|o| o.as_array().cloned().unwrap_or_default())
+        .any(|op| op["op"] == "delete");
+    assert!(!deleted);
+}
+
+/// Every op the orders of the caller carried.
+fn all_ops(f: &Fake) -> Vec<Value> {
+    f.orders
+        .borrow()
+        .iter()
+        .flat_map(|o| o.as_array().cloned().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn upgrade_writes_nothing_for_the_issuer() {
+    let mut f = with_item(&[], "69.00", "open");
+    f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
+    f.objects.insert(
+        "iss".into(),
+        obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
+    );
+    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["issuers"], json!([]));
+    assert!(out.get("moduleUnset").is_none());
+    assert!(
+        all_ops(&f)
+            .iter()
+            .all(|op| op["from"] != "iss" && op["id"] != "iss")
+    );
 }
 
 #[test]

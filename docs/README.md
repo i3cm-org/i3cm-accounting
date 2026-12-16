@@ -1,12 +1,16 @@
 # Documentation of the accounting module
 
 The accounting module (namespace `accounting:`) provides double-entry bookkeeping: a chart of
-accounts, fiscal years, journal entries with their lines, tax advisors' mandates, open items and
+accounts, fiscal years, desks, journal entries with their lines, tax advisors' mandates, open items and
 clearings, and the data of e-invoices for open items. Its code runs inside the kernel as a
 WebAssembly component.
 
-This documentation describes `main` (version 0.4.0, kernel 0.12; last release v0.3.0). What is not
-built yet is marked **Planned**.
+This documentation describes version 0.5.0 (last release v0.3.0). This version needs kernel 0.12.6
+or later: it uses assignments as objects (`base:Assignment`), placement rules (`placements`),
+`assign` on profiles, rights without a room in profiles, pages per level, the module configuration
+type `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
+default views and icon weights on types, icons on views and the colour start number. An earlier
+kernel refuses to install the package (`module.kernel_too_old`). What is not built yet is marked **Planned**.
 
 | You want to | Read |
 |---|---|

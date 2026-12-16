@@ -1,7 +1,7 @@
 use super::*;
 use crate::items::*;
 
-fn obj(t: &str, attrs: Value, refs: Value) -> Value {
+pub(super) fn obj(t: &str, attrs: Value, refs: Value) -> Value {
     json!({ "room": "room-acc", "parts": [{ "type": t, "attributes": attrs }], "references": refs, "_version": 1 })
 }
 
@@ -304,6 +304,8 @@ fn clear_takes_the_smaller_amount_by_default() {
     let ops = orders[0].as_array().unwrap();
     assert_eq!(ops[0]["types"][CLEARING]["amount"], eur("50.00"));
     assert_eq!(ops[0]["types"][CLEARING]["date"], "2026-12-01");
+    // in the room `accounting`, wherever the item lies
+    assert_eq!(ops[0]["room"], "room-acc");
     assert!(
         ops.iter()
             .any(|o| o["reference"] == "accounting:Clearing.item" && o["to"] == "oi")
@@ -394,7 +396,6 @@ fn hooks_refuse_direct_calls() {
         sync_item(&f, &json!({ "id": "c1" })),
         check_clearing(&f, &json!({ "id": "c1" })),
         check_item(&f, &json!({ "id": "oi" })),
-        check_issuer(&f, &json!({})),
     ] {
         assert_eq!(error_id(&e.unwrap_err()), "accounting.hook_only");
     }
@@ -615,25 +616,6 @@ fn the_amounts_of_an_open_item_count_with_their_currency_and_scale() {
             "{key}"
         );
     }
-}
-
-#[test]
-fn one_issuer_per_tenant() {
-    let mut f = ledger();
-    f.objects.insert(
-        "iss".into(),
-        obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
-    );
-    check_issuer(&f, &json!({ "phase": "commit", "id": "iss" })).unwrap();
-    f.objects.insert(
-        "iss2".into(),
-        obj(ISSUER, json!({ "name": "B", "country": "DE" }), json!({})),
-    );
-    f.hidden.push("iss".into());
-    assert_eq!(
-        error_id(&check_issuer(&f, &json!({ "phase": "commit", "id": "iss2" })).unwrap_err()),
-        "accounting.issuer_exists"
-    );
 }
 
 #[test]

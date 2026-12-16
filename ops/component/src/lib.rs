@@ -43,12 +43,20 @@ impl Host for Kernel<'_> {
         parse(self.0.query(t, &filter.to_string()))
     }
 
+    fn rooms(&self) -> Result<Value, String> {
+        parse(self.0.rooms())
+    }
+
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(System(self.0.impersonate("system")?)))
     }
+
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(System(self.0.impersonate("ledger")?)))
+    }
 }
 
-/// The kernel's connection acting as the carrier `system`.
+/// The kernel's connection acting as one of the module's carriers (`system` or `ledger`).
 struct System(Connection);
 
 impl Host for System {
@@ -67,8 +75,14 @@ impl Host for System {
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         Kernel(&self.0).query(t, filter)
     }
+    fn rooms(&self) -> Result<Value, String> {
+        Kernel(&self.0).rooms()
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
-        Ok(Box::new(Kernel(&self.0)))
+        Ok(Box::new(System(self.0.impersonate("system")?)))
+    }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(System(self.0.impersonate("ledger")?)))
     }
 }
 
@@ -81,13 +95,15 @@ impl Guest for Accounting {
             "checkEntry" => accounting_logic::check_entry(&host, &params),
             "seal" => accounting_logic::freeze::seal(&host, &params),
             "upgrade" => accounting_logic::freeze::upgrade(&host, &params),
+            "yearRoom" => accounting_logic::rooms::year_room(&host, &params),
+            "syncDesk" => accounting_logic::rooms::sync_desk(&host, &params),
+            "syncMandate" => accounting_logic::rooms::sync_mandate(&host, &params),
             "clear" => accounting_logic::items::clear(&host, &params),
             "invoiceData" => accounting_logic::invoice::invoice_data(&host, &params),
             "openItems" => accounting_logic::items::open_items(&host, &params),
             "syncItem" => accounting_logic::items::sync_item(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
-            "checkIssuer" => accounting_logic::items::check_issuer(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
             other => Err(accounting_logic::error(
                 "accounting.unknown_operation",
