@@ -1,7 +1,8 @@
 //! Rooms of fiscal years and desks and the assignments the module keeps, against a host that applies
 //! the orders to its objects: rooms and assignments are objects (`base:Room`, `base:Assignment`
-//! with the ends `profile` and `holder`), created in the room given by id or by the local name of
-//! a room of the same order. A `before` hook gets a read-only handle, as in the kernel: every write
+//! with the attribute `profile` and the end `holder`), created in the room given by id or by the
+//! local name of a room of the same order. As the kernel does, an assignment created by the
+//! module's code gets the `origin` `module:accounting`. A `before` hook gets a read-only handle, as in the kernel: every write
 //! through it fails with `module.read_only`.
 
 use std::cell::{Cell, RefCell};
@@ -40,10 +41,6 @@ fn reverse(reference: &str) -> Option<&'static str> {
 
 fn not_found() -> String {
     crate::error("object.not_found", 404, "not found", "", json!({}))
-}
-
-fn profile_id(name: &str) -> String {
-    format!("prof-{name}")
 }
 
 impl World {
@@ -130,7 +127,14 @@ impl World {
                         .as_object()
                         .unwrap()
                         .iter()
-                        .map(|(t, a)| json!({ "type": t, "attributes": a }))
+                        .map(|(t, a)| {
+                            let mut a = a.clone();
+                            if t == ASSIGNMENT {
+                                assert!(a.get("origin").is_none(), "only the kernel sets origin");
+                                a["origin"] = json!(ORIGIN);
+                            }
+                            json!({ "type": t, "attributes": a })
+                        })
                         .collect();
                     let room = resolve(&locals, &op["room"]);
                     assert!(
@@ -213,12 +217,10 @@ impl World {
 
     /// Current assignments of a profile (by name) as `(holder, room)`, sorted.
     fn assigned(&self, profile: &str) -> Vec<(String, String)> {
-        let id = profile_id(profile);
         let objects = self.objects.borrow();
         let mut out: Vec<(String, String)> = objects
             .values()
-            .filter(|v| part(v, ASSIGNMENT).is_some())
-            .filter(|v| v["references"]["profile"][0] == json!(id))
+            .filter(|v| part(v, ASSIGNMENT).is_some_and(|a| a["profile"] == json!(profile)))
             .map(|v| {
                 (
                     v["references"]["holder"][0].as_str().unwrap().to_string(),
@@ -290,6 +292,9 @@ impl Host for Hand<'_> {
             read_only: self.read_only,
         }))
     }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        self.system()
+    }
 }
 
 type Hook = fn(&dyn Host, &Value) -> Result<Value, String>;
@@ -320,17 +325,11 @@ fn obj(t: &str, attrs: Value, refs: Value) -> Value {
     json!({ "rooms": [R_MAIN], "parts": [{ "type": t, "attributes": attrs }], "references": refs })
 }
 
-/// Accounts of two clerks and two advisors, and the module's profiles.
+/// Accounts of two clerks and two advisors.
 fn books() -> World {
     let w = World::default();
     for a in ["clerk1", "clerk2", "adv1", "adv2"] {
         w.insert(a, obj("base:PersonAccount", json!({}), json!({})));
-    }
-    for p in [P_DESK, P_ADVISOR, P_ADVISOR_BASE] {
-        w.insert(
-            &profile_id(p),
-            json!({ "rooms": ["r-park"], "parts": [{ "type": PROFILE, "attributes": { "name": p } }], "references": {} }),
-        );
     }
     w
 }
@@ -452,12 +451,20 @@ fn a_before_hook_could_not_write() {
 }
 
 #[test]
-fn a_missing_profile_fails_loudly() {
+fn an_assignment_made_by_hand_is_left_alone() {
+    // a tenant administrator assigned `desk` at a desk room by hand: not the module's to end
     let w = books();
-    w.delete(&profile_id(P_DESK));
     add_desk(&w, "d1", "Front desk", "clerk1");
-    let e = run(&w, sync_desk, &hook("create", DESK, "d1")).unwrap_err();
-    assert_eq!(error_id(&e), "accounting.profile_missing");
+    run(&w, sync_desk, &hook("create", DESK, "d1")).unwrap();
+    let room = w.room_of("d1");
+    w.insert(
+        "by-hand",
+        json!({ "rooms": [room], "parts": [{ "type": ASSIGNMENT, "attributes": { "profile": P_DESK } }],
+                "references": { "holder": ["clerk2"] } }),
+    );
+    w.push_end("clerk2", "assignments", "by-hand");
+    run(&w, sync_desk, &json!({ "phase": "after", "on": "unlink", "type": DESK, "id": "d1", "end": "clerk", "other": "clerk2" })).unwrap();
+    assert!(w.view("by-hand").is_some());
 }
 
 // --- syncDesk
@@ -492,12 +499,12 @@ fn a_new_desk_gets_its_room_and_its_clerk_the_profile_there() {
         .collect();
     assert!(
         ops.iter()
-            .any(|op| op["types"][ASSIGNMENT]["profileRooms"] == false)
+            .any(|op| op["types"][ASSIGNMENT]["profileRooms"] == false
+                && op["types"][ASSIGNMENT]["profile"] == P_DESK)
     );
     assert!(
         ops.iter()
-            .any(|op| op["reference"] == "base:Assignment.profile"
-                && op["to"] == json!(profile_id(P_DESK)))
+            .all(|op| op["reference"] != "base:Assignment.profile")
     );
 }
 

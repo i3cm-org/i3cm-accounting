@@ -9,9 +9,10 @@
 //! The assignments are computed per holder (clerk or advisor) from the data and only what differs
 //! is written, so a hook may run any number of times and in any order within an order. Rooms are
 //! found through the end `room`, never by their name; a holder's assignments through its end
-//! `assignments`, by profile and room. Deleting a desk, a mandate or a fiscal year is seen by a
-//! filter hook on leaving (`deleted` and `old` in the parameters), which runs after the delete and
-//! may write.
+//! `assignments`, by the profile's name and the room. Only assignments the module made (`origin`
+//! `module:accounting`, set by the kernel) are kept in step; one a tenant administrator made by
+//! hand is left alone. Deleting a desk, a mandate or a fiscal year is seen by a filter hook on
+//! leaving (`deleted` and `old` in the parameters), which runs after the delete and may write.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,7 +25,8 @@ pub const DESK: &str = "accounting:Desk";
 pub const MANDATE: &str = "accounting:Mandate";
 pub const ROOM: &str = "base:Room";
 pub const ASSIGNMENT: &str = "base:Assignment";
-pub const PROFILE: &str = "base:Profile";
+/// The `origin` the kernel gives an assignment made by this module's code.
+pub const ORIGIN: &str = "module:accounting";
 
 /// The module room the rooms of desks are created in.
 pub const DESKS_ROOM: &str = "accounting/desks";
@@ -63,20 +65,6 @@ fn ids_of(answer: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The profile object of a profile of the module, by its name.
-pub fn find_profile(host: &dyn Host, name: &str) -> Result<String, String> {
-    let found = host.query(PROFILE, &json!({ "equals": { "name": name } }))?;
-    ids_of(&found).into_iter().next().ok_or_else(|| {
-        error(
-            "accounting.profile_missing",
-            409,
-            "a profile of the module is missing in the tenant",
-            "Sync the module again; the kernel creates the profiles of the module.",
-            json!({ "profile": name }),
-        )
-    })
-}
-
 /// All objects of a type the identity reads, page by page.
 pub(crate) fn all_of(host: &dyn Host, t: &str) -> Result<Vec<String>, String> {
     let mut out = vec![];
@@ -105,24 +93,7 @@ fn room_of(view: &Value) -> Option<String> {
         .map(String::from)
 }
 
-/// The ids of the module's profiles, resolved once per hook.
-struct Profiles {
-    desk: String,
-    advisor: String,
-    advisor_base: String,
-}
-
-impl Profiles {
-    fn of(host: &dyn Host) -> Result<Self, String> {
-        Ok(Profiles {
-            desk: find_profile(host, P_DESK)?,
-            advisor: find_profile(host, P_ADVISOR)?,
-            advisor_base: find_profile(host, P_ADVISOR_BASE)?,
-        })
-    }
-}
-
-/// One assignment of a holder: its id, the profile's id and the room.
+/// One assignment of a holder: its id, the profile's name and the room.
 #[derive(Debug, Clone)]
 struct Held {
     id: String,
@@ -130,7 +101,8 @@ struct Held {
     room: String,
 }
 
-/// The assignments of `holder` of the profiles given (ids), through the holder's end `assignments`.
+/// The assignments the module made to `holder` of the profiles given (names), through the holder's
+/// end `assignments`.
 fn held(sys: &dyn Host, holder: &str, profiles: &[&str]) -> Result<Vec<Held>, String> {
     let Ok(view) = sys.get(holder) else {
         return Ok(vec![]);
@@ -138,10 +110,19 @@ fn held(sys: &dyn Host, holder: &str, profiles: &[&str]) -> Result<Vec<Held>, St
     let mut out = vec![];
     for a in end_of(sys, &view, holder, "assignments")? {
         let Ok(aview) = sys.get(&a) else { continue };
-        if part(&aview, ASSIGNMENT).is_none() {
+        let Some(attrs) = part(&aview, ASSIGNMENT) else {
+            continue;
+        };
+        if attrs.get("origin").and_then(Value::as_str) != Some(ORIGIN) {
             continue;
         }
-        let (Some(profile), Some(room)) = (first_end(&aview, "profile"), room_of(&aview)) else {
+        let (Some(profile), Some(room)) = (
+            attrs
+                .get("profile")
+                .and_then(Value::as_str)
+                .map(String::from),
+            room_of(&aview),
+        ) else {
             continue;
         };
         if profiles.contains(&profile.as_str()) {
@@ -164,12 +145,12 @@ struct Changes {
 }
 
 impl Changes {
-    /// A new assignment (`profileRooms = false`) of the profile (id) to `holder` at `room` (id).
+    /// A new assignment (`profileRooms = false`) of the profile (name) to `holder` at `room` (id).
     fn assign(&mut self, room: &str, profile: &str, holder: &str) {
         let local = format!("a{}", self.assigned.len());
         self.ops.extend([
-            json!({ "op": "create", "ref": local, "room": room, "types": { ASSIGNMENT: { "profileRooms": false } } }),
-            json!({ "op": "link", "reference": "base:Assignment.profile", "from": local, "to": profile }),
+            json!({ "op": "create", "ref": local, "room": room,
+                "types": { ASSIGNMENT: { "profile": profile, "profileRooms": false } } }),
             json!({ "op": "link", "reference": "base:Assignment.holder", "from": local, "to": holder }),
         ]);
         self.assigned
@@ -281,12 +262,7 @@ fn other_at(params: &Value, end: &str) -> Option<String> {
 
 /// Bring a clerk's `desk` assignments in step with the desks they book at: one at the room of each
 /// desk whose `clerk` they are.
-fn sync_clerk(
-    sys: &dyn Host,
-    p: &Profiles,
-    clerk: &str,
-    changes: &mut Changes,
-) -> Result<(), String> {
+fn sync_clerk(sys: &dyn Host, clerk: &str, changes: &mut Changes) -> Result<(), String> {
     let mut want = BTreeSet::new();
     if let Ok(view) = sys.get(clerk) {
         for d in end_of(sys, &view, clerk, "desks")? {
@@ -297,8 +273,8 @@ fn sync_clerk(
             }
         }
     }
-    let have = held(sys, clerk, &[&p.desk])?;
-    changes.reconcile(&have, &p.desk, clerk, &want);
+    let have = held(sys, clerk, &[P_DESK])?;
+    changes.reconcile(&have, P_DESK, clerk, &want);
     Ok(())
 }
 
@@ -307,7 +283,6 @@ fn sync_clerk(
 /// `accounting` while they have a mandate.
 fn sync_advisor(
     sys: &dyn Host,
-    p: &Profiles,
     main_room: &str,
     advisor: &str,
     changes: &mut Changes,
@@ -331,14 +306,14 @@ fn sync_advisor(
             }
         }
     }
-    let have = held(sys, advisor, &[&p.advisor, &p.advisor_base])?;
-    changes.reconcile(&have, &p.advisor, advisor, &rooms);
+    let have = held(sys, advisor, &[P_ADVISOR, P_ADVISOR_BASE])?;
+    changes.reconcile(&have, P_ADVISOR, advisor, &rooms);
     let base: BTreeSet<String> = if mandates > 0 {
         BTreeSet::from([main_room.to_string()])
     } else {
         BTreeSet::new()
     };
-    changes.reconcile(&have, &p.advisor_base, advisor, &base);
+    changes.reconcile(&have, P_ADVISOR_BASE, advisor, &base);
     Ok(())
 }
 
@@ -348,10 +323,9 @@ fn sync_advisors(sys: &dyn Host, advisors: &BTreeSet<String>) -> Result<Changes,
     if advisors.is_empty() {
         return Ok(changes);
     }
-    let p = Profiles::of(sys)?;
     let main_room = module_room(sys, MAIN_ROOM)?;
     for advisor in advisors {
-        sync_advisor(sys, &p, &main_room, advisor, &mut changes)?;
+        sync_advisor(sys, &main_room, advisor, &mut changes)?;
     }
     changes.write(sys)?;
     Ok(changes)
@@ -428,9 +402,8 @@ pub fn sync_desk(host: &dyn Host, params: &Value) -> Result<Value, String> {
     clerks.extend(other_at(params, "clerk"));
     let mut changes = Changes::default();
     if !clerks.is_empty() {
-        let p = Profiles::of(sys.as_ref())?;
         for clerk in &clerks {
-            sync_clerk(sys.as_ref(), &p, clerk, &mut changes)?;
+            sync_clerk(sys.as_ref(), clerk, &mut changes)?;
         }
         changes.write(sys.as_ref())?;
     }

@@ -143,7 +143,7 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(entry) = param(params, "id") else {
         return Ok(json!({ "created": 0 }));
     };
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     Ok(json!({ "created": open_items_for(sys.as_ref(), entry)? }))
 }
 
@@ -178,7 +178,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(after) = param(params, "after") {
         q["after"] = json!(after);
     }
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let page = sys.query(ENTRY, &q)?;
     let mut created = 0;
     let mut entries = 0;
@@ -274,7 +274,7 @@ fn pair_net(r: &dyn Host, item: &str, line: &str, currency: &str) -> Result<i128
 /// written as the carrier. Writes only when they change.
 pub fn sync_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "syncItem")?;
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let mut item = None;
     for key in ["other", "id"] {
         if let Some(id) = param(params, key)
@@ -391,7 +391,7 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let view = sys.get(id).map_err(|_| not_readable("clearing", id))?;
     if part(&view, CLEARING).is_none() {
         return Ok(json!({}));
@@ -497,7 +497,7 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
 /// clearings. So nobody moves an open item to another debtor or line or writes its amounts by hand.
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let mut item = None;
     for key in ["id", "other"] {
         if let Some(id) = param(params, key)

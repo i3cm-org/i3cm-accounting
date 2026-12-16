@@ -50,9 +50,13 @@ impl Host for Kernel<'_> {
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(System(self.0.impersonate("system")?)))
     }
+
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(System(self.0.impersonate("ledger")?)))
+    }
 }
 
-/// The kernel's connection acting as the carrier `system`.
+/// The kernel's connection acting as one of the module's carriers (`system` or `ledger`).
 struct System(Connection);
 
 impl Host for System {
@@ -75,7 +79,10 @@ impl Host for System {
         Kernel(&self.0).rooms()
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
-        Ok(Box::new(Kernel(&self.0)))
+        Ok(Box::new(System(self.0.impersonate("system")?)))
+    }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(System(self.0.impersonate("ledger")?)))
     }
 }
 

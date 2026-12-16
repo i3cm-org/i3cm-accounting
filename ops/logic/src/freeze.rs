@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{CLEARING, ENTRY, Host, ISSUER, error, first_end, is_finalized, param, part};
+use crate::{CLEARING, ENTRY, Host, ISSUER, error, is_finalized, param, part};
 
 fn is_frozen(view: &Value) -> bool {
     view.get("frozen").and_then(Value::as_bool) == Some(true)
@@ -20,7 +20,7 @@ pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let view = sys.get(id).map_err(|_| {
         error(
             "accounting.not_sealable",
@@ -39,7 +39,7 @@ pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
 
 /// Commit hook on freezing an entry: only a finalized entry is frozen, whoever freezes it.
 pub(crate) fn check_freeze(host: &dyn Host, id: &str) -> Result<(), String> {
-    let sys = host.system()?;
+    let sys = host.ledger()?;
     let Ok(view) = sys.get(id) else {
         return Ok(());
     };
@@ -97,9 +97,8 @@ fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
 /// fiscal year without one and assigns the advisors from their mandates (see `rooms`). Part C looks
 /// at the issuer, which is the module's configuration: a tenant has at most one. Data from before
 /// that rule may hold several; part C deletes none and names them under `issuers` (empty when there
-/// is at most one), so the head of accounting keeps one by hand. It writes nothing for the issuer:
-/// the kernel is expected to link the issuer's `module`, and `moduleUnset` says whether an issuer
-/// still lacks it. A second run finds nothing and writes nothing.
+/// is at most one), so the head of accounting keeps one by hand. It writes nothing for the issuer.
+/// A second run finds nothing and writes nothing.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if params.get("on").and_then(Value::as_str).is_none() {
         return Err(error(
@@ -116,12 +115,6 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
     freeze_all(host, &clearings)?;
     let rooms = crate::rooms::upgrade_rooms(host)?;
     let mut issuers = all(host, ISSUER, "name.exists()")?;
-    let mut module_unset = false;
-    for id in &issuers {
-        if let Ok(view) = host.get(id) {
-            module_unset |= part(&view, ISSUER).is_some() && first_end(&view, "module").is_none();
-        }
-    }
     if issuers.len() < 2 {
         issuers.clear();
     }
@@ -132,6 +125,5 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
         "assigned": rooms["assigned"],
         "ended": rooms["ended"],
         "issuers": issuers,
-        "moduleUnset": module_unset,
     }))
 }

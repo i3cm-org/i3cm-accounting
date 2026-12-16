@@ -50,8 +50,12 @@ pub trait Host {
     /// The rooms of this module in the tenant as `{name: id}`.
     fn rooms(&self) -> Result<Value, String>;
     /// A handle on the open order acting as the module's carrier `system` (profile `keeper`): it
-    /// reads what the hooks must see regardless of the caller's rights, and writes open items.
+    /// creates the rooms of desks and fiscal years and keeps the module's assignments.
     fn system(&self) -> Result<Box<dyn Host + '_>, String>;
+    /// A handle on the open order acting as the module's carrier `ledger` (profile `ledger`, which
+    /// grants nothing): it reads what the checks must see regardless of the caller's rights, writes
+    /// open items and freezes finalized entries.
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String>;
 }
 
 /// A module error as the kernel expects it.

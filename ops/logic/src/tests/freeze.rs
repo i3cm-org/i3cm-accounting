@@ -155,27 +155,21 @@ fn all_ops(f: &Fake) -> Vec<Value> {
 }
 
 #[test]
-fn upgrade_reports_an_issuer_without_module_and_writes_nothing_for_it() {
+fn upgrade_writes_nothing_for_the_issuer() {
     let mut f = with_item(&[], "69.00", "open");
     f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleUnset"], false);
     f.objects.insert(
         "iss".into(),
         obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
     );
-    f.orders.borrow_mut().clear();
     let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleUnset"], true);
+    assert_eq!(out["issuers"], json!([]));
+    assert!(out.get("moduleUnset").is_none());
     assert!(
         all_ops(&f)
             .iter()
             .all(|op| op["from"] != "iss" && op["id"] != "iss")
     );
-    // linked by the kernel: nothing to report
-    f.objects.get_mut("iss").unwrap()["references"]["module"] = json!(["mod"]);
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["moduleUnset"], false);
 }
 
 #[test]

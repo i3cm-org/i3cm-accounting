@@ -1,4 +1,4 @@
-import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PlacementDef, PageDef } from "@i3cm/lib";
+import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
 export const module = { name: "accounting", requires: ["base"], version: "0.4.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
@@ -8,7 +8,8 @@ export const rooms: string[] = ["accounting", "accounting/desks", "accounting/ye
 export const profiles: ProfileDef[] = [
   /** Reads the chart of accounts and the fiscal years. */
   { name: "reader", assign: "person", rights: [
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer"], room: "accounting" } ] },
+    /* the issuer is the module's configuration: a right names both types, `colorScheme` belongs to `base:ModuleConfig` */
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer", "base:ModuleConfig"], room: "accounting" } ] },
   /**
    * The base profile of a clerk at the room `accounting`: accounts, fiscal years, debtors, open
    * items and clearings. Entries are booked at a desk: a clerk also needs a desk, where the module
@@ -34,7 +35,7 @@ export const profiles: ProfileDef[] = [
    * items and clearings.
    */
   { name: "chief", assign: "person", includes: ["accounting:clerk"], rights: [
-    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Desk", "accounting:Mandate", "accounting:Issuer"], room: "accounting" },
+    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Desk", "accounting:Mandate", "accounting:Issuer", "base:ModuleConfig"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["history"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:Debtor"], room: "root" },
@@ -50,35 +51,56 @@ export const profiles: ProfileDef[] = [
   { name: "advisor-base", assign: "data", rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account"], room: "accounting" } ] },
   /**
-   * Only for the module's account: creates open items and keeps their open amount; freezes finalized
-   * entries with their lines, and on upgrade the finalized entries and clearings made before. Creates
-   * the rooms of desks and fiscal years and keeps the assignments of `desk`, `advisor` and
-   * `advisor-base` in step with desks and mandates; it holds every right of these profiles itself.
-   * No profile for people carries `freeze`, `place` or `remove`.
+   * Only for the module's first account `system`: creates the rooms of desks and fiscal years and
+   * keeps the assignments of `desk`, `advisor` and `advisor-base` in step with desks and mandates;
+   * it holds every right of these profiles itself. The kernel places objects by the module's
+   * placement rules and runs the lifecycle hooks as this account: on upgrade it freezes the
+   * finalized entries and clearings made before. No profile for people carries `freeze`, `place`
+   * or `remove`.
    */
   { name: "keeper", assign: "account",
-    selfService: "the module's account writes open items from finalized entries and their clearings, freezes finalized entries, and assigns the profiles of desks and mandates from the data",
+    selfService: "the module's account creates the rooms of desks and fiscal years, places objects by the module's rules, freezes on upgrade, and assigns the profiles of desks and mandates from the data",
     rights: [
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Issuer", "accounting:Mandate"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Issuer", "base:ModuleConfig", "accounting:Mandate"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     /* write on desks and fiscal years: the module links their end `room` */
     { sign: "+", art: ["read", "write"], types: ["accounting:Desk", "accounting:FiscalYear"], room: "accounting" },
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
-    { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
     { sign: "+", art: ["read", "create"], types: ["base:Room"], room: "accounting" },
     { sign: "+", art: ["read", "grant"], types: ["base:Assignment"], room: "accounting" },
     { sign: "+", art: ["place", "remove"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:FiscalYear", "accounting:Desk"], room: "accounting" },
-    /* profiles are found by name to assign them; they lie outside the module's rooms */
-    { sign: "+", art: ["read"], types: ["accounting:Debtor", "base:Carrier", "base:Profile"], room: "root" } ] },
+    /* a holder's assignments are found through its end `assignments` */
+    { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
+  /**
+   * Only for the module's second account `ledger`: creates open items from finalized entries and
+   * keeps their open amount, freezes finalized entries with their lines, and reads what the checks
+   * of entries, open items and clearings must see whatever the caller reads. It grants nothing, so
+   * the operations that act as it may be started by anyone the operation lets in.
+   */
+  { name: "ledger", assign: "account",
+    selfService: "the module's account writes open items from finalized entries and their clearings, and freezes finalized entries",
+    rights: [
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
+    { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
 ];
-/** The module's own account: writes open items, freezes finalized entries, keeps rooms and assignments. */
-export const carriers: CarrierDef[] = [ { name: "system", profiles: ["keeper"] } ];
+/**
+ * The module's own accounts. `system` comes first: the kernel runs the placement rules and the
+ * lifecycle hooks as it. `ledger` grants nothing and serves the operations on entries, open items
+ * and clearings.
+ */
+export const carriers: CarrierDef[] = [
+  { name: "system", profiles: ["keeper"] },
+  { name: "ledger", profiles: ["ledger"] },
+];
 /**
  * A fiscal year and a desk lie in their room; a finalized entry lies also in the room of its fiscal
  * year. A draft lies where it was created: in the room of a desk, or, created by the head of
- * accounting, in the room `accounting`.
+ * accounting, in the room `accounting`. The rules need no fallback for years and desks: their end
+ * `room` is required.
  */
-export const placements: PlacementDef[] = [
+export const placements = [
   { name: "yearInRoom", type: "accounting:FiscalYear", on: "room",
     action: "place", target: "room" },
   { name: "deskInRoom", type: "accounting:Desk", on: "room",
@@ -95,21 +117,26 @@ export const filters: Record<string, FilterDef> = {
   anyMandate: { type: "accounting:Mandate", where: "startDate.exists()" },
   anyYear: { type: "accounting:FiscalYear", where: "year.exists()" },
 };
+/**
+ * Operations that act as `system` (it grants) run only as hooks; whoever writes desks, mandates and
+ * fiscal years triggers them, and the kernel refuses the module to make assignments in the order of
+ * an agent a person invited. The others act as `ledger`, which grants nothing.
+ */
 export const operations: OperationDef[] = [
   { name: "finalize" },
-  { name: "checkEntry", impersonates: ["system"] },
-  { name: "seal", impersonates: ["system"], hookOnly: true },
+  { name: "checkEntry", impersonates: ["ledger"], hookOnly: true },
+  { name: "seal", impersonates: ["ledger"], hookOnly: true },
   { name: "upgrade", hookOnly: true },
   { name: "yearRoom", impersonates: ["system"], hookOnly: true },
   { name: "syncDesk", impersonates: ["system"], hookOnly: true },
   { name: "syncMandate", impersonates: ["system"], hookOnly: true },
   { name: "clear" },
   { name: "invoiceData", dataSource: true },
-  { name: "openItems", impersonates: ["system"] },
-  { name: "syncItem", impersonates: ["system"] },
-  { name: "checkClearing", impersonates: ["system"] },
-  { name: "checkItem", impersonates: ["system"] },
-  { name: "backfillOpenItems", impersonates: ["system"] },
+  { name: "openItems", impersonates: ["ledger"], hookOnly: true },
+  { name: "syncItem", impersonates: ["ledger"], hookOnly: true },
+  { name: "checkClearing", impersonates: ["ledger"], hookOnly: true },
+  { name: "checkItem", impersonates: ["ledger"], hookOnly: true },
+  { name: "backfillOpenItems", impersonates: ["ledger"] },
 ];
 export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", on: "create", phase: "commit", op: "checkEntry" },

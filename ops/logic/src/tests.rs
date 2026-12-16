@@ -114,6 +114,9 @@ impl Host for FakeSystem<'_> {
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self.0)))
     }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeSystem(self.0)))
+    }
 }
 
 impl Host for Fake {
@@ -153,6 +156,9 @@ impl Host for Fake {
         )
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
+        Ok(Box::new(FakeSystem(self)))
+    }
+    fn ledger(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self)))
     }
 }

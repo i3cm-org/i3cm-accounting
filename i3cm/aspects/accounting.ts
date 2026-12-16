@@ -2,9 +2,8 @@ import { aspect } from "@i3cm/lib";
 
 /*
  * Icons: each view names one icon per type it shows (files under `ui/icons/`); an object with
- * several types shows their icons side by side, ordered by the types' `@iconWeight`. Each view also
- * has an icon of its own (`ui/icons/<view>.svg`, e.g. for its node in the tree).
- * TODO: name the view's own icon in the declaration once the kernel gives it a place.
+ * several types shows their icons side by side, ordered by the types' `@iconWeight`. A view itself
+ * has no icon of its own: the kernel offers no place for one.
  */
 const entryIcons = {
   "accounting:JournalEntry": "journal-entry.svg",
