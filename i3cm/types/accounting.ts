@@ -1,8 +1,8 @@
-import { ns, partOf, autoFreeze, indexed, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
+import { ns, defaultView, partOf, autoFreeze, indexed, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
 import { Carrier, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
-@ns("accounting") @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "account.svg", views: ["accounting:accounts"] }) @iconWeight(50)
 export class Account {
   @unique @indexed number!: string;
   @indexed name!: string;
@@ -23,7 +23,7 @@ export class Account {
  * its own, created by the module: finalized entries of the year lie there too, and the advisors of
  * the year's mandates read them there.
  */
-@ns("accounting") @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "fiscal-year.svg", views: ["accounting:journal"] }) @iconWeight(50)
 export class FiscalYear {
   @unique @indexed year!: Int;
   startDate!: LocalDate;
@@ -40,7 +40,7 @@ export class FiscalYear {
  * Only the head of accounting creates, changes and deletes desks. Deleting a desk ends the clerk's
  * assignment; the room stays with its entries.
  */
-@ns("accounting") @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "desk.svg", views: ["accounting:desks"] }) @iconWeight(50)
 export class Desk {
   @indexed name!: string;
   /** Who books at this desk. */
@@ -56,7 +56,7 @@ export class Desk {
  * The receipt is the entry's content. A draft lies where it was created: in the room of a desk, or
  * in the room `accounting`. A finalized entry lies also in the room of its fiscal year.
  */
-@ns("accounting") @hasContent() @iconWeight(50)
+@ns("accounting") @hasContent() @defaultView({ icon: "journal-entry.svg", views: ["accounting:drafts"] }) @iconWeight(50)
 export class JournalEntry {
   @indexed documentDate!: LocalDate;
   @indexed postingDate!: LocalDate;
@@ -75,7 +75,7 @@ export class JournalEntry {
 
 /** One debit or credit line of a journal entry, a part of it: read and written with the rights on
  *  its entry, frozen with it. */
-@ns("accounting") @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "journal-line.svg" }) @iconWeight(50)
 export class JournalLine {
   @partOf entry!: Ref<JournalEntry, "lines", "1..n">;
   account!: Ref<Account, "lines">;
@@ -90,7 +90,7 @@ export class JournalLine {
  * themselves. A mandate ends by unlinking its fiscal years or deleting it. The advisor does not read
  * the mandate itself.
  */
-@ns("accounting") @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "mandate.svg", views: ["accounting:mandates"] }) @iconWeight(50)
 export class Mandate {
   advisor!: Ref<Carrier, "mandates">;
   fiscalYears!: Ref<FiscalYear, "mandates">[];
@@ -150,7 +150,7 @@ export class Issuer extends ModuleConfig {
  * An open item: what a debit line on an account with open items still claims. Created when its entry
  * is finalized; only the module changes it, from its clearings.
  */
-@ns("accounting") @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems"] }) @iconWeight(50)
 export class OpenItem {
   @indexed dueDate!: LocalDate;
   amount!: Money;
@@ -165,7 +165,7 @@ export class OpenItem {
  * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
  * one.
  */
-@ns("accounting") @autoFreeze @iconWeight(50)
+@ns("accounting") @autoFreeze @defaultView({ icon: "clearing.svg" }) @iconWeight(50)
 export class Clearing {
   amount!: Money;
   @indexed date?: LocalDate;

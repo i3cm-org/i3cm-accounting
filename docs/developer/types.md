@@ -75,4 +75,22 @@ object matches, so deleting one leaves the filter and runs the hook. They are no
 or queries.
 
 Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person and stands
-behind the person's icon. The icons themselves are named by the views (see [views.md](views.md)).
+behind the person's icon. The views name an icon per type (see [views.md](views.md)).
+
+Default views (`@defaultView`): how an object shows in the search and in mixed lists, with its icon,
+its name, a short description (`accounting-<Type>--view-description`) and the view it opens in.
+Only types with a default view are found by the search.
+
+| Type | Icon | Opens in |
+|---|---|---|
+| `Account` | `account.svg` | `accounts` |
+| `FiscalYear` | `fiscal-year.svg` | `journal` |
+| `Desk` | `desk.svg` | `desks` |
+| `JournalEntry` | `journal-entry.svg` | `drafts` (only while it is a draft) |
+| `JournalLine` | `journal-line.svg` | none: no view starts at lines |
+| `Mandate` | `mandate.svg` | `mandates` |
+| `OpenItem` | `open-item.svg` | `openItems` (only while not cleared) |
+| `Clearing` | `clearing.svg` | none: no view starts at clearings |
+
+`Debtor` and `Issuer` have no default view, since no view of the module shows them; they are not
+found by the search unless the caller asks for all types.

@@ -57,7 +57,8 @@ them and puts them into the package under `ui/accounting/icons/`).
 
 A view has no icon of its own: the kernel offers no place for one. `debtor.svg` and `issuer.svg`
 are ready for views that show debtors or the issuer; none of this module's views does yet. The icons use only `currentColor` and `none`, so they follow the colour scheme, light or dark.
-Each type carries an icon weight ([types.md](types.md)): an object with several types shows their
+The types bring the same icons in their default views, which the search and mixed lists show, and
+name the view an object opens in ([types.md](types.md)). Each type carries an icon weight: an object with several types shows their
 icons side by side, heaviest first.
 
 The module's start number on the colour circle is 11 (`color` in `i3cm/module.ts`). The module
