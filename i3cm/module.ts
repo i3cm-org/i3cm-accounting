@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.4.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.5.0", minKernel: "0.12.6" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -61,7 +61,9 @@ export const profiles: ProfileDef[] = [
   { name: "keeper", assign: "account",
     selfService: "the module's account creates the rooms of desks and fiscal years, places objects by the module's rules, freezes on upgrade, and assigns the profiles of desks and mandates from the data",
     rights: [
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Issuer", "base:ModuleConfig", "accounting:Mandate"], room: "accounting" },
+    /* read on accounts and every right on entries and lines: whoever assigns `desk`, `advisor` and
+       `advisor-base` must hold their rights at the room */
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:Clearing", "accounting:Issuer", "accounting:Mandate"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     /* write on desks and fiscal years: the module links their end `room` */
     { sign: "+", art: ["read", "write"], types: ["accounting:Desk", "accounting:FiscalYear"], room: "accounting" },

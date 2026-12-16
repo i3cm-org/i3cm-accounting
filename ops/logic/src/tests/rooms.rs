@@ -713,7 +713,7 @@ fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
     };
     let out = upgrade(
         &host,
-        &json!({ "on": "upgrade", "module": "accounting", "from": "0.3.1", "to": "0.4.0" }),
+        &json!({ "on": "upgrade", "module": "accounting", "from": "0.3.1", "to": "0.5.0" }),
     )
     .unwrap();
     assert_eq!(out["frozenEntries"], 1);
