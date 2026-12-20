@@ -80,12 +80,13 @@ Rights come from the module's profiles (see [tenant-admin/README.md](tenant-admi
 at rooms and every room below. No right carries a condition, and no profile for people places,
 removes or freezes objects.
 
-- **Clerks** need two profiles: `accounting:clerk` at the room `accounting`, assigned by the tenant
-  administrator, for accounts, fiscal years, debtors, open items and clearings; and
+- **Clerks** need two profiles: `accounting:clerk`, assigned by the tenant administrator without a
+  room (its rights act at the rooms they name: `accounting`, and the root room for debtors), for accounts, fiscal years, debtors, open items and clearings; and
   `accounting:desk` at the room of their desk, assigned by the module, for entries and lines.
   A clerk reaches only the entries of their own desk; `desk` alone reads no account.
-- **The head of accounting** (`accounting:chief`) works at the room `accounting` and so reaches every
-  desk room and year room below it.
+- **The head of accounting** (`accounting:chief`, assigned without a room like `clerk`) works at the
+  room `accounting` and so reaches every desk room and year room below it; it reads debtors and
+  carriers in the root room.
 - **Tax advisors** get `accounting:advisor` at the room of each fiscal year their mandates cover and
   `accounting:advisor-base` (the chart of accounts) at the room `accounting` while they have a
   mandate, both assigned by the module. A finalized entry lies in its year's room; drafts never do,

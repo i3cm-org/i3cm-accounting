@@ -117,7 +117,8 @@ fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
             continue;
         }
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);
-        let r = format!("item{}", ops.len());
+        // a name from the line: two entries finalized in one order each run this hook
+        let r = crate::rooms::local_name("item", &line);
         ops.push(
             json!({ "op": "create", "ref": r, "room": room, "types": { OPEN_ITEM: {
             "dueDate": due, "amount": amount, "openAmount": amount, "status": "open" } } }),
@@ -481,13 +482,15 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(date) = param(params, "date") {
         values["date"] = json!(date);
     }
+    // a name from item and line: the local names of an order are shared with what else it calls
+    let c = crate::rooms::local_name("clearing", &format!("{item}:{line}"));
     let created = host.order(&json!([
-        { "op": "create", "ref": "c", "room": room, "types": { CLEARING: values } },
-        { "op": "link", "reference": "accounting:Clearing.item", "from": "c", "to": item },
-        { "op": "link", "reference": "accounting:Clearing.by", "from": "c", "to": line },
+        { "op": "create", "ref": c, "room": room, "types": { CLEARING: values } },
+        { "op": "link", "reference": "accounting:Clearing.item", "from": c, "to": item },
+        { "op": "link", "reference": "accounting:Clearing.by", "from": c, "to": line },
     ]))?;
     Ok(
-        json!({ "clearing": created.get("c").cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }),
+        json!({ "clearing": created.get(&c).cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }),
     )
 }
 

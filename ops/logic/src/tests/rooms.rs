@@ -4,9 +4,13 @@
 //! local name of a room of the same order. As the kernel does, an assignment created by the
 //! module's code gets the `origin` `module:accounting`. A `before` hook gets a read-only handle, as in the kernel: every write
 //! through it fails with `module.read_only`.
+//!
+//! As the kernel, the host names in an object's `rooms` only rooms the identity reads: the carrier
+//! reads the rooms below `accounting`, not the room `accounting` itself, which lies in the root. A
+//! local name is used once in an order, also across the orders of its hooks (`in_one_order`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
@@ -24,6 +28,10 @@ struct World {
     objects: RefCell<BTreeMap<String, Value>>,
     counter: Cell<usize>,
     orders: RefCell<Vec<(bool, Value)>>,
+    /// The local names used in the open order.
+    names: RefCell<BTreeSet<String>>,
+    /// Several calls of `order` belong to one order; otherwise each call is an order of its own.
+    one_order: Cell<bool>,
 }
 
 /// The reverse end of a reference, where the code reads one.
@@ -108,6 +116,22 @@ impl World {
             .or(order.as_array())
             .cloned()
             .unwrap_or_default();
+        if !self.one_order.get() {
+            self.names.borrow_mut().clear();
+        }
+        for op in &ops {
+            if let Some(r) = op["ref"].as_str()
+                && !self.names.borrow_mut().insert(r.to_string())
+            {
+                return Err(crate::error(
+                    "order.duplicate_ref",
+                    400,
+                    "local reference used twice",
+                    "",
+                    json!({ "ref": r }),
+                ));
+            }
+        }
         let mut locals: Map<String, Value> = Map::new();
         let resolve = |locals: &Map<String, Value>, v: &Value| -> String {
             let s = v.as_str().unwrap_or_default();
@@ -190,6 +214,12 @@ impl World {
             return Value::Array(hits);
         }
         let w = filter["where"].as_str().unwrap_or("");
+        // `profile = '<name>' or profile = '<name>'`, as the module asks for assignments
+        let profiles: Vec<&str> = w
+            .split("profile = '")
+            .skip(1)
+            .filter_map(|s| s.split('\'').next())
+            .collect();
         let mut ids: Vec<&String> = objects
             .iter()
             .filter(|(_, v)| part(v, t).is_some())
@@ -198,6 +228,12 @@ impl World {
                     || part(v, t).unwrap().get("status") == Some(&json!("finalized"))
             })
             .filter(|(_, v)| !w.contains("_frozen = false") || v["frozen"] != true)
+            .filter(|(_, v)| {
+                profiles.is_empty()
+                    || profiles
+                        .iter()
+                        .any(|p| part(v, t).unwrap().get("profile") == Some(&json!(p)))
+            })
             .map(|(id, _)| id)
             .collect();
         if let Some(after) = filter["after"].as_str() {
@@ -232,6 +268,15 @@ impl World {
         out
     }
 
+    /// Run `f` as the hooks of one order: the calls of `order` in it share the order's local names.
+    fn in_one_order<T>(&self, f: impl FnOnce() -> T) -> T {
+        self.one_order.set(true);
+        self.names.borrow_mut().clear();
+        let out = f();
+        self.one_order.set(false);
+        out
+    }
+
     fn room_of(&self, id: &str) -> String {
         self.view(id).unwrap()["references"]["room"][0]
             .as_str()
@@ -248,8 +293,14 @@ struct Hand<'a> {
 }
 
 impl Host for Hand<'_> {
+    /// The object as the kernel shows it: `rooms` without the room `accounting`, which nobody
+    /// here reads (the carrier reads only the rooms below it).
     fn get(&self, id: &str) -> Result<Value, String> {
-        self.world.view(id).ok_or_else(not_found)
+        let mut v = self.world.view(id).ok_or_else(not_found)?;
+        if let Some(rooms) = v["rooms"].as_array_mut() {
+            rooms.retain(|r| r != R_MAIN);
+        }
+        Ok(v)
     }
     fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
         let v = self.get(id)?;
@@ -746,4 +797,162 @@ fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
     assert_eq!(out["yearRooms"], 0);
     assert_eq!(out["assigned"], 0);
     assert_eq!(out["ended"], 0);
+}
+
+// --- the room `accounting`, which the carrier does not read
+
+#[test]
+fn the_carrier_sees_no_room_on_an_assignment_at_the_room_accounting() {
+    let w = books();
+    years(&w);
+    add_mandate(&w, "m1", "adv1", &["y26"]);
+    run(&w, sync_mandate, &hook("create", MANDATE, "m1")).unwrap();
+    let base = w.view("adv1").unwrap()["references"]["assignments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap().to_string())
+        .find(|a| part(&w.view(a).unwrap(), ASSIGNMENT).unwrap()["profile"] == P_ADVISOR_BASE)
+        .unwrap();
+    let hand = Hand {
+        world: &w,
+        system: true,
+        read_only: false,
+    };
+    assert_eq!(hand.get(&base).unwrap()["rooms"], json!([]));
+}
+
+#[test]
+fn advisor_base_is_made_once_and_ends_with_the_last_mandate() {
+    let w = books();
+    let (_, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y26"]);
+    add_mandate(&w, "m2", "adv1", &["y25"]);
+    for _ in 0..3 {
+        run(&w, sync_mandate, &hook("create", MANDATE, "m1")).unwrap();
+        run(&w, sync_mandate, &hook("create", MANDATE, "m2")).unwrap();
+    }
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[R_MAIN]));
+    w.unlink("accounting:Mandate.fiscalYears", "m1", "y26");
+    run(
+        &w,
+        sync_mandate,
+        &json!({ "phase": "after", "on": "unlink", "type": MANDATE, "id": "m1", "end": "fiscalYears", "other": "y26" }),
+    )
+    .unwrap();
+    assert!(!w.assigned(P_ADVISOR).contains(&("adv1".to_string(), r26)));
+    delete_with_hook(&w, sync_mandate, "@anyMandate", MANDATE, "m1");
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[R_MAIN]));
+    delete_with_hook(&w, sync_mandate, "@anyMandate", MANDATE, "m2");
+    assert!(w.assigned(P_ADVISOR).is_empty());
+    assert!(w.assigned(P_ADVISOR_BASE).is_empty());
+}
+
+/// An assignment of `profile` to `holder` at `room` as the module made it.
+fn module_assignment(w: &World, id: &str, profile: &str, holder: &str, room: &str) {
+    w.insert(
+        id,
+        json!({ "rooms": [room], "parts": [{ "type": ASSIGNMENT, "attributes": { "profile": profile, "profileRooms": false, "origin": ORIGIN } }],
+                "references": { "holder": [holder] } }),
+    );
+    w.push_end(holder, "assignments", id);
+}
+
+#[test]
+fn upgrade_ends_duplicates_and_assignments_without_a_mandate() {
+    // left by earlier versions: three of `advisor-base` for adv1, and adv2 without a mandate
+    let w = books();
+    let (_, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y26"]);
+    run(&w, sync_mandate, &hook("create", MANDATE, "m1")).unwrap();
+    module_assignment(&w, "dup1", P_ADVISOR_BASE, "adv1", R_MAIN);
+    module_assignment(&w, "dup2", P_ADVISOR_BASE, "adv1", R_MAIN);
+    module_assignment(&w, "old-base", P_ADVISOR_BASE, "adv2", R_MAIN);
+    module_assignment(&w, "old-year", P_ADVISOR, "adv2", &r26);
+    let host = Hand {
+        world: &w,
+        system: true,
+        read_only: false,
+    };
+    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["assigned"], 0);
+    assert_eq!(out["ended"], 4);
+    assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[R_MAIN]));
+    assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r26]));
+    let before = w.writes();
+    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(w.writes(), before, "a second run writes nothing");
+    assert_eq!(out["ended"], 0);
+}
+
+// --- several hook runs in one order: local names do not collide
+
+#[test]
+fn two_years_in_one_order() {
+    let w = books();
+    add_year(&w, "y25", 2025);
+    add_year(&w, "y26", 2026);
+    w.in_one_order(|| {
+        run(&w, year_room, &hook("create", YEAR, "y25")).unwrap();
+        run(&w, year_room, &hook("create", YEAR, "y26")).unwrap();
+    });
+    assert_ne!(w.room_of("y25"), w.room_of("y26"));
+}
+
+#[test]
+fn two_desks_for_one_clerk_in_one_order() {
+    let w = books();
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    add_desk(&w, "d2", "Back office", "clerk1");
+    w.in_one_order(|| {
+        for d in ["d1", "d2"] {
+            run(&w, sync_desk, &hook("create", DESK, d)).unwrap();
+            run(&w, sync_desk, &hook("link", DESK, d)).unwrap();
+        }
+    });
+    assert_eq!(
+        w.assigned(P_DESK),
+        pairs("clerk1", &[w.room_of("d1"), w.room_of("d2")])
+    );
+}
+
+#[test]
+fn a_mandate_with_advisor_and_years_in_one_order() {
+    let w = books();
+    let (r25, r26) = years(&w);
+    add_mandate(&w, "m1", "adv1", &["y25", "y26"]);
+    add_mandate(&w, "m2", "adv2", &["y26"]);
+    w.in_one_order(|| {
+        for m in ["m1", "m2"] {
+            run(&w, sync_mandate, &hook("create", MANDATE, m)).unwrap();
+            run(&w, sync_mandate, &json!({ "phase": "after", "on": "link", "type": MANDATE, "id": m, "end": "advisor" })).unwrap();
+            run(&w, sync_mandate, &json!({ "phase": "after", "on": "link", "type": MANDATE, "id": m, "end": "fiscalYears" })).unwrap();
+        }
+    });
+    let mut advisor = pairs("adv1", &[&r25, &r26]);
+    advisor.extend(pairs("adv2", &[&r26]));
+    advisor.sort();
+    assert_eq!(w.assigned(P_ADVISOR), advisor);
+    let mut base = pairs("adv1", &[R_MAIN]);
+    base.extend(pairs("adv2", &[R_MAIN]));
+    assert_eq!(w.assigned(P_ADVISOR_BASE), base);
+}
+
+#[test]
+fn the_test_kernel_refuses_a_local_name_used_twice_in_one_order() {
+    let w = books();
+    let hand = Hand {
+        world: &w,
+        system: true,
+        read_only: false,
+    };
+    let create =
+        json!([{ "op": "create", "ref": "x", "room": R_MAIN, "types": { ROOM: { "name": "x" } } }]);
+    let e = w.in_one_order(|| {
+        hand.order(&create).unwrap();
+        hand.order(&create).unwrap_err()
+    });
+    assert_eq!(error_id(&e), "order.duplicate_ref");
+    hand.order(&create).unwrap();
+    hand.order(&create).unwrap();
 }

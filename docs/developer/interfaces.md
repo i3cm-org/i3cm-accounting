@@ -13,7 +13,7 @@ A module that requires `accounting` may:
   journal entries it created;
 - create draft journal entries with lines in the caller's identity, in the room of a desk of the
   caller (an `accounting:Desk` the caller reads; its end `room`): there the caller holds
-  `accounting:desk`, and besides it needs `accounting:clerk` at the room `accounting` for accounts
+  `accounting:desk`, and besides it needs `accounting:clerk` (assigned without a room) for accounts
   and fiscal years. Finalizing stays with `finalize`, and the checks of
   [operations.md](operations.md) apply as to any entry;
 - add the part `accounting:Debtor` to a person to make it a debtor;

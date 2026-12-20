@@ -36,7 +36,8 @@ impl Host for Kernel<'_> {
     }
 
     fn may(&self, id: &str, art: &str) -> Result<bool, String> {
-        self.0.may(id, art)
+        // no fallback: the code asks only `write@…`, where the fallback does not count
+        self.0.may(id, art, None)
     }
 
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
