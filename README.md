@@ -214,6 +214,14 @@ kernel's interface of that version.
   is assigned at the room `accounting`, remove that assignment and assign the profile again without
   a room.
 
+**Changes in 0.5.2.** No change in behaviour and no data changes; the upgrade hook finds everything
+in place from 0.5.1. The documentation states a known limit of `clear`: the name of a new clearing
+counts only the clearings the caller can read, so a caller who cannot read all clearings of an open
+item may make the kernel refuse an order that clears the item twice with the same line
+(`order.duplicate_ref`); clerks and the head of accounting read all clearings (see
+[operations](docs/developer/operations.md)). The CI checks that `ops/wit/module.wit` is the
+interface file of the kernel named by `minKernel`.
+
 ## Documentation
 
 The reference documentation is in [docs/](docs/README.md):

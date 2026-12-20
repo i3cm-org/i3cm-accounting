@@ -19,6 +19,7 @@ jobs:
       public: false
       tag-runner: github                 # tag builds on GitHub-hosted runners (see i3cm-org/.github)
       rust-toolchain: stable
+      lint-command: sh .github/check-wit.sh   # ops/wit is the WIT of kernel-ref, which is v<minKernel>
       typecat: true
       kernel-ref: v0.12.8
 

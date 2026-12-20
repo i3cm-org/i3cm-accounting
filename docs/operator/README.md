@@ -34,7 +34,9 @@ shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
 first line (`i3cm:module@0.12.0`, kernel 0.12.8). The module asks `may` only for `write`, whose
-meaning did not change.
+meaning did not change. The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
+`kernel-ref` is `v<minKernel>` and the copy, apart from its header comment, equals `wit/module.wit`
+of the kernel at that tag; when `minKernel` rises, update the copy and `kernel-ref` together.
 
 ## Package
 
