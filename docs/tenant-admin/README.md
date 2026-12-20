@@ -8,7 +8,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
 `accounting/desks` and `accounting/years`, the module's profiles and its own accounts `system` and
-`ledger` (see below). This version needs kernel 0.12.6 or later; an earlier kernel refuses to install the package (`module.kernel_too_old`).
+`ledger` (see below). This version needs kernel 0.12.8 or later; an earlier kernel refuses to
+install the package (`module.kernel_too_old`).
 
 ## Rooms in short
 
@@ -20,25 +21,30 @@ desk's room, and a tax advisor only the rooms of the years of their mandates.
 
 ## Profiles
 
-Profiles you assign (people):
+Profiles you assign (people). Assign them without a room (at the root, `profileRooms`): each right
+then acts at the room the profile names, the room `accounting` or the root room. An assignment at
+the room `accounting` makes every right of the profile act only there; the rights on debtors and
+carriers in the root room would then reach nothing, and the head of accounting could not link a
+desk's clerk or a mandate's advisor (`rights.denied`). If `accounting:clerk` or `accounting:chief`
+(or a profile that includes them, such as a treasurer) is assigned at the room `accounting`, remove
+that assignment and assign the profile again without a room.
 
 - `accounting:reader` reads the chart of accounts, the fiscal years and the issuer (with the
   colour scheme chosen for the module, which belongs to `base:ModuleConfig`).
-- `accounting:clerk` (includes `reader`), assigned at the room `accounting`: reads open items and
+- `accounting:clerk` (includes `reader`), assigned without a room: reads open items and
   clearings and creates clearings, and reads debtors (`accounting:Debtor` in the root room). It
   carries no right on journal entries: **a clerk books at a desk.** Clerk and desk belong
   together: assign `accounting:clerk`, and have the head of accounting create a desk for the
   person. The same holds for every profile that includes `accounting:clerk`, for example a
   customizing module's treasurer.
-- `accounting:chief` (includes `clerk`), the head of accounting, assigned at the room
-  `accounting`: reads, writes, creates and deletes accounts, fiscal years, desks, mandates, the
-  issuer, and all journal entries and lines in every desk and year room. Finalized entries are
-  frozen for a chief too, so a chief changes drafts only. A chief holds the right `history`
-  (earlier versions) on entries, lines, open items and clearings; no other profile does. The
-  kernel asks for it when earlier versions are read; the version in which an entry was frozen is
-  read without it. To link the clerk of a desk and the
-  advisor of a mandate, the profile reads carriers (`base:Carrier` in the root room). The head of
-  accounting keeps the debtors: the profile reads, creates and writes `accounting:Debtor` in the
+- `accounting:chief` (includes `clerk`), the head of accounting, assigned without a room: reads,
+  writes, creates and deletes accounts, fiscal years, desks, mandates, the issuer, and all journal
+  entries and lines in every desk and year room. Finalized entries are frozen for a chief too, so a
+  chief changes drafts only. A chief holds the right `history` (earlier versions) on entries, lines,
+  open items and clearings; no other profile does. The kernel asks for it when earlier versions are
+  read; the version in which an entry was frozen is read without it. To link the clerk of a desk and
+  the advisor of a mandate, the profile reads carriers (`base:Carrier` in the root room). The head
+  of accounting keeps the debtors: the profile reads, creates and writes `accounting:Debtor` in the
   root room.
 
 Profiles the module assigns from its data (`assign: "data"`; the kernel's page of profiles does not
@@ -84,7 +90,7 @@ These hooks are not operations for callers: called directly, they refuse with
 `accounting.hook_only` (400), or the kernel refuses them with `module.hook_only` (400).
 
 Suggested groups: "Accounting" with `accounting:clerk`, "Head of accounting" with
-`accounting:chief`, both at the room `accounting`. A tax advisor gets a mandate per engagement and
+`accounting:chief`, both assigned without a room. A tax advisor gets a mandate per engagement and
 no profile by hand.
 
 ### Desks
@@ -120,7 +126,7 @@ through `includes`. For this module:
 
 - Not carried over: `accounting:clerk`, `accounting:chief` (it includes `clerk`) and
   `accounting:advisor`. After the switch, assign `accounting:clerk` and `accounting:chief`
-  again, at the room `accounting`; the same for a customizing module's profile that includes
+  again, without a room; the same for a customizing module's profile that includes
   `accounting:clerk`, such as a treasurer.
 - Rebuilt from the data: the module's upgrade gives every fiscal year its room and assigns
   `accounting:advisor` and `accounting:advisor-base` from the mandates. Do not assign them by hand.
@@ -134,8 +140,8 @@ through `includes`. For this module:
 
 ## First steps
 
-1. Activate the module and create the groups above, with their profiles at the room `accounting`. Groups and the assignment of profiles go through
-   the kernel's API; see the kernel's
+1. Activate the module and create the groups above, with their profiles assigned without a room.
+   Groups and the assignment of profiles go through the kernel's API; see the kernel's
    [tenant administration](https://github.com/i3cm-org/i3cm-base/blob/main/docs/tenant-admin/README.md).
 2. As the head of accounting: create the chart of accounts (`accounting:Account`). Mark the
    receivables account with `openItems` if open items are wanted, and give revenue accounts a
@@ -176,10 +182,9 @@ kept and points to the views (the kernel offers no way to show a view inside a p
   `accounting:reader` (clerks and the head of accounting included): points to the chart of
   accounts, the fiscal years and the issuer. Only the head of accounting changes them.
 
-The server lists these pages to whoever may see them (`GET /v1/ui/pages`). The browser frame of
-kernel 0.12.6 does not read that list yet: it shows a header button for each page template of a
-module to everyone who sees the module, and opens the module's first template, here `access`. So
-both buttons open `access`, and `setup` is not reachable in the frame yet. The kernel's
-generic page "Profiles of a module" is not listed yet; it is meant to offer only
-`accounting:reader`, `accounting:clerk` and `accounting:chief`. A page is only shown; every change is still checked against the caller's
-rights.
+The server lists the pages a caller may see (`GET /v1/ui/pages`), and the kernel's frame places them
+by level: both pages appear under **Administration** in the tree, `access` for the head of
+accounting and `setup` for every reader (tenant administrators see both). A page is only shown;
+every change is still checked against the caller's rights. The kernel's generic page "Profiles of a
+module" is not listed yet; it is meant to offer only `accounting:reader`, `accounting:clerk` and
+`accounting:chief`.

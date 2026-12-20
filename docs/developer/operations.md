@@ -182,6 +182,22 @@ module's rooms with the kernel's list of module rooms. They consider only the as
 module made, which the kernel marks with the origin `module:accounting`: an assignment of the same
 profile made by hand is neither counted nor ended.
 
+The kernel names in an object's `rooms` only the rooms the identity reads. The account `system`
+reads the rooms below `accounting`, not the room `accounting` itself, so an assignment of
+`accounting:advisor-base` shows no room to it; the hooks take such an assignment as one at the room
+`accounting`, the only room where the module makes it. (Before 0.5.1 they passed it over, made
+another one on every run and never ended them.)
+
+The local names the hooks give the objects they create are made from ids (the year or desk of a
+room; holder, profile and room of an assignment; an open item is named from its line, a clearing
+from item, line and the number of the item's clearings so far), because the kernel keeps one set of
+local names for an order and the orders of its hooks. So one order may create several fiscal years
+or desks, or a mandate with its advisor and years. One limit remains: an object created, deleted and
+created again in one order gets the same name twice (for example the assignment of a desk's clerk
+who is linked, unlinked and linked again), and the kernel refuses that order with
+`order.duplicate_ref`; make such changes in separate orders. The limit goes once the kernel keeps
+local names per call of `order`.
+
 An agent a person invited normally holds no profile of this module: profiles meant for people
 (`assign: "person"`) and the assignments module code made are never copied to it, so it gets
 `rights.denied`. If a tenant administrator assigned it such a profile by hand, it works with it,
@@ -231,10 +247,10 @@ call by hand.
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
 2. Then it freezes every clearing that is not frozen yet.
 3. It creates a room for every fiscal year that has none and links it, as `yearRoom` does.
-4. It brings the assignments of the advisors of all mandates in step, as `syncMandate` does. It
-   syncs only advisors who hold a mandate and does not end leftover `advisor` or `advisor-base`
-   assignments of holders without one. Coming from 0.3.0 there are none: earlier versions made
-   no such assignments.
+4. It brings the assignments of the advisors in step, as `syncMandate` does: of the advisors of all
+   mandates, and of every holder of an `advisor` or `advisor-base` assignment the module made, so
+   assignments of holders without a mandate end, and so do the extra `advisor-base` assignments
+   that 0.5.0 made on every sync. Coming from 0.3.0 or 0.4.0 there are none.
 5. It looks for issuers. The issuer is the module's configuration, of which a tenant has one; data
    from before 0.3.0 may hold several. The hook deletes none and does not stop: it names them under
    `issuers`, and the head of accounting deletes all but one. Until then `invoiceData` answers

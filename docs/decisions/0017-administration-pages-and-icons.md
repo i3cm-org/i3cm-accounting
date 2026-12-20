@@ -9,6 +9,7 @@
   offers no way to show a view inside a page. A view has no icon of its own in the kernel, so the
   module ships only icons of the types; the types also bring them in their default views
   ([0019](0019-types-bring-a-default-view.md)). The colour scheme names no classes for states yet.
+- Note (2026-12-20): from kernel 0.12.7 the frame reads the list and places the pages by level.
 
 ## Context
 

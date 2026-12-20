@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.5.0", minKernel: "0.12.6" };
+export const module = { name: "accounting", requires: ["base"], version: "0.5.1", minKernel: "0.12.8" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -11,9 +11,9 @@ export const profiles: ProfileDef[] = [
     /* the issuer is the module's configuration: a right names both types, `colorScheme` belongs to `base:ModuleConfig` */
     { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer", "base:ModuleConfig"], room: "accounting" } ] },
   /**
-   * The base profile of a clerk at the room `accounting`: accounts, fiscal years, debtors, open
-   * items and clearings. Entries are booked at a desk: a clerk also needs a desk, where the module
-   * assigns the profile `desk`.
+   * The base profile of a clerk, assigned without a room so each right acts at the room it names:
+   * accounts, fiscal years, debtors, open items and clearings. Entries are booked at a desk: a
+   * clerk also needs a desk, where the module assigns the profile `desk`.
    */
   { name: "clerk", assign: "person", includes: ["accounting:reader"], rights: [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */

@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.12.6 or later and only the module `base`. It uses assignments as
+The module requires kernel 0.12.8 or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
@@ -75,8 +75,8 @@ below its room `accounting`, and creates them itself. Drafts lie in the room of 
 made at; a finalized entry lies also in the room of its fiscal year.
 
 - **Desks.** The head of accounting creates a desk for each clerk. A clerk needs two things that
-  belong together: the profile `accounting:clerk` at the room `accounting`, assigned by the tenant
-  administrator, and a desk, at whose room the module assigns `accounting:desk`. A clerk reaches
+  belong together: the profile `accounting:clerk`, assigned by the tenant administrator without a
+  room (see below), and a desk, at whose room the module assigns `accounting:desk`. A clerk reaches
   only the entries of their own desk. Deleting a desk ends the assignment; the room stays with its
   entries, where the head of accounting reaches them.
 - **Fiscal year rooms and mandates.** For each mandate the module assigns the tax advisor
@@ -84,7 +84,13 @@ made at; a finalized entry lies also in the room of its fiscal year.
   `accounting:advisor-base` at the room `accounting` (the chart of accounts). Unlinking a year or
   deleting the mandate ends that access. An advisor never reaches a draft or a desk, and no longer
   reads the mandate itself.
-- **The head of accounting** works at the room `accounting` and reaches every desk and year room.
+- **The head of accounting** (`accounting:chief`) works at the room `accounting` and reaches every
+  desk and year room.
+- **Assign the profiles for people without a room** (at the root, `profileRooms`): each right then
+  acts at the room the profile names, the room `accounting` or the root room. `accounting:clerk`
+  reads debtors and `accounting:chief` also reads carriers in the root room; assigned at the room
+  `accounting`, every right of the profile acts only there, and the head of accounting can no
+  longer link a desk's clerk or a mandate's advisor (`rights.denied`).
 - Only the module links a desk's or a fiscal year's room; anyone else gets
   `placement.end_reserved` (409).
 - The module keeps only the assignments it made itself (the kernel marks them with the origin
@@ -157,13 +163,12 @@ page.
 | `access` "Mandates and desks" | user administration | holders of `accounting:chief` | a text pointing to the views `mandates` and `desks`, from which the module assigns `accounting:advisor`, `accounting:advisor-base` and `accounting:desk` |
 | `setup` "Accounts, years and issuer" | module administration | holders of `accounting:reader` (clerks and the head of accounting included) | a text pointing to the chart of accounts, the fiscal years and the issuer; only the head of accounting changes them |
 
-The server lists the pages a caller may see (`GET /v1/ui/pages`). The browser frame of kernel
-0.12.6 does not read that list yet: it shows a header button for each page template of a module, to
-everyone who sees the module, and opens the module's first template, here `access`. So both
-buttons open `access`, and `setup` is not reachable in the frame yet. A page is only shown; every
-change is still checked against the caller's rights. The kernel's generic page "Profiles of a module" is not listed yet; it is
-meant to offer only the profiles assigned to persons (`reader`, `clerk`, `chief`), and `access` is
-its counterpart for the profiles the module assigns from data.
+The server lists the pages a caller may see (`GET /v1/ui/pages`), and the kernel's frame places them
+by level: both pages appear under **Administration** in the tree, `access` for the head of
+accounting and `setup` for every reader (tenant administrators see both). A page is only shown;
+every change is still checked against the caller's rights. The kernel's generic page "Profiles of a
+module" is not listed yet; it is meant to offer only the profiles assigned to persons (`reader`,
+`clerk`, `chief`), and `access` is its counterpart for the profiles the module assigns from data.
 
 The types bring a default view with their icon (`@defaultView`): search hits and mixed lists show
 their objects with it, and the search finds only types that have one. Each default view names the
@@ -184,15 +189,30 @@ The upgrade to 0.5.0 runs in one go per tenant: it freezes the entries finalized
 clearings (nothing left to do after 0.4.0), gives every fiscal year its room, and assigns the tax
 advisors from their mandates. A second run changes nothing. Then, by hand:
 
-1. Assign `accounting:clerk` and `accounting:chief` again at the room `accounting` (the kernel does
-   not carry them over), and a customizing module's profile that includes `accounting:clerk`, such
-   as a treasurer.
+1. Assign `accounting:clerk` and `accounting:chief` again, without a room (the kernel does not carry
+   them over), and a customizing module's profile that includes `accounting:clerk`, such as a
+   treasurer.
 2. As the head of accounting, create a desk for each clerk (and for the treasurer). The upgrade
    creates no desks.
 3. Drafts from before stay in the room `accounting`; only the head of accounting reaches them there.
 4. If the upgrade's result names several `issuers`, delete all but one as the head of accounting.
 
 See [setting up a tenant](docs/tenant-admin/README.md#moving-a-tenant-to-kernel-012-and-accounting-050).
+
+**Changes in 0.5.1.** The module needs kernel 0.12.8 or later, and its code is built against the
+kernel's interface of that version.
+
+- A tax advisor holds one assignment of `accounting:advisor-base`, which ends with their last
+  mandate. 0.5.0 did not recognise this assignment (the module's account does not read the room
+  `accounting`, where it lies), made another one on every change of a mandate and never ended them.
+  The upgrade to 0.5.1 ends the extra ones and those of advisors without a mandate.
+- Several fiscal years or desks, or a mandate with its advisor and years, can be created in one
+  order (0.5.0 failed with `order.duplicate_ref`).
+- The documentation now says to assign `accounting:clerk` and `accounting:chief` without a room;
+  assigned at the room `accounting`, the head of accounting cannot link clerks or advisors. If
+  `accounting:clerk` or `accounting:chief` (or a profile that includes them, such as a treasurer)
+  is assigned at the room `accounting`, remove that assignment and assign the profile again without
+  a room.
 
 ## Documentation
 

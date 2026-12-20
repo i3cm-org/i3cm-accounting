@@ -80,12 +80,14 @@ Rights come from the module's profiles (see [tenant-admin/README.md](tenant-admi
 at rooms and every room below. No right carries a condition, and no profile for people places,
 removes or freezes objects.
 
-- **Clerks** need two profiles: `accounting:clerk` at the room `accounting`, assigned by the tenant
-  administrator, for accounts, fiscal years, debtors, open items and clearings; and
+- **Clerks** need two profiles: `accounting:clerk`, assigned by the tenant administrator without a
+  room (its rights act at the rooms they name: `accounting`, and the root room for debtors), for
+  accounts, fiscal years, debtors, open items and clearings; and
   `accounting:desk` at the room of their desk, assigned by the module, for entries and lines.
   A clerk reaches only the entries of their own desk; `desk` alone reads no account.
-- **The head of accounting** (`accounting:chief`) works at the room `accounting` and so reaches every
-  desk room and year room below it.
+- **The head of accounting** (`accounting:chief`, assigned without a room like `clerk`) works at the
+  room `accounting` and so reaches every desk room and year room below it; they read debtors and
+  carriers in the root room.
 - **Tax advisors** get `accounting:advisor` at the room of each fiscal year their mandates cover and
   `accounting:advisor-base` (the chart of accounts) at the room `accounting` while they have a
   mandate, both assigned by the module. A finalized entry lies in its year's room; drafts never do,
@@ -196,15 +198,14 @@ The work is done in the views. Two pages serve administration
 for the head of accounting: mandates and desks, the sources of the profiles `advisor` and `desk`)
 and `setup` (module administration, for every reader: chart of accounts, fiscal years, issuer; only
 the head of accounting writes). Each page holds a short text pointing to the views, since the kernel
-offers no way to show a view inside a page. The server lists the pages (`GET /v1/ui/pages`), but the
-browser frame of kernel 0.12.6 does not read that list yet: it shows a header button for each page
-template to everyone who sees the module and opens the first template, so both buttons open
-`access`, and `setup` is not reachable there yet. The types bring a default view with their icon and
-the view they open in ([decision 0019](decisions/0019-types-bring-a-default-view.md)); the debtor
-and the issuer, which no view shows, have none. Each view names an icon per type it shows, which
-replaces the type's icon there; a view has no icon of its own, for the kernel offers no place for
-one. Each type carries an icon weight (50, the debtor 10). The module's colour start number is 11.
-The module ships no fixed colours.
+offers no way to show a view inside a page. The server lists the pages (`GET /v1/ui/pages`), and
+the kernel's frame places both under **Administration** in the tree. The types bring a default
+view with their icon and the view they open in
+([decision 0019](decisions/0019-types-bring-a-default-view.md)); the debtor and the issuer, which
+no view shows, have none. Each view names an icon per type it shows, which replaces the type's icon
+there; a view has no icon of its own, for the kernel offers no place for one. Each type carries an
+icon weight (50, the debtor 10). The module's colour start number is 11. The module ships no fixed
+colours.
 
 ## Planned
 

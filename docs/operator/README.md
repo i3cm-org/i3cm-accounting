@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- An i3cm instance with kernel 0.12.6 or later and the module `base`. This version uses
+- An i3cm instance with kernel 0.12.8 or later and the module `base`. This version uses
   assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
   rights without a room in profiles, pages per level, the module configuration type
   `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
@@ -20,7 +20,7 @@ The code is a Cargo workspace in `ops/` with two crates:
 | Crate | Content |
 |---|---|
 | `accounting-logic` | the operations and hooks in plain Rust, written against a small `Host` trait and tested without the kernel |
-| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.8.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
+| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.12.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
 
 ```sh
 cd ops
@@ -33,8 +33,8 @@ the tests, the WebAssembly build and the type check against the kernel on every 
 shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
-first line; it is not edited here. Kernel 0.12.6 still runs components built against
-`i3cm:module@0.8.0`.
+first line (`i3cm:module@0.12.0`, kernel 0.12.8). The module asks `may` only for `write`, whose
+meaning did not change.
 
 ## Package
 
@@ -51,7 +51,7 @@ version of the Cargo workspace; the kernel runs the module's `upgrade` hook when
 
 `pack.mjs` checks the icons in `i3cm/ui/icons/` and puts them into the package under
 `ui/accounting/icons/`; an icon it refuses stops the packing. Use the `typecat` and `pack.mjs` of
-kernel 0.12.6 or later.
+kernel 0.12.8 or later.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
@@ -73,26 +73,25 @@ Upgrading from a version before 0.3.0, which had no open items: entries finalize
 have open items yet. The head of accounting creates them with the operation `backfillOpenItems`,
 page by page (see [../developer/operations.md](../developer/operations.md#open-items)).
 
-**Upgrading to 0.5.0 freezes old data and sets up rooms.** The module has a hook that runs when it is activated in a
-tenant and when a newer version is brought into the tenant (version 0.4.0 is the first with it, and
-froze old data only; 0.5.0 adds rooms and assignments, so a tenant on 0.4.0 runs the hook again). In
-one go per tenant, as the module's own account `system`, it freezes every journal entry finalized before, with
-its lines and receipt, and then every clearing. From then on nobody can change them, administrators
-included. Then it creates the room of every fiscal year that has none and assigns the tax advisors
-from their mandates; it syncs only advisors who hold a mandate and ends no leftover advisor
-assignments of holders without one (coming from 0.3.0 or 0.4.0 there are none: no earlier version
-made assignments, so every assignment the module keeps carries the origin `module:accounting`). A
-second run changes
-nothing. Drafts are not touched and no desks are created:
-drafts from before stay in the room `accounting`, where the head of accounting reaches them and
-works on them. The hook sees what the module's own account reads: the objects in the rooms of the
-module. The kernel runs it after carrying over the tenant's assignments and before applying the
-placement rules, which then place finalized entries in the rooms of their fiscal years. It has the kernel's deadline for module code, 10 seconds for the whole run; a tenant with
-very many finalized entries and clearings not yet frozen may need more, and then the upgrade fails
-(`module.timeout`) and the module stays held in that tenant. Until the hook has run for the installed version, the kernel answers the
-module's operations in that tenant with `module.upgrade_pending` (409). Callers that matched on
-`accounting.finalized` or `accounting.clearing_fixed` must match on the kernel's `object.frozen`
-instead.
+**Upgrading to 0.5.0 freezes old data and sets up rooms.** The module has a hook that runs when it
+is activated in a tenant and when a newer version is brought into the tenant (version 0.4.0 is the
+first with it, and froze old data only; 0.5.0 adds rooms and assignments, so a tenant on 0.4.0 runs
+the hook again). In one go per tenant, as the module's own account `system`, it freezes every
+journal entry finalized before, with its lines and receipt, and then every clearing. From then on
+nobody can change them, administrators included. Then it creates the room of every fiscal year that
+has none and assigns the tax advisors from their mandates; it also syncs every holder of an
+advisor's assignment the module made, so it ends those of holders without a mandate and the extra
+`advisor-base` assignments 0.5.0 made (coming from 0.3.0 or 0.4.0 there are none). A second run
+changes nothing. Drafts are not touched and no desks are created: drafts from before stay in the
+room `accounting`, where the head of accounting reaches them and works on them. The hook sees what
+the module's own account reads: the objects in the rooms of the module. The kernel runs it after
+carrying over the tenant's assignments and before applying the placement rules, which then place
+finalized entries in the rooms of their fiscal years. It has the kernel's deadline for module code,
+10 seconds for the whole run; a tenant with very many finalized entries and clearings not yet frozen
+may need more, and then the upgrade fails (`module.timeout`) and the module stays held in that
+tenant. Until the hook has run for the installed version, the kernel answers the module's operations
+in that tenant with `module.upgrade_pending` (409). Callers that matched on `accounting.finalized`
+or `accounting.clearing_fixed` must match on the kernel's `object.frozen` instead.
 
 The hook also looks for issuers: the issuer is the module's configuration, of which a tenant has
 one, but data from before 0.3.0 may hold several. It deletes none and does not stop; it names them

@@ -67,10 +67,19 @@ fn ids_of(answer: &Value) -> Vec<String> {
 
 /// All objects of a type the identity reads, page by page.
 pub(crate) fn all_of(host: &dyn Host, t: &str) -> Result<Vec<String>, String> {
+    all_where(host, t, "")
+}
+
+/// All objects of a type the identity reads that match a filter expression (none: all), page by
+/// page.
+fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
     let mut out = vec![];
     let mut after: Option<String> = None;
     loop {
         let mut q = json!({ "limit": 500 });
+        if !filter.is_empty() {
+            q["where"] = json!(filter);
+        }
         if let Some(a) = &after {
             q["after"] = json!(a);
         }
@@ -103,7 +112,17 @@ struct Held {
 
 /// The assignments the module made to `holder` of the profiles given (names), through the holder's
 /// end `assignments`.
-fn held(sys: &dyn Host, holder: &str, profiles: &[&str]) -> Result<Vec<Held>, String> {
+///
+/// The kernel names in an object's `rooms` only the rooms the identity reads. The carrier reads the
+/// rooms below `accounting` (those of desks and years), not the room `accounting` itself, so an
+/// assignment of `advisor-base`, which the module makes only there, shows no room: it is taken as
+/// one at `main_room`. Any other assignment without a readable room is passed over.
+fn held(
+    sys: &dyn Host,
+    holder: &str,
+    profiles: &[&str],
+    main_room: Option<&str>,
+) -> Result<Vec<Held>, String> {
     let Ok(view) = sys.get(holder) else {
         return Ok(vec![]);
     };
@@ -116,14 +135,18 @@ fn held(sys: &dyn Host, holder: &str, profiles: &[&str]) -> Result<Vec<Held>, St
         if attrs.get("origin").and_then(Value::as_str) != Some(ORIGIN) {
             continue;
         }
-        let (Some(profile), Some(room)) = (
-            attrs
-                .get("profile")
-                .and_then(Value::as_str)
-                .map(String::from),
-            room_of(&aview),
-        ) else {
+        let Some(profile) = attrs
+            .get("profile")
+            .and_then(Value::as_str)
+            .map(String::from)
+        else {
             continue;
+        };
+        let room = match (room_of(&aview), main_room) {
+            (Some(room), _) => room,
+            (None, Some(main)) if profile == P_ADVISOR_BASE => main.to_string(),
+            // e.g. `advisor` at the room of a deleted year, which is no longer readable: skipped
+            (None, _) => continue,
         };
         if profiles.contains(&profile.as_str()) {
             out.push(Held {
@@ -147,7 +170,7 @@ struct Changes {
 impl Changes {
     /// A new assignment (`profileRooms = false`) of the profile (name) to `holder` at `room` (id).
     fn assign(&mut self, room: &str, profile: &str, holder: &str) {
-        let local = format!("a{}", self.assigned.len());
+        let local = local_name("assignment", &format!("{holder}:{profile}:{room}"));
         self.ops.extend([
             json!({ "op": "create", "ref": local, "room": room,
                 "types": { ASSIGNMENT: { "profile": profile, "profileRooms": false } } }),
@@ -191,6 +214,22 @@ impl Changes {
     }
 }
 
+/// The local name of an object a hook creates, from what it is (`kind`) and what makes it unique
+/// (`key`: the object a room is for; holder, profile and room of an assignment).
+///
+/// The kernel keeps one set of local names for a whole order, the orders of its hooks included, so a
+/// hook that runs twice in one order (two desks or years created in one order, or a mandate with its
+/// advisor and years) must not reuse a name. A name made from ids differs between the objects of one
+/// order.
+///
+/// Limit: an object created, deleted and created again in one order gets the same name twice, for
+/// example the assignment of a desk's clerk who is linked, unlinked and linked again; the kernel
+/// then refuses the order with `order.duplicate_ref`. Once the kernel keeps local names per call of
+/// `order`, fixed names are enough again and the limit goes.
+pub(crate) fn local_name(kind: &str, key: &str) -> String {
+    format!("{kind}:{key}")
+}
+
 fn name_of(view: &Value, t: &str, attr: &str) -> String {
     match part(view, t).and_then(|p| p.get(attr)) {
         Some(Value::String(s)) => s.clone(),
@@ -222,10 +261,11 @@ fn ensure_room(
         return Ok((room, false));
     }
     let parent = module_room(sys, parent)?;
+    let local = local_name("room", id);
     let out = sys.order(&Value::Array(
-        room_ops("room", &parent, name, reference, id).to_vec(),
+        room_ops(&local, &parent, name, reference, id).to_vec(),
     ))?;
-    let room = out["room"].as_str().unwrap_or_default().to_string();
+    let room = out[&local].as_str().unwrap_or_default().to_string();
     Ok((room, true))
 }
 
@@ -273,7 +313,7 @@ fn sync_clerk(sys: &dyn Host, clerk: &str, changes: &mut Changes) -> Result<(), 
             }
         }
     }
-    let have = held(sys, clerk, &[P_DESK])?;
+    let have = held(sys, clerk, &[P_DESK], None)?;
     changes.reconcile(&have, P_DESK, clerk, &want);
     Ok(())
 }
@@ -306,7 +346,7 @@ fn sync_advisor(
             }
         }
     }
-    let have = held(sys, advisor, &[P_ADVISOR, P_ADVISOR_BASE])?;
+    let have = held(sys, advisor, &[P_ADVISOR, P_ADVISOR_BASE], Some(main_room))?;
     changes.reconcile(&have, P_ADVISOR, advisor, &rooms);
     let base: BTreeSet<String> = if mandates > 0 {
         BTreeSet::from([main_room.to_string()])
@@ -329,6 +369,23 @@ fn sync_advisors(sys: &dyn Host, advisors: &BTreeSet<String>) -> Result<Changes,
     }
     changes.write(sys)?;
     Ok(changes)
+}
+
+/// The holders of the advisors' assignments the module made, as the carrier reads them.
+fn advisor_holders(sys: &dyn Host) -> Result<BTreeSet<String>, String> {
+    let filter = format!("profile = '{P_ADVISOR}' or profile = '{P_ADVISOR_BASE}'");
+    let mut holders = BTreeSet::new();
+    for a in all_where(sys, ASSIGNMENT, &filter)? {
+        let Ok(view) = sys.get(&a) else { continue };
+        let made_here = part(&view, ASSIGNMENT)
+            .and_then(|p| p.get("origin"))
+            .and_then(Value::as_str)
+            == Some(ORIGIN);
+        if made_here {
+            holders.extend(first_end(&view, "holder"));
+        }
+    }
+    Ok(holders)
 }
 
 /// The advisors of the mandates given (ids), as the carrier reads them.
@@ -434,8 +491,8 @@ pub fn sync_mandate(host: &dyn Host, params: &Value) -> Result<Value, String> {
 pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
     let mut ops = vec![];
     let mut parent: Option<String> = None;
-    for (i, y) in all_of(sys, YEAR)?.iter().enumerate() {
-        let Ok(view) = sys.get(y) else { continue };
+    for y in all_of(sys, YEAR)? {
+        let Ok(view) = sys.get(&y) else { continue };
         if part(&view, YEAR).is_none() || first_end(&view, "room").is_some() {
             continue;
         }
@@ -443,11 +500,11 @@ pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
             parent = Some(module_room(sys, YEARS_ROOM)?);
         }
         ops.extend(room_ops(
-            &format!("room{i}"),
+            &local_name("room", &y),
             parent.as_deref().unwrap_or_default(),
             &name_of(&view, YEAR, "year"),
             "accounting:FiscalYear.room",
-            y,
+            &y,
         ));
     }
     let year_rooms = ops.len() / 2;
@@ -455,7 +512,11 @@ pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
         sys.order(&Value::Array(ops))?;
     }
     let mandates = all_of(sys, MANDATE)?;
-    let changes = sync_advisors(sys, &advisors_of(sys, &mandates))?;
+    let mut advisors = advisors_of(sys, &mandates);
+    // also who still holds an advisor's assignment without a mandate, and duplicates of
+    // `advisor-base` that versions before 0.5.1 made on every sync: the sync ends them
+    advisors.extend(advisor_holders(sys)?);
+    let changes = sync_advisors(sys, &advisors)?;
     Ok(json!({
         "yearRooms": year_rooms,
         "assigned": changes.assigned.len(),
