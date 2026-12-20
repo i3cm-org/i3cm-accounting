@@ -38,9 +38,8 @@ under `accounting-page-<name>` in the texts:
 The module declares no `work` page: its work is done in the views. The pages hold a short text that
 says where the data is kept and points to the views `mandates`, `desks`, `accounts` and `journal`:
 the kernel offers no way to show a view inside a page. The server lists the pages
-(`GET /v1/ui/pages`); the browser frame of kernel 0.12.6 does not read that list yet: it shows a
-header button for each page template to everyone who sees the module and opens the module's first
-template, so both buttons open `access`, and `setup` is not reachable there yet.
+(`GET /v1/ui/pages`), and the kernel's frame places them by level: both under **Administration**
+in the tree, `access` for the head of accounting and `setup` for every reader.
 
 ## Icons and colours
 

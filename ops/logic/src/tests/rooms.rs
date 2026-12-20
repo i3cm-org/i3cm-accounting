@@ -285,6 +285,12 @@ impl World {
     }
 }
 
+/// Can the carrier read the object? Not an assignment that lies only in the root room (the carrier
+/// reads assignments in `accounting` and below); everything else here it reads.
+fn readable(view: &Value) -> bool {
+    part(view, ASSIGNMENT).is_none() || view["rooms"] != json!(["root"])
+}
+
 /// A handle on the world; `read_only` as the kernel gives a `before` hook.
 struct Hand<'a> {
     world: &'a World,
@@ -297,6 +303,9 @@ impl Host for Hand<'_> {
     /// here reads (the carrier reads only the rooms below it).
     fn get(&self, id: &str) -> Result<Value, String> {
         let mut v = self.world.view(id).ok_or_else(not_found)?;
+        if !readable(&v) {
+            return Err(not_found());
+        }
         if let Some(rooms) = v["rooms"].as_array_mut() {
             rooms.retain(|r| r != R_MAIN);
         }
@@ -329,7 +338,19 @@ impl Host for Hand<'_> {
         Ok(true)
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
-        Ok(self.world.find(t, filter))
+        let mut v = self.world.find(t, filter);
+        let keep = |x: &Value| {
+            x["id"]
+                .as_str()
+                .and_then(|id| self.world.view(id))
+                .is_some_and(|o| readable(&o))
+        };
+        if let Some(a) = v.as_array_mut() {
+            a.retain(keep);
+        } else if let Some(a) = v["items"].as_array_mut() {
+            a.retain(keep);
+        }
+        Ok(v)
     }
     fn rooms(&self) -> Result<Value, String> {
         Ok(
@@ -955,4 +976,39 @@ fn the_test_kernel_refuses_a_local_name_used_twice_in_one_order() {
     assert_eq!(error_id(&e), "order.duplicate_ref");
     hand.order(&create).unwrap();
     hand.order(&create).unwrap();
+}
+
+#[test]
+fn a_clerk_linked_unlinked_and_linked_again_in_one_order_repeats_a_name() {
+    // the limit of names made from ids: the desk's assignment is created twice with the same name;
+    // the kernel refuses the order until it keeps local names per call of `order`
+    let w = books();
+    add_desk(&w, "d1", "Front desk", "clerk1");
+    run(&w, sync_desk, &hook("create", DESK, "d1")).unwrap();
+    w.unlink("accounting:Desk.clerk", "d1", "clerk1");
+    run(&w, sync_desk, &json!({ "phase": "after", "on": "unlink", "type": DESK, "id": "d1", "end": "clerk", "other": "clerk1" })).unwrap();
+    let e = w.in_one_order(|| {
+        w.link("accounting:Desk.clerk", "d1", "clerk1");
+        run(&w, sync_desk, &hook("link", DESK, "d1")).unwrap();
+        w.unlink("accounting:Desk.clerk", "d1", "clerk1");
+        run(&w, sync_desk, &json!({ "phase": "after", "on": "unlink", "type": DESK, "id": "d1", "end": "clerk", "other": "clerk1" })).unwrap();
+        w.link("accounting:Desk.clerk", "d1", "clerk1");
+        run(&w, sync_desk, &hook("link", DESK, "d1")).unwrap_err()
+    });
+    assert_eq!(error_id(&e), "order.duplicate_ref");
+}
+
+#[test]
+fn upgrade_passes_over_assignments_the_carrier_cannot_read() {
+    // an `advisor-base` assignment in the root room: neither the query nor the holder's end shows it
+    let w = books();
+    module_assignment(&w, "in-root", P_ADVISOR_BASE, "adv2", "root");
+    let host = Hand {
+        world: &w,
+        system: true,
+        read_only: false,
+    };
+    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    assert_eq!(out["ended"], 0);
+    assert!(w.view("in-root").is_some());
 }

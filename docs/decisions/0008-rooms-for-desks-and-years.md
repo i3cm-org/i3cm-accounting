@@ -45,3 +45,7 @@ of existing fiscal years but no desks. The interim of
 
 Note (2026-12-16): shipped with version 0.5.0, not 0.4.0. Version 0.4.0 brought only the freezing of
 finalized entries and clearings; rooms, desks and assignments came with 0.5.0.
+
+Note (2026-12-20): `accounting:clerk` and `accounting:chief` are assigned without a room, so that
+their rights on debtors and carriers in the root room act; assigned at the room `accounting`, every
+right acts only there.

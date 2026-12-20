@@ -163,13 +163,12 @@ page.
 | `access` "Mandates and desks" | user administration | holders of `accounting:chief` | a text pointing to the views `mandates` and `desks`, from which the module assigns `accounting:advisor`, `accounting:advisor-base` and `accounting:desk` |
 | `setup` "Accounts, years and issuer" | module administration | holders of `accounting:reader` (clerks and the head of accounting included) | a text pointing to the chart of accounts, the fiscal years and the issuer; only the head of accounting changes them |
 
-The server lists the pages a caller may see (`GET /v1/ui/pages`). The browser frame of kernel
-0.12.6 does not read that list yet: it shows a header button for each page template of a module, to
-everyone who sees the module, and opens the module's first template, here `access`. So both
-buttons open `access`, and `setup` is not reachable in the frame yet. A page is only shown; every
-change is still checked against the caller's rights. The kernel's generic page "Profiles of a module" is not listed yet; it is
-meant to offer only the profiles assigned to persons (`reader`, `clerk`, `chief`), and `access` is
-its counterpart for the profiles the module assigns from data.
+The server lists the pages a caller may see (`GET /v1/ui/pages`), and the kernel's frame places them
+by level: both pages appear under **Administration** in the tree, `access` for the head of
+accounting and `setup` for every reader (tenant administrators see both). A page is only shown;
+every change is still checked against the caller's rights. The kernel's generic page "Profiles of a
+module" is not listed yet; it is meant to offer only the profiles assigned to persons (`reader`,
+`clerk`, `chief`), and `access` is its counterpart for the profiles the module assigns from data.
 
 The types bring a default view with their icon (`@defaultView`): search hits and mixed lists show
 their objects with it, and the search finds only types that have one. Each default view names the
@@ -210,7 +209,10 @@ kernel's interface of that version.
 - Several fiscal years or desks, or a mandate with its advisor and years, can be created in one
   order (0.5.0 failed with `order.duplicate_ref`).
 - The documentation now says to assign `accounting:clerk` and `accounting:chief` without a room;
-  assigned at the room `accounting`, the head of accounting cannot link clerks or advisors.
+  assigned at the room `accounting`, the head of accounting cannot link clerks or advisors. If
+  `accounting:clerk` or `accounting:chief` (or a profile that includes them, such as a treasurer)
+  is assigned at the room `accounting`, remove that assignment and assign the profile again without
+  a room.
 
 ## Documentation
 

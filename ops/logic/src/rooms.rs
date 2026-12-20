@@ -145,6 +145,7 @@ fn held(
         let room = match (room_of(&aview), main_room) {
             (Some(room), _) => room,
             (None, Some(main)) if profile == P_ADVISOR_BASE => main.to_string(),
+            // e.g. `advisor` at the room of a deleted year, which is no longer readable: skipped
             (None, _) => continue,
         };
         if profiles.contains(&profile.as_str()) {
@@ -219,7 +220,12 @@ impl Changes {
 /// The kernel keeps one set of local names for a whole order, the orders of its hooks included, so a
 /// hook that runs twice in one order (two desks or years created in one order, or a mandate with its
 /// advisor and years) must not reuse a name. A name made from ids differs between the objects of one
-/// order. Once the kernel keeps local names per call of `order`, fixed names are enough again.
+/// order.
+///
+/// Limit: an object created, deleted and created again in one order gets the same name twice, for
+/// example the assignment of a desk's clerk who is linked, unlinked and linked again; the kernel
+/// then refuses the order with `order.duplicate_ref`. Once the kernel keeps local names per call of
+/// `order`, fixed names are enough again and the limit goes.
 pub(crate) fn local_name(kind: &str, key: &str) -> String {
     format!("{kind}:{key}")
 }

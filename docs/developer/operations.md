@@ -189,9 +189,14 @@ reads the rooms below `accounting`, not the room `accounting` itself, so an assi
 another one on every run and never ended them.)
 
 The local names the hooks give the objects they create are made from ids (the year or desk of a
-room; holder, profile and room of an assignment), because the kernel keeps one set of local names
-for an order and the orders of its hooks: so one order may create several fiscal years or desks, or
-a mandate with its advisor and years, and each run of a hook names its objects apart.
+room; holder, profile and room of an assignment; an open item is named from its line, a clearing
+from item, line and the number of the item's clearings so far), because the kernel keeps one set of
+local names for an order and the orders of its hooks. So one order may create several fiscal years
+or desks, or a mandate with its advisor and years. One limit remains: an object created, deleted and
+created again in one order gets the same name twice (for example the assignment of a desk's clerk
+who is linked, unlinked and linked again), and the kernel refuses that order with
+`order.duplicate_ref`; make such changes in separate orders. The limit goes once the kernel keeps
+local names per call of `order`.
 
 An agent a person invited normally holds no profile of this module: profiles meant for people
 (`assign: "person"`) and the assignments module code made are never copied to it, so it gets

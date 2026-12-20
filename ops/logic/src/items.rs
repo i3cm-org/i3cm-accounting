@@ -482,8 +482,12 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(date) = param(params, "date") {
         values["date"] = json!(date);
     }
-    // a name from item and line: the local names of an order are shared with what else it calls
-    let c = crate::rooms::local_name("clearing", &format!("{item}:{line}"));
+    // a name from item, line and the number of the item's clearings so far: the local names of an
+    // order are shared with what else it calls, and one order may clear the same pair twice (a
+    // part and the rest, or a reversal); the clearing made first is already at the item then
+    let view = host.get(item).map_err(|_| not_an_item(item))?;
+    let n = end_of(host, &view, item, "clearings")?.len();
+    let c = crate::rooms::local_name("clearing", &format!("{item}:{line}:{n}"));
     let created = host.order(&json!([
         { "op": "create", "ref": c, "room": room, "types": { CLEARING: values } },
         { "op": "link", "reference": "accounting:Clearing.item", "from": c, "to": item },

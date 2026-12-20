@@ -12,8 +12,8 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer", "base:ModuleConfig"], room: "accounting" } ] },
   /**
    * The base profile of a clerk, assigned without a room so each right acts at the room it names:
-   * accounts, fiscal years, debtors, open items and clearings. Entries are booked at a desk: a clerk also needs a desk, where the module
-   * assigns the profile `desk`.
+   * accounts, fiscal years, debtors, open items and clearings. Entries are booked at a desk: a
+   * clerk also needs a desk, where the module assigns the profile `desk`.
    */
   { name: "clerk", assign: "person", includes: ["accounting:reader"], rights: [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */

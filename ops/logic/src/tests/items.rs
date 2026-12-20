@@ -641,3 +641,31 @@ fn a_clearing_in_fractions_of_a_cent_is_refused_on_the_end_state() {
         "accounting.bad_clearing"
     );
 }
+
+#[test]
+fn clearing_the_same_pair_twice_in_one_order_names_the_clearings_apart() {
+    let mut f = with_item(&[], "119.00", "open");
+    clear(
+        &f,
+        &json!({ "item": "oi", "line": "p2", "amount": "20.00" }),
+    )
+    .unwrap();
+    let first = f.orders.borrow()[0][0]["ref"].clone();
+    // the kernel applies the first clearing in the open order: the item now shows it
+    f.objects.insert(
+        "c-first".into(),
+        obj(
+            CLEARING,
+            json!({ "amount": eur("20.00") }),
+            json!({ "item": ["oi"], "by": ["p2"] }),
+        ),
+    );
+    f.objects.get_mut("oi").unwrap()["references"]["clearings"] = json!(["c-first"]);
+    clear(
+        &f,
+        &json!({ "item": "oi", "line": "p2", "amount": "10.00" }),
+    )
+    .unwrap();
+    let second = f.orders.borrow()[1][0]["ref"].clone();
+    assert_ne!(first, second);
+}
