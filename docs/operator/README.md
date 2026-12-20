@@ -34,7 +34,10 @@ shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
 first line (`i3cm:module@0.12.0`, kernel 0.12.8). The module asks `may` only for `write`, whose
-meaning did not change.
+meaning did not change. The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
+`kernel-ref` is `v<minKernel>`, the kernel checkout is at that tag, the copy's header comment names
+that tag, and the copy from its `package` line on equals `wit/module.wit` of the kernel at that tag.
+When `minKernel` rises, update the copy, its header comment and `kernel-ref` together.
 
 ## Package
 
@@ -98,6 +101,8 @@ one, but data from before 0.3.0 may hold several. It deletes none and does not s
 in its result under `issuers`, and the head of accounting deletes all but one. The hook writes
 nothing for the issuer. The kernel does not enforce one issuer in such a tenant: the server starts
 and warns at every start, naming the tenant and the type, until all but one are deleted.
+
+From 0.5.1 to 0.5.2 the hook finds everything in place and writes nothing.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds

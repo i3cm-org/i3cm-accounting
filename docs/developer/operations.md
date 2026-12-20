@@ -198,6 +198,13 @@ who is linked, unlinked and linked again), and the kernel refuses that order wit
 `order.duplicate_ref`; make such changes in separate orders. The limit goes once the kernel keeps
 local names per call of `order`.
 
+A known limit of the clearing's name: `clear` counts the item's clearings with the rights of the
+caller, so the count holds only the clearings the caller can read. A caller who cannot read all
+clearings of an open item may get a name that another clearing of the same order already carries,
+and the kernel refuses the order with `order.duplicate_ref`. Clerks and the head of accounting read
+all clearings, so their orders are not affected; other callers avoid the limit by making the
+clearings of one open item in separate orders.
+
 An agent a person invited normally holds no profile of this module: profiles meant for people
 (`assign: "person"`) and the assignments module code made are never copied to it, so it gets
 `rights.denied`. If a tenant administrator assigned it such a profile by hand, it works with it,

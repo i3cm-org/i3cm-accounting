@@ -484,7 +484,10 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     // a name from item, line and the number of the item's clearings so far: the local names of an
     // order are shared with what else it calls, and one order may clear the same pair twice (a
-    // part and the rest, or a reversal); the clearing made first is already at the item then
+    // part and the rest, or a reversal); the clearing made first is already at the item then.
+    // Known limit: the count holds only the clearings the caller can read; a caller who cannot
+    // read all clearings of the item may repeat a name of the same order, and the kernel refuses
+    // the order (`order.duplicate_ref`). Clerks and the head of accounting read all clearings.
     let view = host.get(item).map_err(|_| not_an_item(item))?;
     let n = end_of(host, &view, item, "clearings")?.len();
     let c = crate::rooms::local_name("clearing", &format!("{item}:{line}:{n}"));
