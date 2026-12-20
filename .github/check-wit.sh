@@ -2,11 +2,15 @@
 # Checks that the module's copy of the kernel's WIT (ops/wit/module.wit) belongs to the kernel the
 # module declares:
 #   1. kernel-ref in .github/workflows/ci.yml is v<minKernel> from i3cm/module.ts;
-#   2. the kernel checkout (default .i3cm-kernel, where the shared CI puts it) is at that ref;
+#   2. the kernel checkout is a git checkout that has the tag <kernel-ref>, and its HEAD is the
+#      commit of that tag (a missing tag fails the check);
 #   3. the copy names that tag in its header comment, and from its `package i3cm:module@…` line on
 #      it equals the kernel's wit/module.wit (same package line, same interface).
-# Run from the repository root; CI runs it as the lint command, after the kernel checkout.
-# Usage: sh .github/check-wit.sh [kernel-checkout]
+# CI runs it as the lint command of the shared push workflow of i3cm-org/.github, from the
+# repository root. That workflow checks out the kernel repository at kernel-ref (a tag fetch with
+# depth 1, which keeps the tag) into .i3cm-kernel before the lint step, also when typecat is off;
+# it names that path in no variable or input, so it is the default here.
+# Usage: sh .github/check-wit.sh [kernel-checkout]   (default .i3cm-kernel)
 set -eu
 
 kernel=${1:-.i3cm-kernel}
@@ -21,12 +25,12 @@ ref=$(sed -n 's/^ *kernel-ref: *\([^ #]*\).*/\1/p' .github/workflows/ci.yml)
 [ "$ref" = "v$min" ] || fail "kernel-ref is '$ref' but minKernel is '$min' (expected kernel-ref v$min)"
 
 [ -f "$upstream" ] || fail "no $upstream (kernel checkout missing)"
-if tag=$(git -C "$kernel" rev-parse -q --verify "refs/tags/$ref^{commit}" 2>/dev/null); then
-  head=$(git -C "$kernel" rev-parse HEAD)
-  [ "$tag" = "$head" ] || fail "kernel checkout $kernel is at $head, not at $ref ($tag)"
-fi
+tag=$(git -C "$kernel" rev-parse -q --verify "refs/tags/$ref^{commit}" 2>/dev/null) ||
+  fail "kernel checkout $kernel has no tag $ref"
+head=$(git -C "$kernel" rev-parse HEAD)
+[ "$tag" = "$head" ] || fail "kernel checkout $kernel is at $head, not at $ref ($tag)"
 
-grep -q "at tag $ref " "$copy" || fail "header comment of $copy does not name kernel tag $ref"
+grep -Fq "at tag $ref " "$copy" || fail "header comment of $copy does not name kernel tag $ref"
 pkg_copy=$(grep -m 1 '^package i3cm:module@' "$copy" || true)
 pkg_kernel=$(grep -m 1 '^package i3cm:module@' "$upstream" || true)
 [ -n "$pkg_kernel" ] || fail "no package line in $upstream"
