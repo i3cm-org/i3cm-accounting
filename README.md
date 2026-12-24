@@ -231,10 +231,13 @@ names, desk names, and the document number and text of entries are in the full-t
 rebuilds the index of the module's types in the background after the upgrade. No data changes.
 
 **Changes in 0.6.0.** The module needs kernel 0.13. The checks at the end of an order run once per type
-(phase `transaction`) instead of once per object. They now also refuse deleting a line of a draft in
-a closed fiscal year, moving a draft into or out of one, and changing an entry the module cannot read
-(`accounting.not_checkable`; [decision 0021](docs/decisions/0021-checks-once-per-order.md)). No data
-changes.
+(phase `transaction`) instead of once per object ([decision
+0021](docs/decisions/0021-checks-once-per-order.md)). No data changes. Newly refused:
+
+- in a closed fiscal year, deleting a line of a draft, changing its receipt or debtor, and moving a
+  draft into or out of the year (`accounting.year_closed`);
+- creating or changing an entry the module's account cannot read, outside the rooms of the module or
+  hidden (`accounting.not_checkable`).
 
 ## Documentation
 
