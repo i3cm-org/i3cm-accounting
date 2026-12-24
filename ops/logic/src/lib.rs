@@ -13,6 +13,7 @@
 //! (`rooms`).
 
 pub mod freeze;
+pub mod guard;
 pub mod invoice;
 pub mod items;
 pub mod money;

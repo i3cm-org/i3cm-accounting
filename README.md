@@ -222,6 +222,13 @@ item may make the kernel refuse an order that clears the item twice with the sam
 [operations](docs/developer/operations.md)). The CI checks that `ops/wit/module.wit` is the
 interface file of the kernel named by `minKernel`.
 
+**Changes in 0.5.3.** The module itself refuses to delete finalized entries, clearings, open items,
+accounts with journal lines and fiscal years with entries (`accounting.not_deletable`, 409; see
+[operations](docs/developer/operations.md#what-is-never-deleted)). Until now only the kernel's freeze
+and its rules on references stood in the way. Drafts are deleted as before. Account numbers and
+names, desk names, and the document number and text of entries are in the full-text search; the kernel
+rebuilds the index of the module's types in the background after the upgrade. No data changes.
+
 ## Documentation
 
 The reference documentation is in [docs/](docs/README.md):

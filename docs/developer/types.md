@@ -9,10 +9,10 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 
 | Type | Attributes | References (opposite end) |
 |---|---|---|
-| `accounting:Account` | `number` (string, unique, indexed), `name` (string, indexed), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
+| `accounting:Account` | `number` (string, unique, indexed, searchable), `name` (string, indexed, searchable), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
 | `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | `room` → `base:Room` (`fiscalYear`, 0..1; required, linked by the module) |
-| `accounting:Desk` | `name` (string, indexed) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
-| `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed), `text?` (string), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`) |
+| `accounting:Desk` | `name` (string, indexed, searchable) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
+| `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`) |
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |

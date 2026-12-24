@@ -1,6 +1,7 @@
 use super::*;
 
 mod freeze;
+mod guard;
 mod invoice;
 mod items;
 mod rooms;

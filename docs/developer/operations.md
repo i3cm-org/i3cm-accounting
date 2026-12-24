@@ -56,6 +56,29 @@ Corrections are made by a reversing entry.
 | `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
 | `accounting.not_sealable` | 409 | the module's account cannot read the finalized entry it is to freeze |
 
+## What is never deleted
+
+Freezing keeps an object from being changed. That the books stay whole is a rule of this module, so
+it checks deletions itself, whatever the kernel allows for frozen objects. `guardDelete` runs before
+an entry, a clearing, an open item, an account or a fiscal year is deleted (or its type detached),
+for every identity, administrators included, and reads as the module's account `ledger`:
+
+| Object | Deleted |
+|---|---|
+| `JournalEntry` | only as a draft; a finalized entry is corrected with a reversing entry |
+| `Clearing` | never; a clearing with the negative amount takes it back |
+| `OpenItem` | never; it is settled with a clearing |
+| `Account` | only without journal lines; set `active` to false instead |
+| `FiscalYear` | only without entries, drafts included |
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.not_deletable` | 409 | one of the objects above is to be deleted although it must stay (`params.id`, `params.type`) |
+
+The kernel checks a frozen object first where it refuses deleting it, so callers may get
+`object.frozen` instead. If the account `ledger` cannot read the object, the order is refused with
+the kernel's error.
+
 ## Checks at the end of an order
 
 `checkEntry` runs once at the end of an order (phase `commit`) for every entry that was

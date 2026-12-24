@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.5.2", minKernel: "0.12.8" };
+export const module = { name: "accounting", requires: ["base"], version: "0.5.3", minKernel: "0.12.8" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -139,6 +139,7 @@ export const operations: OperationDef[] = [
   { name: "checkClearing", impersonates: ["ledger"], hookOnly: true },
   { name: "checkItem", impersonates: ["ledger"], hookOnly: true },
   { name: "backfillOpenItems", impersonates: ["ledger"] },
+  { name: "guardDelete", impersonates: ["ledger"], hookOnly: true },
 ];
 export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", on: "create", phase: "commit", op: "checkEntry" },
@@ -170,6 +171,12 @@ export const hooks: HookDef[] = [
   { type: "accounting:OpenItem", on: "unlink", end: "debtor", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "link", end: "line", phase: "commit", op: "checkItem" },
   { type: "accounting:OpenItem", on: "unlink", end: "line", phase: "commit", op: "checkItem" },
+  /* the books stay whole whatever the kernel allows for frozen objects */
+  { type: "accounting:JournalEntry", on: "delete", phase: "before", op: "guardDelete" },
+  { type: "accounting:Clearing", on: "delete", phase: "before", op: "guardDelete" },
+  { type: "accounting:OpenItem", on: "delete", phase: "before", op: "guardDelete" },
+  { type: "accounting:Account", on: "delete", phase: "before", op: "guardDelete" },
+  { type: "accounting:FiscalYear", on: "delete", phase: "before", op: "guardDelete" },
   { on: "activate", op: "upgrade" },
   { on: "upgrade", op: "upgrade" },
 ];
