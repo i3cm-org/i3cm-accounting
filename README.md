@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.12.8 or later and only the module `base`. It uses assignments as
+The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.1) or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,

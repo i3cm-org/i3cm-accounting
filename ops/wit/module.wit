@@ -1,4 +1,4 @@
-// Copy of wit/module.wit from i3cm-org/i3cm-base at tag v0.12.8 (commit a50a5a0, interface i3cm:module@0.12.0).
+// Copy of wit/module.wit from i3cm-org/i3cm-base at tag v0.13.0-alpha.1 (commit 8276f94, interface i3cm:module@0.12.0).
 // Kept as a copy until the kernel publishes this interface as a package; do not edit here.
 
 package i3cm:module@0.12.0;

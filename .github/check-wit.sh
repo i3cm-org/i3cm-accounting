@@ -1,7 +1,9 @@
 #!/bin/sh
 # Checks that the module's copy of the kernel's WIT (ops/wit/module.wit) belongs to the kernel the
 # module declares:
-#   1. kernel-ref in .github/workflows/ci.yml is v<minKernel> from i3cm/module.ts;
+#   1. kernel-ref in .github/workflows/ci.yml is v<minKernel> from i3cm/module.ts, or a pre-release of
+#      it (v<minKernel>-…): minKernel names no pre-release, and a pre-release kernel counts as its
+#      release;
 #   2. the kernel checkout is a git checkout that has the tag <kernel-ref>, and its HEAD is the
 #      commit of that tag (a missing tag fails the check);
 #   3. the copy names that tag in its header comment, and from its `package i3cm:module@…` line on
@@ -22,7 +24,10 @@ min=$(sed -n 's/.*minKernel: *"\([^"]*\)".*/\1/p' i3cm/module.ts)
 [ "$(printf '%s\n' "$min" | grep -c .)" = 1 ] || fail "expected exactly one minKernel in i3cm/module.ts"
 ref=$(sed -n 's/^ *kernel-ref: *\([^ #]*\).*/\1/p' .github/workflows/ci.yml)
 [ "$(printf '%s\n' "$ref" | grep -c .)" = 1 ] || fail "expected exactly one kernel-ref in .github/workflows/ci.yml"
-[ "$ref" = "v$min" ] || fail "kernel-ref is '$ref' but minKernel is '$min' (expected kernel-ref v$min)"
+case $ref in
+  "v$min" | "v$min"-*) ;;
+  *) fail "kernel-ref is '$ref' but minKernel is '$min' (expected kernel-ref v$min or a pre-release of it)" ;;
+esac
 
 [ -f "$upstream" ] || fail "no $upstream (kernel checkout missing)"
 tag=$(git -C "$kernel" rev-parse -q --verify "refs/tags/$ref^{commit}" 2>/dev/null) ||
