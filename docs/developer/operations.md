@@ -88,7 +88,7 @@ Three hooks of phase `transaction` check the end state of an order: `checkEntry`
 caller cannot read is never left out, and skip objects the order deleted. An entry `ledger` cannot
 read (outside the rooms of the module, or hidden) is refused with `accounting.not_checkable`.
 
-`checkEntry` gets every entry that was created or updated, or whose lines were created, changed,
+`checkEntry` gets every entry that was created or updated, got a new receipt, or whose lines were created, changed,
 deleted or moved to or from it (kind `part`; the entry then also gets a new version). An entry that
 was only frozen is checked for its status alone (see above):
 
@@ -99,8 +99,12 @@ was only frozen is checked for its status alone (see above):
 | `accounting.unbalanced` | 422 | a finalized entry has fewer than two lines, or debit and credit differ in a currency; `params.difference` gives debit minus credit per currency |
 | `accounting.bad_line` | 422 | a line of a finalized entry has no side (`debit` or `credit`), no amount or no currency, or its amount is not a plain decimal number (e.g. `abc`, `1e3`), has more than 12 decimal places or more than 24 integer digits; `params.reason` says which |
 
-`guardYear` runs before an entry is linked to or unlinked from its fiscal year and refuses with
-`accounting.year_closed` if that year is closed, so no draft moves into or out of a closed year.
+`guardYear` runs before an entry is linked to or unlinked from its fiscal year or its debtor and
+refuses with `accounting.year_closed` if the year is closed, so no draft moves into or out of a closed
+year and none in it changes its debtor. Links other objects hold to an entry stay free.
+
+Limit: all module code of an order shares the kernel's 10 seconds, so one order takes only so many
+entries; split larger amounts into several orders.
 
 Drafts are not checked for balance. Amounts are summed exactly as decimal numbers
 (12 decimal places), never as floating point, and separately per currency.

@@ -69,8 +69,14 @@ fn checked_sum(a: i128, b: i128) -> Result<i128, String> {
     a.checked_add(b).ok_or_else(too_large)
 }
 
-/// The open items a finalized entry is missing, created as the carrier. Returns how many.
-fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
+/// The accounts with open items. A query, not `get` per account (see `closed_years`).
+fn item_accounts(sys: &dyn Host) -> Result<Vec<String>, String> {
+    crate::freeze::all(sys, ACCOUNT, "openItems = true")
+}
+
+/// The open items a finalized entry is missing on one of `accounts`, created as the carrier. Returns
+/// how many.
+fn open_items_for(sys: &dyn Host, entry: &str, accounts: &[String]) -> Result<usize, String> {
     let Ok(view) = sys.get(entry) else {
         return Ok(0);
     };
@@ -108,12 +114,7 @@ fn open_items_for(sys: &dyn Host, entry: &str) -> Result<usize, String> {
         let Some(account) = first_end(&lview, "account") else {
             continue;
         };
-        let aview = sys.get(&account)?;
-        if part(&aview, ACCOUNT)
-            .and_then(|a| a.get("openItems"))
-            .and_then(Value::as_bool)
-            != Some(true)
-        {
+        if !accounts.contains(&account) {
             continue;
         }
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);
@@ -145,7 +146,7 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
         return Ok(json!({ "created": 0 }));
     };
     let sys = host.ledger()?;
-    Ok(json!({ "created": open_items_for(sys.as_ref(), entry)? }))
+    Ok(json!({ "created": open_items_for(sys.as_ref(), entry, &item_accounts(sys.as_ref())?)? }))
 }
 
 /// Operation `backfillOpenItems` (`{after?, limit?}`): open items for entries finalized before the
@@ -181,6 +182,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     let sys = host.ledger()?;
     let page = sys.query(ENTRY, &q)?;
+    let with_items = item_accounts(sys.as_ref())?;
     let mut created = 0;
     let mut entries = 0;
     for id in page["items"]
@@ -189,7 +191,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
         .flatten()
         .filter_map(|i| i["id"].as_str())
     {
-        created += open_items_for(sys.as_ref(), id)?;
+        created += open_items_for(sys.as_ref(), id, &with_items)?;
         entries += 1;
     }
     Ok(json!({ "created": created, "entries": entries, "next": page["next"] }))

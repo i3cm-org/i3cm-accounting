@@ -15,8 +15,11 @@ deprecated.
    their entry as `part`; lines have no hooks of their own.
 2. The checks read as the account `ledger`, not as the caller. What it cannot read is refused, not
    left out.
-3. Moving an entry between fiscal years is a link, which the list does not tell apart from other
-   links. A `before` hook on the end `fiscalYear` keeps closed years closed.
+3. Moving an entry between fiscal years or giving it another debtor is a link, which the list does
+   not tell apart from links other objects hold. A `before` hook on the ends `fiscalYear` and `debtor`
+   keeps closed years closed.
+4. Closed years and accounts with open items are found with one query per call: reading a year or an
+   account as a whole also checks up to 100 objects linked to it.
 
 ## Consequences
 

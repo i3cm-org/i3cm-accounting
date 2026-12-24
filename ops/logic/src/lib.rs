@@ -156,31 +156,40 @@ pub(crate) fn amounts(host: &dyn Host, entry: &str, view: &Value) -> Result<Vec<
     Ok(out)
 }
 
-/// Check one entry on the end state of the order.
-pub fn check_one(host: &dyn Host, entry: &str) -> Result<(), String> {
-    let Ok(view) = host.get(entry) else {
+/// The closed fiscal years. A query, not `get` per year: reading a year or an account as a whole also
+/// checks every object linked to it, up to 100 per end, each time.
+fn closed_years(ledger: &dyn Host) -> Result<Vec<String>, String> {
+    freeze::all(ledger, YEAR, "status = 'closed'")
+}
+
+fn year_closed(ledger: &dyn Host, entry: &str, year: &str) -> String {
+    let number = ledger
+        .get(year)
+        .ok()
+        .and_then(|v| part(&v, YEAR).and_then(|y| y.get("year").cloned()));
+    error(
+        "accounting.year_closed",
+        409,
+        "the fiscal year of the entry is closed",
+        "Book into an open fiscal year.",
+        json!({ "entry": entry, "fiscalYear": year, "year": number }),
+    )
+}
+
+/// Check one entry, given as read on the end state of the order.
+fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> Result<(), String> {
+    let Some(e) = part(view, ENTRY) else {
         return Ok(());
     };
-    let Some(e) = part(&view, ENTRY) else {
-        return Ok(());
-    };
-    if let Some(year) = first_end(&view, "fiscalYear")
-        && let Ok(yview) = host.get(&year)
-        && let Some(y) = part(&yview, YEAR)
-        && y.get("status").and_then(Value::as_str) == Some("closed")
+    if let Some(year) = first_end(view, "fiscalYear")
+        && closed.contains(&year)
     {
-        return Err(error(
-            "accounting.year_closed",
-            409,
-            "the fiscal year of the entry is closed",
-            "Book into an open fiscal year.",
-            json!({ "entry": entry, "fiscalYear": year, "year": y.get("year") }),
-        ));
+        return Err(year_closed(host, entry, &year));
     }
     if !is_finalized(e) {
         return Ok(());
     }
-    let lines = amounts(host, entry, &view)?;
+    let lines = amounts(host, entry, view)?;
     if lines.len() < 2 {
         return Err(error(
             "accounting.unbalanced",
@@ -205,15 +214,16 @@ pub fn check_one(host: &dyn Host, entry: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Transaction hook on entries (`create`, `update`, `freeze`, and `part` for a change of their
-/// lines): each entry is checked once on the end state, reading as the module's account `ledger`. An
-/// entry the order only froze must be finalized, nothing else (`accounting.not_finalized`). An entry
-/// `ledger` cannot read is refused, not left out.
+/// Transaction hook on entries (`create`, `update`, `content`, `freeze`, and `part` for a change of
+/// their lines): each entry is checked once on the end state, reading as the module's account
+/// `ledger`. An entry the order only froze must be finalized, nothing else
+/// (`accounting.not_finalized`). An entry `ledger` cannot read is refused, not left out.
 pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "checkEntry")?;
     let ledger = host.ledger()?;
+    let mut closed: Option<Vec<String>> = None;
     for (id, kinds) in changed(params) {
-        if ledger.get(id).is_err() {
+        let Ok(view) = ledger.get(id) else {
             return Err(error(
                 "accounting.not_checkable",
                 409,
@@ -221,42 +231,48 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
                 "Keep entries in the rooms of the module, where the module's account reads them, and not hidden.",
                 json!({ "id": id, "type": ENTRY }),
             ));
-        }
+        };
         if kinds.contains(&"freeze") {
-            freeze::check_freeze(ledger.as_ref(), id)?;
+            freeze::check_freeze(&view, id)?;
         }
         // the kernel names every kind of change, also those the hook does not ask for
-        if kinds
+        if !kinds
             .iter()
-            .any(|k| matches!(*k, "create" | "update" | "part"))
+            .any(|k| matches!(*k, "create" | "update" | "content" | "part"))
         {
-            check_one(ledger.as_ref(), id)?;
+            continue;
         }
+        let closed = match &mut closed {
+            Some(c) => c,
+            none => none.insert(closed_years(ledger.as_ref())?),
+        };
+        check_view(ledger.as_ref(), id, &view, closed)?;
     }
     Ok(json!({}))
 }
 
-/// Hook `before` on linking or unlinking an entry's fiscal year (`other`): a closed year takes no
-/// entry and gives none away, drafts included.
+/// Hook `before` on linking or unlinking an entry's fiscal year or debtor: a closed year takes no
+/// entry, gives none away and keeps the debtors of its entries, drafts included.
 pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "guardYear")?;
-    let Some(year) = param(params, "other") else {
+    let (Some(entry), Some(other)) = (param(params, "id"), param(params, "other")) else {
         return Ok(json!({}));
     };
     let ledger = host.ledger()?;
-    if let Ok(view) = ledger.get(year)
-        && let Some(y) = part(&view, YEAR)
-        && y.get("status").and_then(Value::as_str) == Some("closed")
-    {
-        return Err(error(
-            "accounting.year_closed",
-            409,
-            "the fiscal year of the entry is closed",
-            "Book into an open fiscal year.",
-            json!({ "entry": params["id"], "fiscalYear": year, "year": y.get("year") }),
-        ));
+    let year = if param(params, "end") == Some("debtor") {
+        ledger
+            .get(entry)
+            .ok()
+            .and_then(|v| first_end(&v, "fiscalYear"))
+    } else {
+        Some(other.to_string())
+    };
+    match year {
+        Some(y) if closed_years(ledger.as_ref())?.contains(&y) => {
+            Err(year_closed(ledger.as_ref(), entry, &y))
+        }
+        _ => Ok(json!({})),
     }
-    Ok(json!({}))
 }
 
 /// Operation `finalize` (`{"id"}`): set the entry's status to finalized, if nobody changed it since

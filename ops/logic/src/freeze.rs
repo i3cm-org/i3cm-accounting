@@ -37,12 +37,9 @@ pub fn seal(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(json!({ "id": id, "sealed": true }))
 }
 
-/// Only a finalized entry is frozen, whoever freezes it. `ledger` is the module's account.
-pub(crate) fn check_freeze(ledger: &dyn Host, id: &str) -> Result<(), String> {
-    let Ok(view) = ledger.get(id) else {
-        return Ok(());
-    };
-    match part(&view, ENTRY) {
+/// Only a finalized entry is frozen, whoever freezes it.
+pub(crate) fn check_freeze(view: &Value, id: &str) -> Result<(), String> {
+    match part(view, ENTRY) {
         Some(e) if !is_finalized(e) => Err(error(
             "accounting.not_finalized",
             409,
@@ -55,7 +52,7 @@ pub(crate) fn check_freeze(ledger: &dyn Host, id: &str) -> Result<(), String> {
 }
 
 /// All objects of a type matching `filter`, page by page.
-fn all(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
+pub(crate) fn all(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
     let mut out = vec![];
     let mut after: Option<String> = None;
     loop {
