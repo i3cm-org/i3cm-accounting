@@ -33,10 +33,11 @@ Corrections are made by a reversing entry.
   the order the kernel freezes the entry with its lines and its receipt, at the state the order
   leaves. The caller stays the one who changed the entry. An entry that is already frozen is left
   alone.
-- Refused with `object.frozen` from then on: changing or deleting the entry or a line, a new
+- Refused with `object.frozen` from then on: changing the entry or a line, a new
   receipt, adding or removing a line, and linking or unlinking the account of a line or the fiscal
-  year or debtor of the entry. The account, fiscal year and debtor of a frozen entry can no longer
-  be deleted either.
+  year or debtor of the entry. Deleting the entry, or an account or fiscal year with entries, is
+  refused by the module (see [What is never deleted](#what-is-never-deleted)); the kernel refuses
+  deleting the debtor of a frozen entry.
 - Open items and links that other objects hold to the entry or its lines stay free: an open item
   still points to its line, and a clearing to its credit line.
 - `checkEntry` also runs at the end of an order in which an entry is frozen, and refuses unless the
@@ -52,7 +53,7 @@ Corrections are made by a reversing entry.
 
 | Error | Status | When |
 |---|---|---|
-| `object.frozen` | 409 | a frozen entry, line or clearing is to be changed or deleted, or an object it references through its own attributes is to be deleted (kernel error) |
+| `object.frozen` | 409 | a frozen entry, line or clearing is to be changed, a line of a frozen entry or the debtor of one is to be deleted (kernel error) |
 | `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
 | `accounting.not_sealable` | 409 | the module's account cannot read the finalized entry it is to freeze |
 
@@ -74,10 +75,11 @@ for every identity, administrators included, and reads as the module's account `
 | Error | Status | When |
 |---|---|---|
 | `accounting.not_deletable` | 409 | one of the objects above is to be deleted although it must stay (`params.id`, `params.type`) |
+| `accounting.not_checkable` | 409 | the account `ledger` cannot read the object, because it lies outside the rooms of the module; place it in one of them first |
 
-The kernel checks a frozen object first where it refuses deleting it, so callers may get
-`object.frozen` instead. If the account `ledger` cannot read the object, the order is refused with
-the kernel's error.
+The hook runs before the kernel's own checks. It looks at each deletion in the order they stand in:
+delete drafts before the account or year they use, also within one order. A caller who cannot read
+the object gets the kernel's error instead of the reason.
 
 ## Checks at the end of an order
 
@@ -160,10 +162,10 @@ only when both lines belong to entries of their own desk, otherwise the answer i
 `accounting.not_readable`. The head of accounting clears across desks.
 
 Clearings are never changed: a clearing is frozen at the end of the order that creates it
-(`@autoFreeze`), whoever creates it and without the right `freeze`. Changing or deleting it,
-and unlinking its open item or its line, is refused for every identity, administrators
-included, with the kernel's `object.frozen` (409). Its open item and its line can no longer
-be deleted. A wrong clearing is taken back by another one with the negative amount on the
+(`@autoFreeze`), whoever creates it and without the right `freeze`. Changing it, and unlinking
+its open item or its line, is refused for every identity, administrators included, with the
+kernel's `object.frozen` (409). Neither it nor its open item is ever deleted
+(`accounting.not_deletable`), nor is its line. A wrong clearing is taken back by another one with the negative amount on the
 same open item and line.
 
 Two more hooks keep open items and lines right, also for a clearing created without
@@ -188,7 +190,7 @@ the operation:
 | `accounting.not_readable` | 404 | the line of the open item, the credit line, its entry or a clearing cannot be read; `params.part` says which |
 | `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared, on the open item as a whole or between the open item and the line |
 | `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and what is `cleared` |
-| `object.frozen` | 409 | a clearing is updated or deleted, or unlinked from its open item or its line (kernel error) |
+| `object.frozen` | 409 | a clearing is updated, or unlinked from its open item or its line (kernel error) |
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
 

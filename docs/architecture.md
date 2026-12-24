@@ -163,11 +163,9 @@ identity, administrators included; the kernel enforces this, not module hooks.
 - **Clearings** are frozen when they are created (`@autoFreeze` on the type); this needs no right.
 - **What stays free:** references held by other objects, such as an open item's `line`, a
   clearing's `by` pointing to a line, or a link from another module's object to an entry.
-- **What can no longer be deleted:** the accounts, fiscal year and debtor of a frozen entry, the line
-  of a clearing, and an open item with clearings.
 - **Deleting** is checked by the module itself, not left to the freeze: `guardDelete` runs before
-  finalized entries, clearings, open items, accounts and fiscal years are deleted
-  ([decision 0020](decisions/0020-the-module-guards-deletion.md)).
+  entries, clearings, open items, accounts and fiscal years are deleted and lets go only drafts and
+  unused accounts and years ([decision 0020](decisions/0020-the-module-guards-deletion.md)).
 - **Existing data.** The module's `activate` and `upgrade` hook freezes, in one go per tenant, every
   finalized entry not frozen yet and then every clearing not frozen yet, as the account `system`.
   Then it creates a room for every fiscal year without one and assigns the advisors from their

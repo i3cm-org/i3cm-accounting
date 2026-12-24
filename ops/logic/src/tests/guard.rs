@@ -18,11 +18,26 @@ fn refused(f: &Fake, t: &str, id: &str) {
 }
 
 #[test]
-fn a_finalized_entry_is_not_deleted_also_when_the_caller_cannot_read_it() {
+fn a_finalized_entry_is_not_deleted_and_who_cannot_read_it_learns_nothing() {
     let mut f = books("finalized", "open", &BALANCED);
     refused(&f, ENTRY, "e");
     f.hidden.push("e".into());
-    refused(&f, ENTRY, "e");
+    assert_eq!(
+        error_id(&delete(&f, ENTRY, "e").unwrap_err()),
+        "object.not_found"
+    );
+}
+
+#[test]
+fn an_object_only_the_caller_reads_is_not_let_through() {
+    let mut f = Fake::default();
+    // `ledger` reads only the types of its profile
+    f.objects
+        .insert("x".into(), obj("other:Type", json!({}), json!({})));
+    assert_eq!(
+        error_id(&delete(&f, ACCOUNT, "x").unwrap_err()),
+        "accounting.not_checkable"
+    );
 }
 
 #[test]
@@ -57,7 +72,7 @@ fn an_account_goes_only_without_lines_and_a_year_only_without_entries() {
 }
 
 #[test]
-fn an_object_the_module_cannot_read_is_not_let_through() {
+fn an_object_nobody_reads_is_not_let_through() {
     let f = Fake::default();
     assert_eq!(
         error_id(&delete(&f, ENTRY, "gone").unwrap_err()),

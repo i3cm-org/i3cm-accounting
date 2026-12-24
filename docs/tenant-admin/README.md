@@ -162,8 +162,8 @@ through `includes`. For this module:
    "Finalize". A fiscal year is closed by setting its status to `closed`; after that no entry of the
    year can be created or changed, drafts included.
 
-Once an entry is finalized, the accounts, fiscal year and debtor it references can no longer be
-deleted, and neither can an open item with clearings. If another module attaches a type of its own
+A finalized entry is never deleted, nor are open items, clearings, and accounts and fiscal years with
+entries (`accounting.not_deletable`); set an account that is no longer used to inactive. If another module attaches a type of its own
 to journal entries, the module's account `ledger` needs the right `freeze` on that type as well, or
 finalizing such an entry fails. Activating the module, and every upgrade of
 it, freezes the entries finalized before and all clearings (see

@@ -8,17 +8,27 @@ use crate::items::hook_only;
 use crate::{ACCOUNT, CLEARING, ENTRY, Host, OPEN_ITEM, YEAR, error, is_finalized, param, part};
 
 /// Hook `before` on `delete` (also `detach`) of entries, clearings, open items, accounts and fiscal
-/// years, reading as the carrier: a finalized entry, a clearing and an open item are never deleted,
-/// an account not while a line is booked on it, a fiscal year not while it has an entry. Drafts may
-/// go. An object the carrier cannot read is not let through: the kernel's error refuses the order.
+/// years, reading as the module's account `ledger`: a finalized entry, a clearing and an open item
+/// are never deleted, an account not while a line is booked on it, a fiscal year not while it has an
+/// entry. Drafts may go. An object `ledger` cannot read is not let through. A caller who cannot read
+/// the object gets the kernel's error, not the reason.
 pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "guardDelete")?;
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
-    let sys = host.ledger()?;
-    let view = sys.get(id)?;
-    let used = |end: &str| sys.ends(id, end, 0, 1).map(|e| !e.is_empty());
+    let ledger = host.ledger()?;
+    let Ok(view) = ledger.get(id) else {
+        host.get(id)?;
+        return Err(error(
+            "accounting.not_checkable",
+            409,
+            "the module cannot read the object to check whether it may be deleted",
+            "Place it in a room of the module, where the module's account reads it, then delete it.",
+            json!({ "id": id, "type": params["type"] }),
+        ));
+    };
+    let used = |end: &str| ledger.ends(id, end, 0, 1).map(|e| !e.is_empty());
     let (reason, hint) = match param(params, "type").unwrap_or_default() {
         ENTRY if part(&view, ENTRY).is_some_and(is_finalized) => (
             "the journal entry is finalized",
@@ -34,7 +44,7 @@ pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
         ),
         ACCOUNT if used("lines")? => (
             "journal lines are booked on the account",
-            "Set `active` to false; the account then stays for the entries it has.",
+            "Delete the drafts that use it first; with finalized entries, set `active` to false instead.",
         ),
         YEAR if used("entries")? => (
             "the fiscal year has journal entries",
@@ -42,6 +52,7 @@ pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
         ),
         _ => return Ok(json!({})),
     };
+    host.get(id)?;
     Err(error(
         "accounting.not_deletable",
         409,

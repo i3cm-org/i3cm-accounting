@@ -118,8 +118,9 @@ made at; a finalized entry lies also in the room of its fiscal year.
   correction is a reversing entry.
 - A clearing is frozen when it is created; a wrong one is taken back by a clearing with the negative
   amount.
-- The accounts, fiscal year and debtor of a frozen entry, the line of a clearing and an open item
-  with clearings can no longer be deleted.
+- Finalized entries, clearings and open items are never deleted, nor are accounts and fiscal years
+  with entries (`accounting.not_deletable`, 409); the kernel refuses deleting the debtor of a frozen
+  entry.
 - Freezing an entry that is not finalized is refused with `accounting.not_finalized` (409). No
   profile for people may freeze; the module's own account does it. If another module attaches a
   type of its own to an entry, the module's account needs `freeze` on that type as well, or
