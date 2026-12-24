@@ -230,6 +230,10 @@ and its rules on references stood in the way. Drafts are deleted as before. Acco
 names, desk names, and the document number and text of entries are in the full-text search; the kernel
 rebuilds the index of the module's types in the background after the upgrade. No data changes.
 
+**Changes in 0.6.0.** The module needs kernel 0.13. The checks at the end of an order run once per type
+(phase `transaction`) instead of once per object. They now also refuse deleting a line of a draft in
+a closed fiscal year, as every other change of such an entry. No data changes.
+
 ## Documentation
 
 The reference documentation is in [docs/](docs/README.md):

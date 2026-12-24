@@ -412,45 +412,58 @@ fn bad_line_is_reported() {
     );
 }
 
+/// What the kernel gives a hook of phase `transaction` for one changed object.
+fn tx(id: &str, kinds: &[&str]) -> Value {
+    json!({ "phase": "transaction", "page": 0, "pages": 1,
+        "changed": [{ "id": id, "kinds": kinds, "deleted": kinds.contains(&"delete"), "by": "u" }] })
+}
+
 #[test]
-fn commit_hook_on_a_line_checks_its_entry() {
+fn a_changed_line_checks_its_entry() {
     let f = books(
         "finalized",
         "open",
         &[("debit", "1", "EUR"), ("credit", "2", "EUR")],
     );
-    let e = check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "update", "type": LINE, "id": "l0" }),
-    )
-    .unwrap_err();
-    assert_eq!(error_id(&e), "accounting.unbalanced");
+    for kinds in [&["part"][..], &["update", "freeze"], &["create", "part"]] {
+        let e = check_entry(&f, &tx("e", kinds)).unwrap_err();
+        assert_eq!(error_id(&e), "accounting.unbalanced", "{kinds:?}");
+    }
 }
 
 #[test]
-fn commit_hook_on_unlink_finds_the_entry_at_the_other_end() {
-    let mut f = books(
-        "finalized",
-        "open",
-        &[("debit", "1", "EUR"), ("credit", "2", "EUR")],
-    );
-    // the line no longer points to the entry after the unlink
-    f.objects.insert(
-        "l9".into(),
-        json!({ "parts": [{ "type": LINE, "attributes": {} }], "references": {} }),
-    );
-    let e = check_entry(&f, &json!({ "phase": "commit", "on": "unlink", "type": LINE, "id": "l9", "end": "entry", "other": "e" })).unwrap_err();
-    assert_eq!(error_id(&e), "accounting.unbalanced");
+fn a_changed_line_of_a_draft_in_a_closed_year_is_refused() {
+    let f = books("draft", "closed", &BALANCED);
+    let e = check_entry(&f, &tx("e", &["part"])).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.year_closed");
 }
 
 #[test]
-fn commit_hook_ignores_deleted_entries() {
-    let f = Fake::default();
-    check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "update", "type": ENTRY, "id": "gone" }),
-    )
-    .unwrap();
+fn every_changed_entry_is_checked_and_deleted_ones_are_not() {
+    let mut f = books("finalized", "open", &BALANCED);
+    check_entry(&f, &tx("gone", &["update", "delete"])).unwrap();
+    f.objects.insert("e2".into(), entry("finalized", &[]));
+    let list = json!({ "phase": "transaction", "changed": [
+        { "id": "gone", "kinds": ["delete"], "deleted": true },
+        { "id": "e", "kinds": ["update"], "deleted": false },
+        { "id": "e2", "kinds": ["part"], "deleted": false } ] });
+    let e = check_entry(&f, &list).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.unbalanced");
+    assert!(e.contains("\"e2\""), "{e}");
+}
+
+#[test]
+fn the_check_reads_as_the_module_and_runs_only_as_a_hook() {
+    let mut f = books("finalized", "open", &[("debit", "1", "EUR")]);
+    f.hidden.push("e".into());
+    assert_eq!(
+        error_id(&check_entry(&f, &tx("e", &["update"])).unwrap_err()),
+        "accounting.unbalanced"
+    );
+    assert_eq!(
+        error_id(&check_entry(&f, &json!({ "id": "e" })).unwrap_err()),
+        "accounting.hook_only"
+    );
 }
 
 // --- finalize

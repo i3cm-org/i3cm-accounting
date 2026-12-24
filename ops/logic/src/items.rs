@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
-    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, end_of, error, first_end, is_finalized, param,
-    part,
+    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, changed, end_of, error, first_end,
+    is_finalized, param, part,
 };
 
 fn bad_clearing(reason: &str, params: Value) -> String {
@@ -384,18 +384,22 @@ fn pair_reversed(item: &str, line: &str) -> String {
     )
 }
 
-/// Commit hook on a new clearing, on the end state and as the carrier: it names an open item and a
-/// fitting credit line, the line's clearings stay within its amount, and no pair of item and line
-/// reverses more than it cleared.
+/// Transaction hook on new clearings, on the end state and as the carrier: each names an open item
+/// and a fitting credit line, the line's clearings stay within its amount, and no pair of item and
+/// line reverses more than it cleared.
 pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkClearing")?;
-    let Some(id) = param(params, "id") else {
-        return Ok(json!({}));
-    };
     let sys = host.ledger()?;
+    for (id, _) in changed(params) {
+        clearing_fits(sys.as_ref(), id)?;
+    }
+    Ok(json!({}))
+}
+
+fn clearing_fits(sys: &dyn Host, id: &str) -> Result<(), String> {
     let view = sys.get(id).map_err(|_| not_readable("clearing", id))?;
     if part(&view, CLEARING).is_none() {
-        return Ok(json!({}));
+        return Ok(());
     }
     let (Some(item), Some(line)) = (first_end(&view, "item"), first_end(&view, "by")) else {
         return Err(bad_clearing(
@@ -403,16 +407,16 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
             json!({ "clearing": id }),
         ));
     };
-    check_fit(sys.as_ref(), &item, &line)?;
-    let (amount, used) = line_use(sys.as_ref(), &line)?;
+    check_fit(sys, &item, &line)?;
+    let (amount, used) = line_use(sys, &line)?;
     if used > amount || used < 0 {
         return Err(line_exhausted(&line, amount, used));
     }
-    let (total, _, currency, _) = open_of(sys.as_ref(), &item)?;
-    if pair_net(sys.as_ref(), &item, &line, &currency)? < 0 {
+    let (total, _, currency, _) = open_of(sys, &item)?;
+    if pair_net(sys, &item, &line, &currency)? < 0 {
         return Err(pair_reversed(&item, &line));
     }
-    if let Some((v, _)) = clearing_of(sys.as_ref(), id, &currency)?
+    if let Some((v, _)) = clearing_of(sys, id, &currency)?
         && total % CENT == 0
         && v % CENT != 0
     {
@@ -421,7 +425,7 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
             json!({ "clearing": id }),
         ));
     }
-    Ok(json!({}))
+    Ok(())
 }
 
 /// Operation `clear` (`{item, line, amount?, date?}`): settle an open item with a credit line. Without
@@ -501,28 +505,20 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     )
 }
 
-/// Commit hook on an open item (created, updated, or linked or unlinked at `line` or `debtor`), on
-/// the end state and as the carrier: it belongs to one debit line of a finalized entry, names the same
+/// Transaction hook on open items (created, updated, linked or unlinked), on the end state and as the
+/// carrier: each belongs to one debit line of a finalized entry, names the same
 /// debtor as that entry, carries the amount of that line, and its open amount and status follow its
 /// clearings. So nobody moves an open item to another debtor or line or writes its amounts by hand.
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
     let sys = host.ledger()?;
-    let mut item = None;
-    for key in ["id", "other"] {
-        if let Some(id) = param(params, key)
-            && sys
-                .get(id)
-                .ok()
-                .is_some_and(|v| part(&v, OPEN_ITEM).is_some())
-        {
-            item = Some(id.to_string());
-            break;
-        }
+    for (id, _) in changed(params) {
+        item_consistent(sys.as_ref(), id)?;
     }
-    let Some(item) = item else {
-        return Ok(json!({}));
-    };
+    Ok(json!({}))
+}
+
+fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
     let fixed = |reason: &str| {
         error(
             "accounting.item_fixed",
@@ -532,7 +528,7 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
             json!({ "item": item }),
         )
     };
-    let view = sys.get(&item)?;
+    let view = sys.get(item).map_err(|_| not_readable("open item", item))?;
     let line = first_end(&view, "line").ok_or_else(|| fixed("it has no line"))?;
     let lview = sys.get(&line)?;
     let entry = first_end(&lview, "entry").ok_or_else(|| fixed("its line has no entry"))?;
@@ -544,18 +540,18 @@ pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
         return Err(fixed("its debtor differs from the debtor of its entry"));
     }
     // the amounts follow the line and the clearings, so a hand-written change by any identity is refused
-    let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(&item))?;
+    let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
     // value and currency both count; a missing or unreadable amount never matches
     let money_of = |v: Option<&Value>| v.and_then(|m| parse_money(m).ok());
     let line_amount = money_of(part(&lview, LINE).and_then(|l| l.get("amount")));
     if line_amount.is_none() || money_of(i.get("amount")) != line_amount {
         return Err(fixed("its amount differs from the amount of its line"));
     }
-    let (_, open, currency, status) = open_of(sys.as_ref(), &item)?;
+    let (_, open, currency, status) = open_of(sys, item)?;
     if money_of(i.get("openAmount")) != Some((open, currency))
         || i.get("status").and_then(Value::as_str) != Some(status)
     {
         return Err(fixed("its open amount and status follow its clearings"));
     }
-    Ok(json!({}))
+    Ok(())
 }

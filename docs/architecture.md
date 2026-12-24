@@ -151,7 +151,7 @@ identity, administrators included; the kernel enforces this, not module hooks.
   frozen; at the end of the order the kernel freezes it with its lines and receipt. The caller who
   finalized stays the one who changed the entry. If the account `ledger` cannot read the entry
   (for example outside the rooms of the module), the order is refused (`accounting.not_sealable`).
-  The commit hook `checkEntry` also runs when an entry is frozen and refuses it unless the entry is
+  The transaction hook `checkEntry` also gets the entries an order froze and refuses one unless the entry is
   finalized (`accounting.not_finalized`), so no draft entry is frozen, also not by an administrator
   with the right `freeze`. The module freezes only whole entries and has no hook on freezing a
   line: an identity with its own right `freeze` on lines could freeze a single line, which the
@@ -183,8 +183,8 @@ The component hands the call to the logic crate, which talks to the kernel only 
 send an order, act as one of the module's accounts. All calls carry the rights of the identity the kernel
 gives: the caller's, or one of the module's own accounts where a hook or operation acts as it (see
 above). The handlers of hooks are marked `hookOnly`: the kernel runs them only as hooks.
-Hooks in the phase `commit` check the end state of an order, so an order is accepted or refused as
-a whole. See [developer/operations.md](developer/operations.md).
+Hooks in the phase `transaction` check the end state of an order, once per type with the list of the
+changed objects, so an order is accepted or refused as a whole. See [developer/operations.md](developer/operations.md).
 
 ## Dependencies
 

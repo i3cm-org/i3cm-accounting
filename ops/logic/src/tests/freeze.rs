@@ -62,30 +62,18 @@ fn seal_and_upgrade_refuse_direct_calls() {
 #[test]
 fn freezing_a_draft_is_refused() {
     let f = books("draft", "open", &BALANCED);
-    let e = check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "freeze", "type": ENTRY, "id": "e" }),
-    )
-    .unwrap_err();
+    let e = check_entry(&f, &tx("e", &["freeze"])).unwrap_err();
     assert_eq!(error_id(&e), "accounting.not_finalized");
 }
 
 #[test]
 fn freezing_checks_the_status_only() {
     let f = books("finalized", "open", &BALANCED);
-    check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "freeze", "type": ENTRY, "id": "e" }),
-    )
-    .unwrap();
-    // the balance is the business of the other commit hooks; a closed year does not stop it either
+    check_entry(&f, &tx("e", &["freeze"])).unwrap();
+    // the balance was checked when the entry was finalized; a closed year does not stop it either
     let mut f = books("finalized", "closed", &[("debit", "1", "EUR")]);
     f.hidden.push("e".into());
-    check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "freeze", "type": ENTRY, "id": "e" }),
-    )
-    .unwrap();
+    check_entry(&f, &tx("e", &["freeze"])).unwrap();
 }
 
 // --- upgrade

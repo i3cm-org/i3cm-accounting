@@ -116,17 +116,18 @@ pub(crate) fn is_finalized(entry: &Map<String, Value>) -> bool {
     entry.get("status").and_then(Value::as_str) == Some("finalized")
 }
 
-/// The journal entry an object belongs to: the object itself, or the entry of a line. `None` when
-/// the object is neither, or cannot be read.
-fn entry_of(host: &dyn Host, id: &str) -> Option<String> {
-    let view = host.get(id).ok()?;
-    if part(&view, ENTRY).is_some() {
-        return Some(id.to_string());
-    }
-    if part(&view, LINE).is_some() {
-        return first_end(&view, "entry");
-    }
-    None
+/// The objects a hook of phase `transaction` is told of, each with its kinds of change, without those
+/// the order deleted.
+pub(crate) fn changed(params: &Value) -> impl Iterator<Item = (&str, Vec<&str>)> {
+    params["changed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["deleted"] != true)
+        .filter_map(|c| {
+            let kinds = c["kinds"].as_array()?.iter().filter_map(Value::as_str);
+            Some((c["id"].as_str()?, kinds.collect()))
+        })
 }
 
 pub(crate) fn param<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
@@ -204,32 +205,25 @@ pub fn check_one(host: &dyn Host, entry: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Hook `commit` on entries and lines: the entries the event concerns, checked on the end state.
-/// On freezing an entry it checks only that the entry is finalized (`accounting.not_finalized`).
+/// Transaction hook on entries (`create`, `update`, `freeze`, and `part` for a change of their
+/// lines): each entry is checked once on the end state, reading as the module's account `ledger`. An
+/// entry the order only froze must be finalized, nothing else (`accounting.not_finalized`).
 pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    if params.get("on").and_then(Value::as_str) == Some("freeze") {
-        if let Some(id) = param(params, "id") {
-            freeze::check_freeze(host, id)?;
+    items::hook_only(params, "checkEntry")?;
+    let ledger = host.ledger()?;
+    for (id, kinds) in changed(params) {
+        if kinds.contains(&"freeze") {
+            freeze::check_freeze(ledger.as_ref(), id)?;
         }
-        return Ok(json!({}));
-    }
-    let mut entries: Vec<String> = vec![];
-    for key in ["id", "other"] {
-        if let Some(id) = param(params, key)
-            && let Some(entry) = entry_of(host, id)
-            && !entries.contains(&entry)
-        {
-            entries.push(entry);
+        if kinds.iter().any(|k| *k != "freeze") {
+            check_one(ledger.as_ref(), id)?;
         }
-    }
-    for entry in &entries {
-        check_one(host, entry)?;
     }
     Ok(json!({}))
 }
 
 /// Operation `finalize` (`{"id"}`): set the entry's status to finalized, if nobody changed it since
-/// it was read. The commit hook checks the balance.
+/// it was read. The transaction hook checks the balance.
 pub fn finalize(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let Some(id) = param(params, "id") else {
         return Err(error(

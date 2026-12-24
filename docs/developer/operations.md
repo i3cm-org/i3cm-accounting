@@ -40,8 +40,7 @@ Corrections are made by a reversing entry.
   deleting the debtor of a frozen entry.
 - Open items and links that other objects hold to the entry or its lines stay free: an open item
   still points to its line, and a clearing to its credit line.
-- `checkEntry` also runs at the end of an order in which an entry is frozen, and refuses unless the
-  entry is finalized then. So no draft entry is frozen, also not by an administrator with the right
+- `checkEntry` also counts an entry the order froze, and refuses unless the entry is finalized then. So no draft entry is frozen, also not by an administrator with the right
   `freeze`. The module freezes only whole entries and has no hook on freezing a line: an identity
   with its own right `freeze` on lines could freeze a single line, which the module does not
   prevent.
@@ -83,10 +82,14 @@ the object gets the kernel's error instead of the reason.
 
 ## Checks at the end of an order
 
-`checkEntry` runs once at the end of an order (phase `commit`) for every entry that was
-created or updated, whose lines were created or updated, or to which a line was linked
-or from which one was unlinked. It checks the end state (on freezing it checks only the
-status, see above):
+Three hooks of phase `transaction` check the end state of an order: `checkEntry`, `checkClearing` and
+`checkItem`. The kernel calls each once per order with the list of the objects changed (in pages of
+100), after freezing what the order freezes. They read as the module's account `ledger`, so what the
+caller cannot read is never left out, and skip objects the order deleted.
+
+`checkEntry` gets every entry that was created or updated, or whose lines were created, changed,
+deleted or moved to or from it (kind `part`; the entry then also gets a new version). An entry that
+was only frozen is checked for its status alone (see above):
 
 | Error | Status | When |
 |---|---|---|
@@ -111,9 +114,8 @@ with `openItems` set, that has no open item yet, it creates one open item in the
 Credit lines, debit lines of zero or less, lines on other accounts and drafts make no
 open items.
 
-An open item keeps its line, its debtor and its amounts. `checkItem` runs at the end
-of an order (phase `commit`) for every open item that was created or updated, or linked
-or unlinked at `line` or `debtor`. It checks the end state: the item has a line, the
+An open item keeps its line, its debtor and its amounts. `checkItem` gets every open item
+that was created, updated, linked or unlinked. It checks the end state: the item has a line, the
 line belongs to a finalized entry, the debtor of the item is the debtor of that entry
 (or both have none), `amount` is the amount of the line, `openAmount` is what the
 item's clearings leave (both with value and currency), and `status` matches them.
@@ -171,8 +173,7 @@ same open item and line.
 Two more hooks keep open items and lines right, also for a clearing created without
 the operation:
 
-- `checkClearing` runs at the end of an order (phase `commit`) for every clearing
-  created. It checks the end state, reading as the module's account `ledger`: it refuses a
+- `checkClearing` runs at the end of an order for every clearing created. It refuses a
   clearing without an open item or a line, one whose line does not fit as described
   above, one that brings the clearings of its line above the amount of the line or
   below zero, one that brings the clearings between its open item and its line

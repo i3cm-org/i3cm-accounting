@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.5.3", minKernel: "0.12.8" };
+export const module = { name: "accounting", requires: ["base"], version: "0.6.0", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -142,13 +142,10 @@ export const operations: OperationDef[] = [
   { name: "guardDelete", impersonates: ["ledger"], hookOnly: true },
 ];
 export const hooks: HookDef[] = [
-  { type: "accounting:JournalEntry", on: "create", phase: "commit", op: "checkEntry" },
-  { type: "accounting:JournalEntry", on: "update", phase: "commit", op: "checkEntry" },
-  { type: "accounting:JournalLine", on: "create", phase: "commit", op: "checkEntry" },
-  { type: "accounting:JournalLine", on: "update", phase: "commit", op: "checkEntry" },
-  { type: "accounting:JournalLine", on: "link", end: "entry", phase: "commit", op: "checkEntry" },
-  { type: "accounting:JournalLine", on: "unlink", end: "entry", phase: "commit", op: "checkEntry" },
-  { type: "accounting:JournalEntry", on: "freeze", phase: "commit", op: "checkEntry" },
+  /* the end state of every order; `part` stands for a change of the entry's lines */
+  { type: "accounting:JournalEntry", phase: "transaction", on: ["create", "update", "part", "freeze"], op: "checkEntry" },
+  { type: "accounting:Clearing", phase: "transaction", on: "create", op: "checkClearing" },
+  { type: "accounting:OpenItem", phase: "transaction", on: ["create", "update", "link", "unlink"], op: "checkItem" },
   { filter: "@finalized", on: "enter", op: "openItems" },
   { filter: "@finalized", on: "enter", op: "seal" },
   { type: "accounting:FiscalYear", on: "create", phase: "after", op: "yearRoom" },
@@ -164,13 +161,6 @@ export const hooks: HookDef[] = [
   { type: "accounting:Mandate", on: "unlink", end: "fiscalYears", phase: "after", op: "syncMandate" },
   { filter: "@anyMandate", on: "leave", op: "syncMandate" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
-  { type: "accounting:Clearing", on: "create", phase: "commit", op: "checkClearing" },
-  { type: "accounting:OpenItem", on: "create", phase: "commit", op: "checkItem" },
-  { type: "accounting:OpenItem", on: "update", phase: "commit", op: "checkItem" },
-  { type: "accounting:OpenItem", on: "link", end: "debtor", phase: "commit", op: "checkItem" },
-  { type: "accounting:OpenItem", on: "unlink", end: "debtor", phase: "commit", op: "checkItem" },
-  { type: "accounting:OpenItem", on: "link", end: "line", phase: "commit", op: "checkItem" },
-  { type: "accounting:OpenItem", on: "unlink", end: "line", phase: "commit", op: "checkItem" },
   /* the books stay whole whatever the kernel allows for frozen objects */
   { type: "accounting:JournalEntry", on: "delete", phase: "before", op: "guardDelete" },
   { type: "accounting:Clearing", on: "delete", phase: "before", op: "guardDelete" },

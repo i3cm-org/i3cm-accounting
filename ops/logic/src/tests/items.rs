@@ -264,11 +264,7 @@ fn sync_refuses_another_currency() {
 #[test]
 fn check_clearing_accepts_a_payment_on_the_same_account() {
     let f = with_item(&[("c1", "50.00")], "69.00", "partial");
-    check_clearing(
-        &f,
-        &json!({ "phase": "commit", "on": "create", "id": "c1" }),
-    )
-    .unwrap();
+    check_clearing(&f, &tx("c1", &["create"])).unwrap();
 }
 
 #[test]
@@ -280,13 +276,13 @@ fn check_clearing_refuses_what_does_not_fit() {
         if let Some(status) = change {
             f.objects.get_mut("pay").unwrap()["parts"][0]["attributes"]["status"] = json!(status);
         }
-        let e = check_clearing(&f, &json!({ "phase": "commit", "id": "c1" })).unwrap_err();
+        let e = check_clearing(&f, &tx("c1", &["create"])).unwrap_err();
         assert_eq!(error_id(&e), "accounting.bad_clearing", "{by}: {e}");
     }
     let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
     f.objects.get_mut("c1").unwrap()["references"]["by"] = json!([]);
     assert_eq!(
-        error_id(&check_clearing(&f, &json!({ "phase": "commit", "id": "c1" })).unwrap_err()),
+        error_id(&check_clearing(&f, &tx("c1", &["create"])).unwrap_err()),
         "accounting.bad_clearing"
     );
 }
@@ -372,7 +368,7 @@ fn a_payment_line_clears_at_most_its_amount() {
     // on the end state as well
     let f = paid(&[("c1", "30.00"), ("c2", "30.00")], "59.00", "partial");
     assert_eq!(
-        error_id(&check_clearing(&f, &json!({ "phase": "commit", "id": "c2" })).unwrap_err()),
+        error_id(&check_clearing(&f, &tx("c2", &["create"])).unwrap_err()),
         "accounting.line_exhausted"
     );
 }
@@ -464,7 +460,7 @@ fn a_reversal_is_bounded_per_item_and_line() {
     );
     f.objects.get_mut("oi").unwrap()["references"]["clearings"] = json!(["c1", "c2"]);
     f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["amount"] = eur("119.00");
-    let e = check_clearing(&f, &json!({ "phase": "commit", "id": "c2" })).unwrap_err();
+    let e = check_clearing(&f, &tx("c2", &["create"])).unwrap_err();
     assert_eq!(error_id(&e), "accounting.overcleared", "{e}");
 }
 
@@ -496,24 +492,26 @@ fn an_unreadable_line_is_not_readable_not_another_account() {
 #[test]
 fn an_open_item_keeps_its_debtor_and_line() {
     let f = with_item(&[], "119.00", "open");
-    check_item(
-        &f,
-        &json!({ "phase": "commit", "on": "create", "id": "oi" }),
-    )
-    .unwrap();
+    check_item(&f, &tx("oi", &["create"])).unwrap();
     // moved to another debtor
     let mut f = with_item(&[], "119.00", "open");
     f.objects.get_mut("oi").unwrap()["references"]["debtor"] = json!(["q"]);
-    assert_eq!(error_id(&check_item(&f, &json!({ "phase": "commit", "on": "link", "end": "debtor", "id": "oi", "other": "q" })).unwrap_err()), "accounting.item_fixed");
+    assert_eq!(
+        error_id(&check_item(&f, &tx("oi", &["link"])).unwrap_err()),
+        "accounting.item_fixed"
+    );
     // debtor removed
     let mut f = with_item(&[], "119.00", "open");
     f.objects.get_mut("oi").unwrap()["references"]["debtor"] = json!([]);
-    assert_eq!(error_id(&check_item(&f, &json!({ "phase": "commit", "on": "unlink", "end": "debtor", "id": "oi", "other": "p" })).unwrap_err()), "accounting.item_fixed");
+    assert_eq!(
+        error_id(&check_item(&f, &tx("oi", &["unlink"])).unwrap_err()),
+        "accounting.item_fixed"
+    );
     // moved to a line of a draft
     let mut f = with_item(&[], "119.00", "open");
     f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"]["status"] = json!("draft");
     assert_eq!(
-        error_id(&check_item(&f, &json!({ "phase": "commit", "id": "oi" })).unwrap_err()),
+        error_id(&check_item(&f, &tx("oi", &["update"])).unwrap_err()),
         "accounting.item_fixed"
     );
 }
@@ -522,11 +520,7 @@ fn an_open_item_keeps_its_debtor_and_line() {
 fn an_open_item_keeps_the_amounts_of_its_line_and_clearings() {
     // consistent: 50 of 119 cleared
     let f = with_item(&[("c1", "50.00")], "69.00", "partial");
-    check_item(
-        &f,
-        &json!({ "phase": "commit", "on": "update", "id": "oi" }),
-    )
-    .unwrap();
+    check_item(&f, &tx("oi", &["update"])).unwrap();
     // open amount and status written by hand
     for (open, status) in [
         ("0.00", "cleared"),
@@ -535,13 +529,7 @@ fn an_open_item_keeps_the_amounts_of_its_line_and_clearings() {
     ] {
         let f = with_item(&[("c1", "50.00")], open, status);
         assert_eq!(
-            error_id(
-                &check_item(
-                    &f,
-                    &json!({ "phase": "commit", "on": "update", "id": "oi" })
-                )
-                .unwrap_err()
-            ),
+            error_id(&check_item(&f, &tx("oi", &["update"])).unwrap_err()),
             "accounting.item_fixed",
             "{open} {status}"
         );
@@ -550,20 +538,14 @@ fn an_open_item_keeps_the_amounts_of_its_line_and_clearings() {
     let mut f = with_item(&[], "100.00", "open");
     f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["amount"] = eur("100.00");
     assert_eq!(
-        error_id(
-            &check_item(
-                &f,
-                &json!({ "phase": "commit", "on": "update", "id": "oi" })
-            )
-            .unwrap_err()
-        ),
+        error_id(&check_item(&f, &tx("oi", &["update"])).unwrap_err()),
         "accounting.item_fixed"
     );
 }
 
 #[test]
 fn the_amounts_of_an_open_item_count_with_their_currency_and_scale() {
-    let update = json!({ "phase": "commit", "on": "update", "id": "oi" });
+    let update = tx("oi", &["update"]);
     // accepted: fully cleared; cleared and reversed again; the same amount written with another scale
     check_item(
         &with_item(&[("c1", "50.00"), ("c2", "69.00")], "0.00", "cleared"),
@@ -637,7 +619,7 @@ fn backfill_makes_the_missing_items_for_the_chief_only() {
 fn a_clearing_in_fractions_of_a_cent_is_refused_on_the_end_state() {
     let f = paid(&[("c1", "10.005")], "108.995", "partial");
     assert_eq!(
-        error_id(&check_clearing(&f, &json!({ "phase": "commit", "id": "c1" })).unwrap_err()),
+        error_id(&check_clearing(&f, &tx("c1", &["create"])).unwrap_err()),
         "accounting.bad_clearing"
     );
 }
