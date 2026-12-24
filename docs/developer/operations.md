@@ -101,7 +101,10 @@ was only frozen is checked for its status alone (see above):
 
 `guardYear` runs before an entry is linked to or unlinked from its fiscal year or its debtor and
 refuses with `accounting.year_closed` if the year is closed, so no draft moves into or out of a closed
-year and none in it changes its debtor. Links other objects hold to an entry stay free.
+year and none in it changes its debtor. An entry `ledger` cannot read (outside the rooms of the
+module, or hidden) takes and gives no debtor (`accounting.not_checkable`), since its year is unknown. A caller
+who cannot read the entry gets the kernel's error instead of the reason. Links other objects hold to an
+entry stay free.
 
 Limit: all module code of an order shares the kernel's 10 seconds, so one order takes only so many
 entries; split larger amounts into several orders.

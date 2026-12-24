@@ -162,6 +162,16 @@ fn closed_years(ledger: &dyn Host) -> Result<Vec<String>, String> {
     freeze::all(ledger, YEAR, "status = 'closed'")
 }
 
+fn not_checkable(entry: &str) -> String {
+    error(
+        "accounting.not_checkable",
+        409,
+        "the module cannot read a changed journal entry to check it",
+        "Keep entries in the rooms of the module, where the module's account reads them, and not hidden.",
+        json!({ "id": entry, "type": ENTRY }),
+    )
+}
+
 fn year_closed(ledger: &dyn Host, entry: &str, year: &str) -> String {
     let number = ledger
         .get(year)
@@ -224,13 +234,7 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut closed: Option<Vec<String>> = None;
     for (id, kinds) in changed(params) {
         let Ok(view) = ledger.get(id) else {
-            return Err(error(
-                "accounting.not_checkable",
-                409,
-                "the module cannot read a changed journal entry to check it",
-                "Keep entries in the rooms of the module, where the module's account reads them, and not hidden.",
-                json!({ "id": id, "type": ENTRY }),
-            ));
+            return Err(not_checkable(id));
         };
         if kinds.contains(&"freeze") {
             freeze::check_freeze(&view, id)?;
@@ -252,7 +256,8 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
 }
 
 /// Hook `before` on linking or unlinking an entry's fiscal year or debtor: a closed year takes no
-/// entry, gives none away and keeps the debtors of its entries, drafts included.
+/// entry, gives none away and keeps the debtors of its entries, drafts included. An entry `ledger`
+/// cannot read takes and gives no debtor: its year is unknown.
 pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "guardYear")?;
     let (Some(entry), Some(other)) = (param(params, "id"), param(params, "other")) else {
@@ -260,15 +265,19 @@ pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     };
     let ledger = host.ledger()?;
     let year = if param(params, "end") == Some("debtor") {
-        ledger
-            .get(entry)
-            .ok()
-            .and_then(|v| first_end(&v, "fiscalYear"))
+        let Ok(view) = ledger.get(entry) else {
+            // a caller who cannot read the entry either gets the kernel's error
+            host.get(entry)?;
+            return Err(not_checkable(entry));
+        };
+        first_end(&view, "fiscalYear")
     } else {
         Some(other.to_string())
     };
     match year {
         Some(y) if closed_years(ledger.as_ref())?.contains(&y) => {
+            // the reason only for a caller who can read the entry
+            host.get(entry)?;
             Err(year_closed(ledger.as_ref(), entry, &y))
         }
         _ => Ok(json!({})),
