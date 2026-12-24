@@ -25,3 +25,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0017](0017-administration-pages-and-icons.md) | Administration pages, icons and colours (kernel 0.12) | accepted |
 | [0018](0018-two-accounts-one-that-grants.md) | Two accounts of the module: one that grants, one that does not | accepted |
 | [0019](0019-types-bring-a-default-view.md) | Types bring a default view with their icon | accepted |
+| [0020](0020-the-module-guards-deletion.md) | The module guards the books against deletion | accepted |

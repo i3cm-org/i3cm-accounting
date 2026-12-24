@@ -1,11 +1,11 @@
-import { ns, defaultView, partOf, autoFreeze, indexed, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
+import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
 import { Carrier, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
 @ns("accounting") @defaultView({ icon: "account.svg", views: ["accounting:accounts"] }) @iconWeight(50)
 export class Account {
-  @unique @indexed number!: string;
-  @indexed name!: string;
+  @unique @indexed @searchable number!: string;
+  @indexed @searchable name!: string;
   @indexed kind!: Enum<"asset" | "liability" | "equity" | "expense" | "revenue">;
   @indexed active!: boolean;
   /** Debit lines on this account become open items when their entry is finalized (receivables). */
@@ -42,7 +42,7 @@ export class FiscalYear {
  */
 @ns("accounting") @defaultView({ icon: "desk.svg", views: ["accounting:desks"] }) @iconWeight(50)
 export class Desk {
-  @indexed name!: string;
+  @indexed @searchable name!: string;
   /** Who books at this desk. */
   clerk!: Ref<Carrier, "desks">;
   /** The desk's room; linked only by the module. */
@@ -60,8 +60,8 @@ export class Desk {
 export class JournalEntry {
   @indexed documentDate!: LocalDate;
   @indexed postingDate!: LocalDate;
-  @indexed documentNumber!: string;
-  text?: string;
+  @indexed @searchable documentNumber!: string;
+  @searchable text?: string;
   @indexed status!: Enum<"draft" | "finalized">;
   fiscalYear!: Ref<FiscalYear, "entries">;
   /** When the open items of the entry are due; the document date if empty. */

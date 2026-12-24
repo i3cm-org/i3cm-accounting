@@ -118,8 +118,9 @@ made at; a finalized entry lies also in the room of its fiscal year.
   correction is a reversing entry.
 - A clearing is frozen when it is created; a wrong one is taken back by a clearing with the negative
   amount.
-- The accounts, fiscal year and debtor of a frozen entry, the line of a clearing and an open item
-  with clearings can no longer be deleted.
+- Finalized entries, clearings and open items are never deleted, nor are accounts and fiscal years
+  with entries (`accounting.not_deletable`, 409); the kernel refuses deleting the debtor of a frozen
+  entry.
 - Freezing an entry that is not finalized is refused with `accounting.not_finalized` (409). No
   profile for people may freeze; the module's own account does it. If another module attaches a
   type of its own to an entry, the module's account needs `freeze` on that type as well, or
@@ -221,6 +222,13 @@ item may make the kernel refuse an order that clears the item twice with the sam
 (`order.duplicate_ref`); clerks and the head of accounting read all clearings (see
 [operations](docs/developer/operations.md)). The CI checks that `ops/wit/module.wit` is the
 interface file of the kernel named by `minKernel`.
+
+**Changes in 0.5.3.** The module itself refuses to delete finalized entries, clearings, open items,
+accounts with journal lines and fiscal years with entries (`accounting.not_deletable`, 409; see
+[operations](docs/developer/operations.md#what-is-never-deleted)). Until now only the kernel's freeze
+and its rules on references stood in the way. Drafts are deleted as before. Account numbers and
+names, desk names, and the document number and text of entries are in the full-text search; the kernel
+rebuilds the index of the module's types in the background after the upgrade. No data changes.
 
 ## Documentation
 
