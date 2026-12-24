@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.6.0", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.6.1", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */

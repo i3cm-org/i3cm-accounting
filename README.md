@@ -239,6 +239,10 @@ rebuilds the index of the module's types in the background after the upgrade. No
 - creating or changing an entry the module's account cannot read, outside the rooms of the module or
   hidden (`accounting.not_checkable`).
 
+**Changes in 0.6.1.** Linking or unlinking the debtor of an entry the module's account cannot read is
+refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
+its debtor. No data changes.
+
 ## Documentation
 
 The reference documentation is in [docs/](docs/README.md):

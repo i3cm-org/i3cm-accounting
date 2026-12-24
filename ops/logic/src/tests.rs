@@ -17,6 +17,8 @@ fn filter_after(filter: &Value) -> Option<String> {
 struct Fake {
     objects: HashMap<String, Value>,
     hidden: Vec<String>,
+    /// Outside the rooms of the module: the account `ledger` cannot read them.
+    outside: Vec<String>,
     may_write: bool,
     orders: RefCell<Vec<Value>>,
     system_orders: RefCell<Vec<Value>>,
@@ -174,7 +176,9 @@ impl FakeLedger<'_> {
 impl Host for FakeLedger<'_> {
     fn get(&self, id: &str) -> Result<Value, String> {
         let view = self.0.read(id, true)?;
-        if !LEDGER_READS.iter().any(|t| part(&view, t).is_some()) {
+        if self.0.outside.iter().any(|o| o == id)
+            || !LEDGER_READS.iter().any(|t| part(&view, t).is_some())
+        {
             return Err(error("object.not_found", 404, "not found", "", json!({})));
         }
         Ok(view)
@@ -530,6 +534,44 @@ fn a_draft_in_a_closed_year_keeps_its_receipt_and_debtor() {
                 assert_eq!(error_id(&e), "accounting.year_closed");
             }
         }
+    }
+}
+
+#[test]
+fn an_entry_the_module_cannot_read_takes_and_gives_no_debtor() {
+    let mut f = books("draft", "open", &BALANCED);
+    f.outside.push("e".into());
+    for (on, end, refused) in [
+        ("link", "debtor", true),
+        ("unlink", "debtor", true),
+        ("unlink", "fiscalYear", false),
+    ] {
+        let other = first_end(&f.objects["e"], "fiscalYear").unwrap();
+        let r = guard_year(
+            &f,
+            &json!({ "phase": "before", "on": on, "type": ENTRY, "id": "e", "end": end, "other": other }),
+        );
+        assert_eq!(r.is_err(), refused, "{on} {end}: {r:?}");
+        if let Err(e) = r {
+            assert_eq!(error_id(&e), "accounting.not_checkable");
+        }
+    }
+}
+
+#[test]
+fn a_caller_who_cannot_read_the_entry_learns_nothing_about_it() {
+    // neither that its year is closed nor that `ledger` cannot read it
+    for outside in [false, true] {
+        let mut f = books("draft", "closed", &BALANCED);
+        f.hidden.push("e".into());
+        if outside {
+            f.outside.push("e".into());
+        }
+        let link = json!({ "phase": "before", "on": "link", "type": ENTRY, "id": "e", "end": "debtor", "other": "p" });
+        assert_eq!(
+            error_id(&guard_year(&f, &link).unwrap_err()),
+            "object.not_found"
+        );
     }
 }
 
