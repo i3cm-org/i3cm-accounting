@@ -8,7 +8,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/modules/accounting/act
 
 Activating needs the right to grant rights at the root room. It creates the rooms `accounting`,
 `accounting/desks` and `accounting/years`, the module's profiles and its own accounts `system` and
-`ledger` (see below). This version needs kernel 0.12.8 or later; an earlier kernel refuses to
+`ledger` (see below). This version needs kernel 0.13.0 or later; an earlier kernel refuses to
 install the package (`module.kernel_too_old`).
 
 ## Rooms in short

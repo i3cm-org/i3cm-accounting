@@ -106,6 +106,7 @@ impl Guest for Accounting {
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
+            "guardYear" => accounting_logic::guard_year(&host, &params),
             "guardDelete" => accounting_logic::guard::guard_delete(&host, &params),
             other => Err(accounting_logic::error(
                 "accounting.unknown_operation",

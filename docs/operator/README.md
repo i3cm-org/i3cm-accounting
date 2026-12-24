@@ -2,7 +2,8 @@
 
 ## Requirements
 
-- An i3cm instance with kernel 0.12.8 or later and the module `base`. This version uses
+- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.1) and the
+  module `base`. This version uses hooks of phase `transaction`,
   assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
   rights without a room in profiles, pages per level, the module configuration type
   `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
@@ -33,9 +34,9 @@ the tests, the WebAssembly build and the type check against the kernel on every 
 shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
-first line (`i3cm:module@0.12.0`, kernel 0.12.8). The module asks `may` only for `write`, whose
+first line (`i3cm:module@0.12.0`, kernel 0.13.0-alpha.1). The module asks `may` only for `write`, whose
 meaning did not change. The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
-`kernel-ref` is `v<minKernel>`, the kernel checkout is at that tag, the copy's header comment names
+`kernel-ref` is `v<minKernel>` or a pre-release of it, the kernel checkout is at that tag, the copy's header comment names
 that tag, and the copy from its `package` line on equals `wit/module.wit` of the kernel at that tag.
 When `minKernel` rises, update the copy, its header comment and `kernel-ref` together.
 
@@ -54,7 +55,7 @@ version of the Cargo workspace; the kernel runs the module's `upgrade` hook when
 
 `pack.mjs` checks the icons in `i3cm/ui/icons/` and puts them into the package under
 `ui/accounting/icons/`; an icon it refuses stops the packing. Use the `typecat` and `pack.mjs` of
-kernel 0.12.8 or later.
+kernel 0.13.0-alpha.1 or later.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
@@ -102,7 +103,7 @@ in its result under `issuers`, and the head of accounting deletes all but one. T
 nothing for the issuer. The kernel does not enforce one issuer in such a tenant: the server starts
 and warns at every start, naming the tenant and the type, until all but one are deleted.
 
-From 0.5.1 to 0.5.2 or 0.5.3 the hook finds everything in place and writes nothing.
+From 0.5.1 to 0.5.2, 0.5.3 or 0.6.0 the hook finds everything in place and writes nothing.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds

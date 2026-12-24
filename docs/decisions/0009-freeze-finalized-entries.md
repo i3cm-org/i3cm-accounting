@@ -35,7 +35,7 @@ Note (2026-12-07): decided, see the note in [0006](0006-invoice-data-read-at-cal
 
 Note (2026-12-07, accepted with version 0.4.0): built as decided. A filter hook on entering
 `@finalized` marks the entry to be frozen as the module's account, so every way of setting the status
-freezes; the commit hook `checkEntry` refuses freezing an entry that is not finalized
+freezes; the hook `checkEntry` refuses freezing an entry that is not finalized
 (`accounting.not_finalized`); `Clearing` carries `@autoFreeze`. Only the module's account has the
 right `freeze`; the head of accounting has `history` on entries, lines, open items and clearings.
 The module's `activate` and `upgrade` hook freezes existing finalized entries and clearings in one

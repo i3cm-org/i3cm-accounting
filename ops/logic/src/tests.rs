@@ -33,7 +33,7 @@ impl Fake {
             .cloned()
             .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
     }
-    /// Objects of a type; of the filter only `status = 'finalized'` and `_frozen = false` count.
+    /// Objects of a type; of the filter only a status, `openItems = true` and `_frozen = false` count.
     /// `equals` compares own attributes and answers a plain array, as the kernel does.
     fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
         if let Some(eq) = filter_value["equals"].as_object() {
@@ -50,13 +50,22 @@ impl Fake {
             return json!(ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>());
         }
         let filter = filter_value["where"].as_str().unwrap_or("");
-        let finalized = filter.contains("status = 'finalized'");
+        let status = ["finalized", "closed"]
+            .into_iter()
+            .find(|s| filter.contains(&format!("status = '{s}'")));
+        let with_items = filter.contains("openItems = true");
         let unfrozen = filter.contains("_frozen = false");
         let mut ids: Vec<&String> = self
             .objects
             .iter()
             .filter(|(id, v)| (as_system || !self.hidden.contains(id)) && part(v, t).is_some())
-            .filter(|(_, v)| !finalized || part(v, t).is_some_and(is_finalized))
+            .filter(|(_, v)| {
+                status
+                    .is_none_or(|s| part(v, t).is_some_and(|p| p.get("status") == Some(&json!(s))))
+            })
+            .filter(|(_, v)| {
+                !with_items || part(v, t).is_some_and(|p| p.get("openItems") == Some(&json!(true)))
+            })
             .filter(|(_, v)| !unfrozen || v["frozen"] != true)
             .map(|(id, _)| id)
             .collect();
@@ -290,6 +299,11 @@ fn books(status: &str, year_status: &str, lines: &[(&str, &str, &str)]) -> Fake 
     f
 }
 
+/// One entry checked as the transaction hook does.
+fn check_one(f: &Fake, id: &str) -> Result<(), String> {
+    check_view(f, id, &f.get(id)?, &closed_years(f)?)
+}
+
 fn error_id(e: &str) -> String {
     serde_json::from_str::<Value>(e).unwrap()["error_id"]
         .as_str()
@@ -412,45 +426,124 @@ fn bad_line_is_reported() {
     );
 }
 
+/// What the kernel gives a hook of phase `transaction` for one changed object.
+fn tx(id: &str, kinds: &[&str]) -> Value {
+    json!({ "phase": "transaction", "page": 0, "pages": 1,
+        "changed": [{ "id": id, "kinds": kinds, "deleted": kinds.contains(&"delete"), "by": "u" }] })
+}
+
 #[test]
-fn commit_hook_on_a_line_checks_its_entry() {
+fn a_changed_line_checks_its_entry() {
     let f = books(
         "finalized",
         "open",
         &[("debit", "1", "EUR"), ("credit", "2", "EUR")],
     );
-    let e = check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "update", "type": LINE, "id": "l0" }),
-    )
-    .unwrap_err();
-    assert_eq!(error_id(&e), "accounting.unbalanced");
+    for kinds in [&["part"][..], &["update", "freeze"], &["create", "part"]] {
+        let e = check_entry(&f, &tx("e", kinds)).unwrap_err();
+        assert_eq!(error_id(&e), "accounting.unbalanced", "{kinds:?}");
+    }
 }
 
 #[test]
-fn commit_hook_on_unlink_finds_the_entry_at_the_other_end() {
-    let mut f = books(
-        "finalized",
-        "open",
-        &[("debit", "1", "EUR"), ("credit", "2", "EUR")],
-    );
-    // the line no longer points to the entry after the unlink
-    f.objects.insert(
-        "l9".into(),
-        json!({ "parts": [{ "type": LINE, "attributes": {} }], "references": {} }),
-    );
-    let e = check_entry(&f, &json!({ "phase": "commit", "on": "unlink", "type": LINE, "id": "l9", "end": "entry", "other": "e" })).unwrap_err();
-    assert_eq!(error_id(&e), "accounting.unbalanced");
+fn a_changed_line_of_a_draft_in_a_closed_year_is_refused() {
+    let f = books("draft", "closed", &BALANCED);
+    let e = check_entry(&f, &tx("e", &["part"])).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.year_closed");
 }
 
 #[test]
-fn commit_hook_ignores_deleted_entries() {
+fn every_changed_entry_is_checked_and_deleted_ones_are_not() {
+    let mut f = books("finalized", "open", &BALANCED);
+    check_entry(&f, &tx("gone", &["update", "delete"])).unwrap();
+    f.objects.insert("e2".into(), entry("finalized", &[]));
+    let list = json!({ "phase": "transaction", "changed": [
+        { "id": "gone", "kinds": ["delete"], "deleted": true },
+        { "id": "e", "kinds": ["update"], "deleted": false },
+        { "id": "e2", "kinds": ["part"], "deleted": false } ] });
+    let e = check_entry(&f, &list).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.unbalanced");
+    assert!(e.contains("\"e2\""), "{e}");
+}
+
+#[test]
+fn the_check_reads_as_the_module_and_runs_only_as_a_hook() {
+    let mut f = books("finalized", "open", &[("debit", "1", "EUR")]);
+    f.hidden.push("e".into());
+    assert_eq!(
+        error_id(&check_entry(&f, &tx("e", &["update"])).unwrap_err()),
+        "accounting.unbalanced"
+    );
+    assert_eq!(
+        error_id(&check_entry(&f, &json!({ "id": "e" })).unwrap_err()),
+        "accounting.hook_only"
+    );
+}
+
+#[test]
+fn an_entry_the_module_cannot_read_is_refused() {
     let f = Fake::default();
-    check_entry(
-        &f,
-        &json!({ "phase": "commit", "on": "update", "type": ENTRY, "id": "gone" }),
-    )
-    .unwrap();
+    assert_eq!(
+        error_id(&check_entry(&f, &tx("x", &["create"])).unwrap_err()),
+        "accounting.not_checkable"
+    );
+}
+
+#[test]
+fn freezing_with_a_link_checks_the_status_only() {
+    let f = books("finalized", "closed", &BALANCED);
+    check_entry(&f, &tx("e", &["freeze", "link"])).unwrap();
+}
+
+#[test]
+fn a_closed_year_takes_and_gives_no_entry() {
+    for (status, ok) in [("open", true), ("closed", false)] {
+        let f = books("draft", status, &BALANCED);
+        let year = first_end(&f.objects["e"], "fiscalYear").unwrap();
+        for on in ["link", "unlink"] {
+            let r = guard_year(
+                &f,
+                &json!({ "phase": "before", "on": on, "type": ENTRY, "id": "e", "end": "fiscalYear", "other": year }),
+            );
+            match r {
+                Ok(_) => assert!(ok, "{on}"),
+                Err(e) => {
+                    assert!(!ok, "{on}: {e}");
+                    assert_eq!(error_id(&e), "accounting.year_closed");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_draft_in_a_closed_year_keeps_its_receipt_and_debtor() {
+    for (status, ok) in [("open", true), ("closed", false)] {
+        let f = books("draft", status, &BALANCED);
+        let link = json!({ "phase": "before", "on": "link", "type": ENTRY, "id": "e", "end": "debtor", "other": "p" });
+        for r in [
+            check_entry(&f, &tx("e", &["content"])),
+            guard_year(&f, &link),
+        ] {
+            assert_eq!(r.is_ok(), ok, "{r:?}");
+            if let Err(e) = r {
+                assert_eq!(error_id(&e), "accounting.year_closed");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_years_are_read_once_for_all_entries() {
+    let mut f = books("draft", "open", &BALANCED);
+    let list: Vec<Value> = (0..100)
+        .map(|i| {
+            f.objects.insert(format!("n{i}"), entry("draft", &[]));
+            json!({ "id": format!("n{i}"), "kinds": ["create", "part"], "deleted": false })
+        })
+        .collect();
+    check_entry(&f, &json!({ "phase": "transaction", "changed": list })).unwrap();
+    assert_eq!(*f.queries.borrow(), [YEAR]);
 }
 
 // --- finalize

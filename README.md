@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.12.8 or later and only the module `base`. It uses assignments as
+The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.1) or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
@@ -229,6 +229,15 @@ accounts with journal lines and fiscal years with entries (`accounting.not_delet
 and its rules on references stood in the way. Drafts are deleted as before. Account numbers and
 names, desk names, and the document number and text of entries are in the full-text search; the kernel
 rebuilds the index of the module's types in the background after the upgrade. No data changes.
+
+**Changes in 0.6.0.** The module needs kernel 0.13. The checks at the end of an order run once per type
+(phase `transaction`) instead of once per object ([decision
+0021](docs/decisions/0021-checks-once-per-order.md)). No data changes. Newly refused:
+
+- in a closed fiscal year, deleting a line of a draft, changing its receipt or debtor, and moving a
+  draft into or out of the year (`accounting.year_closed`);
+- creating or changing an entry the module's account cannot read, outside the rooms of the module or
+  hidden (`accounting.not_checkable`).
 
 ## Documentation
 
