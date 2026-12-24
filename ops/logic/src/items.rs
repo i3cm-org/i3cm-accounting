@@ -384,7 +384,7 @@ fn pair_reversed(item: &str, line: &str) -> String {
     )
 }
 
-/// Transaction hook on new clearings, on the end state and as the carrier: each names an open item
+/// Transaction hook on new clearings, on the end state and as `ledger`: each names an open item
 /// and a fitting credit line, the line's clearings stay within its amount, and no pair of item and
 /// line reverses more than it cleared.
 pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
@@ -505,8 +505,8 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     )
 }
 
-/// Transaction hook on open items (created, updated, linked or unlinked), on the end state and as the
-/// carrier: each belongs to one debit line of a finalized entry, names the same
+/// Transaction hook on open items (created, updated, linked or unlinked), on the end state and as
+/// `ledger`: each belongs to one debit line of a finalized entry, names the same
 /// debtor as that entry, carries the amount of that line, and its open amount and status follow its
 /// clearings. So nobody moves an open item to another debtor or line or writes its amounts by hand.
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {

@@ -207,17 +207,54 @@ pub fn check_one(host: &dyn Host, entry: &str) -> Result<(), String> {
 
 /// Transaction hook on entries (`create`, `update`, `freeze`, and `part` for a change of their
 /// lines): each entry is checked once on the end state, reading as the module's account `ledger`. An
-/// entry the order only froze must be finalized, nothing else (`accounting.not_finalized`).
+/// entry the order only froze must be finalized, nothing else (`accounting.not_finalized`). An entry
+/// `ledger` cannot read is refused, not left out.
 pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "checkEntry")?;
     let ledger = host.ledger()?;
     for (id, kinds) in changed(params) {
+        if ledger.get(id).is_err() {
+            return Err(error(
+                "accounting.not_checkable",
+                409,
+                "the module cannot read a changed journal entry to check it",
+                "Keep entries in the rooms of the module, where the module's account reads them, and not hidden.",
+                json!({ "id": id, "type": ENTRY }),
+            ));
+        }
         if kinds.contains(&"freeze") {
             freeze::check_freeze(ledger.as_ref(), id)?;
         }
-        if kinds.iter().any(|k| *k != "freeze") {
+        // the kernel names every kind of change, also those the hook does not ask for
+        if kinds
+            .iter()
+            .any(|k| matches!(*k, "create" | "update" | "part"))
+        {
             check_one(ledger.as_ref(), id)?;
         }
+    }
+    Ok(json!({}))
+}
+
+/// Hook `before` on linking or unlinking an entry's fiscal year (`other`): a closed year takes no
+/// entry and gives none away, drafts included.
+pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    items::hook_only(params, "guardYear")?;
+    let Some(year) = param(params, "other") else {
+        return Ok(json!({}));
+    };
+    let ledger = host.ledger()?;
+    if let Ok(view) = ledger.get(year)
+        && let Some(y) = part(&view, YEAR)
+        && y.get("status").and_then(Value::as_str) == Some("closed")
+    {
+        return Err(error(
+            "accounting.year_closed",
+            409,
+            "the fiscal year of the entry is closed",
+            "Book into an open fiscal year.",
+            json!({ "entry": params["id"], "fiscalYear": year, "year": y.get("year") }),
+        ));
     }
     Ok(json!({}))
 }

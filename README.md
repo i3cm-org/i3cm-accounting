@@ -232,7 +232,9 @@ rebuilds the index of the module's types in the background after the upgrade. No
 
 **Changes in 0.6.0.** The module needs kernel 0.13. The checks at the end of an order run once per type
 (phase `transaction`) instead of once per object. They now also refuse deleting a line of a draft in
-a closed fiscal year, as every other change of such an entry. No data changes.
+a closed fiscal year, moving a draft into or out of one, and changing an entry the module cannot read
+(`accounting.not_checkable`; [decision 0021](docs/decisions/0021-checks-once-per-order.md)). No data
+changes.
 
 ## Documentation
 

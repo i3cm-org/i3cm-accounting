@@ -85,7 +85,8 @@ the object gets the kernel's error instead of the reason.
 Three hooks of phase `transaction` check the end state of an order: `checkEntry`, `checkClearing` and
 `checkItem`. The kernel calls each once per order with the list of the objects changed (in pages of
 100), after freezing what the order freezes. They read as the module's account `ledger`, so what the
-caller cannot read is never left out, and skip objects the order deleted.
+caller cannot read is never left out, and skip objects the order deleted. An entry `ledger` cannot
+read (outside the rooms of the module, or hidden) is refused with `accounting.not_checkable`.
 
 `checkEntry` gets every entry that was created or updated, or whose lines were created, changed,
 deleted or moved to or from it (kind `part`; the entry then also gets a new version). An entry that
@@ -94,8 +95,12 @@ was only frozen is checked for its status alone (see above):
 | Error | Status | When |
 |---|---|---|
 | `accounting.year_closed` | 409 | the entry's fiscal year is `closed`; this holds for drafts too |
+| `accounting.not_checkable` | 409 | the account `ledger` cannot read the entry (`params.id`) |
 | `accounting.unbalanced` | 422 | a finalized entry has fewer than two lines, or debit and credit differ in a currency; `params.difference` gives debit minus credit per currency |
 | `accounting.bad_line` | 422 | a line of a finalized entry has no side (`debit` or `credit`), no amount or no currency, or its amount is not a plain decimal number (e.g. `abc`, `1e3`), has more than 12 decimal places or more than 24 integer digits; `params.reason` says which |
+
+`guardYear` runs before an entry is linked to or unlinked from its fiscal year and refuses with
+`accounting.year_closed` if that year is closed, so no draft moves into or out of a closed year.
 
 Drafts are not checked for balance. Amounts are summed exactly as decimal numbers
 (12 decimal places), never as floating point, and separately per currency.

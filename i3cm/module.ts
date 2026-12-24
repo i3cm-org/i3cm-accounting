@@ -140,12 +140,16 @@ export const operations: OperationDef[] = [
   { name: "checkItem", impersonates: ["ledger"], hookOnly: true },
   { name: "backfillOpenItems", impersonates: ["ledger"] },
   { name: "guardDelete", impersonates: ["ledger"], hookOnly: true },
+  { name: "guardYear", impersonates: ["ledger"], hookOnly: true },
 ];
 export const hooks: HookDef[] = [
   /* the end state of every order; `part` stands for a change of the entry's lines */
   { type: "accounting:JournalEntry", phase: "transaction", on: ["create", "update", "part", "freeze"], op: "checkEntry" },
   { type: "accounting:Clearing", phase: "transaction", on: "create", op: "checkClearing" },
   { type: "accounting:OpenItem", phase: "transaction", on: ["create", "update", "link", "unlink"], op: "checkItem" },
+  /* a link alone is no change of the entry for `checkEntry` */
+  { type: "accounting:JournalEntry", on: "link", end: "fiscalYear", phase: "before", op: "guardYear" },
+  { type: "accounting:JournalEntry", on: "unlink", end: "fiscalYear", phase: "before", op: "guardYear" },
   { filter: "@finalized", on: "enter", op: "openItems" },
   { filter: "@finalized", on: "enter", op: "seal" },
   { type: "accounting:FiscalYear", on: "create", phase: "after", op: "yearRoom" },

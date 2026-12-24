@@ -466,6 +466,42 @@ fn the_check_reads_as_the_module_and_runs_only_as_a_hook() {
     );
 }
 
+#[test]
+fn an_entry_the_module_cannot_read_is_refused() {
+    let f = Fake::default();
+    assert_eq!(
+        error_id(&check_entry(&f, &tx("x", &["create"])).unwrap_err()),
+        "accounting.not_checkable"
+    );
+}
+
+#[test]
+fn freezing_with_a_link_checks_the_status_only() {
+    let f = books("finalized", "closed", &BALANCED);
+    check_entry(&f, &tx("e", &["freeze", "link", "content"])).unwrap();
+}
+
+#[test]
+fn a_closed_year_takes_and_gives_no_entry() {
+    for (status, ok) in [("open", true), ("closed", false)] {
+        let f = books("draft", status, &BALANCED);
+        let year = first_end(&f.objects["e"], "fiscalYear").unwrap();
+        for on in ["link", "unlink"] {
+            let r = guard_year(
+                &f,
+                &json!({ "phase": "before", "on": on, "type": ENTRY, "id": "e", "end": "fiscalYear", "other": year }),
+            );
+            match r {
+                Ok(_) => assert!(ok, "{on}"),
+                Err(e) => {
+                    assert!(!ok, "{on}: {e}");
+                    assert_eq!(error_id(&e), "accounting.year_closed");
+                }
+            }
+        }
+    }
+}
+
 // --- finalize
 
 #[test]
