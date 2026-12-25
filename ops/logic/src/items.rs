@@ -431,7 +431,9 @@ fn clearing_fits(sys: &dyn Host, id: &str) -> Result<(), String> {
 }
 
 /// Operation `clear` (`{item, line, amount?, date?}`): settle an open item with a credit line. Without
-/// an amount, the smaller of what the item still claims and what the line has left.
+/// an amount, the smaller of what the item still claims and what the line has left. The caller must
+/// read the item and the credit line; everything else is read as `ledger`, because the entry behind
+/// the item often lies where the clerk does not read. The clearing is made as the caller.
 pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let (Some(item), Some(line)) = (param(params, "item"), param(params, "line")) else {
         return Err(error(
@@ -442,9 +444,14 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
             json!({}),
         ));
     };
-    let (total, open, currency, _) = open_of(host, item)?;
-    check_fit(host, item, line)?;
-    let (line_amount, used) = line_use(host, line)?;
+    host.get(item).map_err(|_| not_an_item(item))?;
+    host.get(line)
+        .map_err(|_| not_readable("credit line", line))?;
+    let sys = host.ledger()?;
+    let sys = sys.as_ref();
+    let (total, open, currency, _) = open_of(sys, item)?;
+    check_fit(sys, item, line)?;
+    let (line_amount, used) = line_use(sys, line)?;
     let amount = match params.get("amount").filter(|v| !v.is_null()) {
         Some(v) => money::parse_value(v).map_err(|r| {
             bad_clearing(
@@ -476,7 +483,7 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
             json!({ "item": item, "open": money::format_decimal(open), "amount": money::format_decimal(amount) }),
         ));
     }
-    if pair_net(host, item, line, &currency)? + amount < 0 {
+    if pair_net(sys, item, line, &currency)? + amount < 0 {
         return Err(pair_reversed(item, line));
     }
     let after = checked_sum(used, amount)?;
@@ -491,11 +498,8 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     // a name from item, line and the number of the item's clearings so far: the local names of an
     // order are shared with what else it calls, and one order may clear the same pair twice (a
     // part and the rest, or a reversal); the clearing made first is already at the item then.
-    // Known limit: the count holds only the clearings the caller can read; a caller who cannot
-    // read all clearings of the item may repeat a name of the same order, and the kernel refuses
-    // the order (`order.duplicate_ref`). Clerks and the head of accounting read all clearings.
-    let view = host.get(item).map_err(|_| not_an_item(item))?;
-    let n = end_of(host, &view, item, "clearings")?.len();
+    let view = sys.get(item).map_err(|_| not_an_item(item))?;
+    let n = end_of(sys, &view, item, "clearings")?.len();
     let c = crate::rooms::local_name("clearing", &format!("{item}:{line}:{n}"));
     let created = host.order(&json!([
         { "op": "create", "ref": c, "room": room, "types": { CLEARING: values } },

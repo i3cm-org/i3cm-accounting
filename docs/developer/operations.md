@@ -169,11 +169,13 @@ to the item (`item`) and the line (`by`), with the caller's rights, and answers
 - `date` (optional) becomes the `date` of the clearing.
 
 The line must fit the open item: a credit line, on the account of the item's debit
-line, of a finalized entry, in the currency of the item. The operation reads with the
-caller's rights, so the caller needs read on the open item and its line, and on the
-credit line and its entry. A clerk reads entries and lines only at their own desk: a clerk clears
-only when both lines belong to entries of their own desk, otherwise the answer is
-`accounting.not_readable`. The head of accounting clears across desks.
+line, of a finalized entry, in the currency of the item. The caller needs read on the open item and
+on the credit line, and `create` on `accounting:Clearing`; the clearing is made with the
+caller's rights. What else the check needs (the line and entry behind the open item, the entry of
+the credit line, the other clearings) the operation reads as the module's account `ledger`. So a
+clerk settles an open item with a payment booked at their own desk, wherever the invoice was
+booked ([decision 0023](../decisions/0023-clear-reads-as-the-module.md)). The answer names only the
+clearing, its amount and the open item.
 
 Clearings are never changed: a clearing is frozen at the end of the order that creates it
 (`@autoFreeze`), whoever creates it and without the right `freeze`. Changing it, and unlinking
@@ -200,7 +202,7 @@ the operation:
 |---|---|---|
 | `accounting.missing_id` | 400 | `item` or `line` is not given |
 | `accounting.not_an_item` | 404 | `item` is not an open item, or cannot be read |
-| `accounting.not_readable` | 404 | the line of the open item, the credit line, its entry or a clearing cannot be read; `params.part` says which |
+| `accounting.not_readable` | 404 | the caller cannot read the credit line, or `ledger` cannot read the line of the open item, an entry or a clearing; `params.part` says which |
 | `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared, on the open item as a whole or between the open item and the line |
 | `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and what is `cleared` |
 | `object.frozen` | 409 | a clearing is updated, or unlinked from its open item or its line (kernel error) |
@@ -235,13 +237,6 @@ created again in one order gets the same name twice (for example the assignment 
 who is linked, unlinked and linked again), and the kernel refuses that order with
 `order.duplicate_ref`; make such changes in separate orders. The limit goes once the kernel keeps
 local names per call of `order`.
-
-A known limit of the clearing's name: `clear` counts the item's clearings with the rights of the
-caller, so the count holds only the clearings the caller can read. A caller who cannot read all
-clearings of an open item may get a name that another clearing of the same order already carries,
-and the kernel refuses the order with `order.duplicate_ref`. Clerks and the head of accounting read
-all clearings, so their orders are not affected; other callers avoid the limit by making the
-clearings of one open item in separate orders.
 
 An agent a person invited normally holds no profile of this module: profiles meant for people
 (`assign: "person"`) and the assignments module code made are never copied to it, so it gets

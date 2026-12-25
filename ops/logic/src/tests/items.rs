@@ -651,3 +651,26 @@ fn clearing_the_same_pair_twice_in_one_order_names_the_clearings_apart() {
     let second = f.orders.borrow()[1][0]["ref"].clone();
     assert_ne!(first, second);
 }
+
+#[test]
+fn a_clerk_clears_an_item_whose_entry_they_cannot_read() {
+    // the invoice was booked in the room `accounting`, the payment at the clerk's desk
+    let mut f = with_item(&[], "119.00", "open");
+    f.hidden = vec!["inv".into(), "i1".into(), "i2".into(), "i3".into()];
+    let out = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap();
+    assert_eq!(out["amount"], eur("50.00"));
+    assert_eq!(f.orders.borrow().len(), 1, "the clearing is the caller's");
+    assert!(f.system_orders.borrow().is_empty());
+}
+
+#[test]
+fn clear_needs_an_item_and_a_line_the_caller_reads() {
+    let mut f = with_item(&[], "119.00", "open");
+    f.hidden = vec!["p2".into()];
+    let e = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_readable");
+    f.hidden = vec!["oi".into()];
+    let e = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_an_item");
+    assert!(f.orders.borrow().is_empty());
+}

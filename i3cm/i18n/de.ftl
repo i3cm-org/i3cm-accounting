@@ -70,7 +70,7 @@ accounting-mandates--label-year = Jahr
 accounting-drafts--label-finalizeAction = Festschreiben
 
 accounting-Debtor-name = Schuldner { $number }
-accounting-Debtor-description = Rechnungsdaten einer Person
+accounting-Debtor-description = Rechnungsdaten einer Person oder Firma
 accounting-Issuer-name = { $name }
 accounting-Issuer-description = Rechnungssteller
 accounting-OpenItem-name = Offener Posten fällig { $dueDate }

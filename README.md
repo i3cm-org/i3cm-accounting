@@ -178,8 +178,8 @@ the issuer, which no view shows, have no default view. Every view names an icon 
 shows (`icons`), which replaces the type's icon there. The icons of the types are in
 `i3cm/ui/icons/`, drawn in `currentColor` only, so they follow the colour scheme; the packer checks
 them and puts them into the package. A view has no icon of its own: the kernel offers no place for
-one. Icon weights: 50, and 10 for the debtor, which is part of a person and stands behind the
-person's icon. The module's colour start number is 11 (`color.start`).
+one. Icon weights: 50, and 10 for the debtor, which is part of a person or company and stands
+behind its icon. The module's colour start number is 11 (`color.start`).
 
 **Planned:** classes for states (draft and finalized entries; open, partly paid and cleared items;
 open and closed years) once the colour scheme names them. The module ships no fixed colours.
@@ -242,6 +242,17 @@ rebuilds the index of the module's types in the background after the upgrade. No
 **Changes in 0.6.1.** Linking or unlinking the debtor of an entry the module's account cannot read is
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
+
+**Changes in 0.7.0.** No data changes.
+
+- A debtor can be a company: `accounting:Debtor` attaches to a `base:Company` as well as to a
+  `base:Person` ([decision 0022](docs/decisions/0022-a-company-can-be-a-debtor.md)). Without a `name` of
+  its own, the debtor appears on invoices under the company's name. A path, filter or grouping rule at
+  `accounting:Debtor` can no longer name attributes of the person, such as `lastName`.
+- New at the debtor: `contactName`, the contact person; `invoiceData` answers it as `buyer.contact`.
+- `clear` needs read only on the open item and the credit line; a clerk settles an open item with a
+  payment of their own desk also when the invoice was booked elsewhere ([decision
+  0023](docs/decisions/0023-clear-reads-as-the-module.md)).
 
 ## Documentation
 

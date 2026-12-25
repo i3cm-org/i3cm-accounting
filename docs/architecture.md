@@ -17,7 +17,7 @@
 | From | Reference | To |
 |---|---|---|
 | `JournalEntry` | `fiscalYear` | `FiscalYear` |
-| `JournalEntry` | `debtor` | `Debtor` (a part of `base:Person`) |
+| `JournalEntry` | `debtor` | `Debtor` (a part of `base:Person` or `base:Company`) |
 | `JournalLine` (a part of its entry) | `entry`, `account` | `JournalEntry`, `Account` |
 | `FiscalYear` | `room` | `base:Room` (linked by the module) |
 | `Desk` | `clerk`, `room` | `base:Carrier`, `base:Room` (linked by the module) |
@@ -65,7 +65,7 @@ keeps its name when the desk is renamed.
 | Draft | where it was created: the room of a desk, or `accounting` for drafts of the head of accounting and drafts from before 0.5.0 |
 | Finalized entry | also the room of its fiscal year (rule `finalizedInYear`; the room `accounting` if the year has none) |
 | Journal line | wherever its entry lies (a part of the entry) |
-| Debtor | where the person lies (a part of `base:Person`) |
+| Debtor | where the person or company lies (a part of `base:Person` or `base:Company`) |
 
 The placement rules are declared in `i3cm/module.ts` (`placements`); the kernel applies them at the
 end of every order as the module's first account, `system`. The ends `FiscalYear.room` and `Desk.room` decide where
@@ -109,7 +109,7 @@ checks do not depend on what the caller can see and nobody else can create or ch
   the kernel requires of whoever assigns a profile, and `freeze` on entries, lines and clearings
   for the upgrade.
 - **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
-  clearings and the operation `backfillOpenItems` act as it: it reads accounts, fiscal years,
+  clearings and the operation `backfillOpenItems` act as it, and `clear` reads as it: it reads accounts, fiscal years,
   entries, lines and clearings in the room `accounting` and debtors in the root room, creates and
   writes open items, and freezes finalized entries with their lines.
 
@@ -189,7 +189,7 @@ changed objects, so an order is accepted or refused as a whole. See [developer/o
 ## Dependencies
 
 Requires only `base`. The clerk of a desk and the advisor of a mandate are `base:Carrier`s; a
-debtor is a part of a `base:Person`. Rooms are `base:Room`s and assignments `base:Assignment`s. The templates module (`tpl`) is not required; it only uses the answer of
+debtor is a part of a `base:Person` or `base:Company`. Rooms are `base:Room`s and assignments `base:Assignment`s. The templates module (`tpl`) is not required; it only uses the answer of
 `invoiceData` to make invoice documents.
 
 ## Pages, icons and colours
@@ -217,5 +217,5 @@ colours.
   templates name none yet.
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
-- **Personal data.** The debtor's `number`, `name`, address, `email` and `vatId` are personal data;
+- **Personal data.** The debtor's `number`, `name`, `contactName`, address, `email` and `vatId` are personal data;
   they can be blanked on request as the kernel provides.
