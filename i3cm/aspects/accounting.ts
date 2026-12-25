@@ -65,7 +65,7 @@ export const openItems = aspect("openItems", {
   nodes: {
     "accounting:OpenItem": {
       attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status" },
-      tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount" } } },
+      tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount", kind: "kind" } } },
     },
   },
 });

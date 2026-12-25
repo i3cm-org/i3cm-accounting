@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.7.0", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.8.0", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -75,14 +75,17 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
   /**
    * Only for the module's second account `ledger`: creates open items from finalized entries and
-   * keeps their open amount, freezes finalized entries with their lines, and reads what the checks
+   * keeps their open amount, settles what a reversed entry left behind, freezes finalized entries with
+   * their lines, and reads what the checks
    * of entries, open items and clearings must see whatever the caller reads. It grants nothing, so
    * the operations that act as it may be started by anyone the operation lets in.
    */
   { name: "ledger", assign: "account",
-    selfService: "the module's account writes open items from finalized entries and their clearings, and freezes finalized entries",
+    selfService: "the module's account writes open items from finalized entries and their clearings, clears what a reversing entry settles, and freezes finalized entries",
     rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
+    /* the clearings of a reversing entry */
+    { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
     { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
@@ -132,6 +135,7 @@ export const operations: OperationDef[] = [
   { name: "yearRoom", impersonates: ["system"], hookOnly: true },
   { name: "syncDesk", impersonates: ["system"], hookOnly: true },
   { name: "syncMandate", impersonates: ["system"], hookOnly: true },
+  { name: "reverse" },
   { name: "clear", impersonates: ["ledger"] },
   { name: "invoiceData", dataSource: true },
   { name: "openItems", impersonates: ["ledger"], hookOnly: true },

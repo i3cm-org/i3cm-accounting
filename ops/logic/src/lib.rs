@@ -17,6 +17,7 @@ pub mod guard;
 pub mod invoice;
 pub mod items;
 pub mod money;
+pub mod reversal;
 pub mod rooms;
 
 use serde_json::{Map, Value, json};
@@ -222,7 +223,7 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
             json!({ "entry": entry, "difference": diff }),
         ));
     }
-    Ok(())
+    reversal::check(host, entry, view)
 }
 
 /// Transaction hook on entries (`create`, `update`, `content`, `freeze`, and `part` for a change of

@@ -25,7 +25,7 @@ entry fails with `accounting.unbalanced`.
 
 From finalizing on nobody changes the entry or its lines: the kernel freezes them and refuses every
 change for every identity, administrators included, with `object.frozen` (409, `params.id`).
-Corrections are made by a reversing entry.
+Corrections are made by a reversing entry (see [Reversing](#reversing)).
 
 - `seal` runs when an entry enters the filter `@finalized`, in the order that set the status:
   through `finalize`, through a direct order, or because the entry was created as finalized. Acting
@@ -209,6 +209,44 @@ the operation:
 | `object.frozen` | 409 | a clearing is updated, or unlinked from its open item or its line (kernel error) |
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
+
+## Reversing
+
+`POST /v1/modules/accounting/ops/reverse` with `{ "id": "<finalized entry>", "postingDate": "<date>",
+"documentNumber": "<number>", "reason": "<why>", "documentDate"?, "fiscalYear"?, "room"? }` writes the
+reversing entry and finalizes it, with the caller's rights. It answers
+`{ "id", "reversal", "status": "finalized" }`; `reversal` is the ID of the new entry.
+
+- The new entry has the lines of the reversed one with debit and credit swapped, names the same debtor,
+  carries `reason` as `text`, and names the reversed entry in `reverses`.
+- `documentDate` is the posting date if it is not given. `fiscalYear` is the open fiscal year that covers
+  the posting date; an entry of a closed year is reversed in an open one.
+- The new entry lies in the room of the reversed one, or in `room`. The caller needs read on the
+  reversed entry and `create` and `write` on entries in that room.
+
+The operation only saves writing the lines. Every order may write such an entry: the hook `openItems`
+does the rest when an entry with `reverses` is finalized, acting as `ledger`
+([decision 0024](../decisions/0024-a-reversing-entry-names-what-it-reverses.md)):
+
+- What the open items of the reversed entry still claim is cleared with the credit line of the
+  reversing entry. What was already paid stays as the unused rest of that line: the customer's credit.
+- What the credit lines of the reversed entry had cleared is taken back, so those items claim it again.
+  If the entry of such an item was itself reversed before, the credit kept there settles it.
+- The debit lines of the reversing entry make no open items.
+
+These clearings have the `kind` `reversal`, by which a reversed invoice is told from a paid one. The
+checks at the end of the order refuse a reversing entry that does not mirror the other one or leaves
+something unsettled. `checkClearing` refuses the kind `reversal` on any other clearing, a clearing that
+takes a reversal back, and a new clearing with the credit line of a reversed entry.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.missing_param` | 400 | `id`, `postingDate`, `documentNumber` or `reason` is not given; `params.param` says which |
+| `accounting.not_an_entry` | 404 | `id` is not a journal entry, or cannot be read |
+| `accounting.not_finalized` | 409 | the entry is a draft |
+| `accounting.already_reversed` | 409 | another entry, perhaps a draft, already names this one in `reverses` |
+| `accounting.no_open_year` | 422 | not exactly one open fiscal year the caller reads covers the posting date |
+| `accounting.bad_reversal` | 422 | an entry with `reverses` does not take the other one back in full: other lines, amounts, accounts or debtor; the other entry is a draft, a reversal or the entry itself; or `reverses` was linked after the entry was finalized; `description` says which |
 
 ## Rooms of fiscal years and desks
 

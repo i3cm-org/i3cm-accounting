@@ -99,6 +99,7 @@ impl Guest for Accounting {
             "yearRoom" => accounting_logic::rooms::year_room(&host, &params),
             "syncDesk" => accounting_logic::rooms::sync_desk(&host, &params),
             "syncMandate" => accounting_logic::rooms::sync_mandate(&host, &params),
+            "reverse" => accounting_logic::reversal::reverse(&host, &params),
             "clear" => accounting_logic::items::clear(&host, &params),
             "invoiceData" => accounting_logic::invoice::invoice_data(&host, &params),
             "openItems" => accounting_logic::items::open_items(&host, &params),

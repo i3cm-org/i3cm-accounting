@@ -4,6 +4,7 @@ mod freeze;
 mod guard;
 mod invoice;
 mod items;
+mod reversal;
 mod rooms;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -158,7 +159,7 @@ fn denied(what: &str) -> String {
 
 /// The fake acting as the carrier `ledger`: it holds only the rights of the profile `ledger`, so a
 /// hook that needs more fails its test. Reads objects carrying one of `LEDGER_READS`; writes only
-/// open items (create, update, links from an open item) and freezes only entries and lines.
+/// open items (create, update, links from an open item) and new clearings, and freezes only entries and lines.
 struct FakeLedger<'a>(&'a Fake);
 
 impl FakeLedger<'_> {
@@ -174,11 +175,11 @@ impl FakeLedger<'_> {
         match op["op"].as_str().unwrap_or_default() {
             "create" => op["types"]
                 .as_object()
-                .is_some_and(|t| t.keys().all(|k| k == OPEN_ITEM)),
+                .is_some_and(|t| t.keys().all(|k| k == OPEN_ITEM || k == CLEARING)),
             "update" => self.carries(id, &[OPEN_ITEM]),
-            "link" => op["reference"]
-                .as_str()
-                .is_some_and(|r| r.starts_with("accounting:OpenItem.")),
+            "link" => op["reference"].as_str().is_some_and(|r| {
+                r.starts_with("accounting:OpenItem.") || r.starts_with("accounting:Clearing.")
+            }),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
             _ => false,
         }

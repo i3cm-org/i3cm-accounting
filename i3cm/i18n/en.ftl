@@ -96,6 +96,8 @@ accounting-openItems--label-openAmount = Open
 accounting-openItems--label-status = Status
 accounting-openItems--label-clearings = Clearings
 accounting-openItems--label-date = Date
+accounting-openItems--label-kind = Kind
+accounting-Clearing-kind-reversal = Reversal
 accounting-openItems--label-_none = No value
 
 accounting-desks--label-_name = Desks

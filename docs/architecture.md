@@ -18,6 +18,7 @@
 |---|---|---|
 | `JournalEntry` | `fiscalYear` | `FiscalYear` |
 | `JournalEntry` | `debtor` | `Debtor` (a part of `base:Person` or `base:Company`) |
+| `JournalEntry` | `reverses` | `JournalEntry` |
 | `JournalLine` (a part of its entry) | `entry`, `account` | `JournalEntry`, `Account` |
 | `FiscalYear` | `room` | `base:Room` (linked by the module) |
 | `Desk` | `clerk`, `room` | `base:Carrier`, `base:Room` (linked by the module) |
@@ -111,7 +112,8 @@ checks do not depend on what the caller can see and nobody else can create or ch
 - **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
   clearings and the operation `backfillOpenItems` act as it, and `clear` reads as it: it reads accounts, fiscal years,
   entries, lines and clearings in the room `accounting` and debtors in the root room, creates and
-  writes open items, and freezes finalized entries with their lines.
+  writes open items, creates the clearings of reversing entries, and freezes finalized entries with
+  their lines.
 
 Only the hooks `yearRoom`, `syncDesk` and `syncMandate` act as `system`. The kernel's type check
 warns about them (`operation.grants_without_human`): an operation that acts as an account which may

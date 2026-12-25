@@ -1,0 +1,451 @@
+//! Reversing. An entry that names another one in `reverses` takes it back in full: its lines are
+//! the lines of that entry with the sides swapped. When it is finalized, the module settles what
+//! the reversed entry left behind, as `ledger`: what its open items still claim is cleared with the
+//! kind `reversal`, and what its credit lines had cleared is taken back. What was already paid on a
+//! reversed invoice stays unused on the credit line of the reversing entry: the customer's credit.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+use crate::items::{bad_clearing, clearing_of, open_of, too_large};
+use crate::money::{money, parse_money};
+use crate::{
+    CLEARING, ENTRY, Host, LINE, YEAR, end_of, error, first_end, is_finalized, param, part,
+};
+
+/// The value of `Clearing.kind` for clearings made by a reversing entry.
+pub const REVERSAL: &str = "reversal";
+
+fn bad_reversal(reason: &str, params: Value) -> String {
+    error(
+        "accounting.bad_reversal",
+        422,
+        &format!("the entry does not reverse the other one: {reason}"),
+        "Reverse a finalized entry in full: the same accounts and amounts with debit and credit swapped, and the same debtor. The operation `reverse` writes such an entry.",
+        params,
+    )
+}
+
+/// One line of an entry.
+struct Line {
+    id: String,
+    account: Option<String>,
+    debit: bool,
+    value: i128,
+    currency: String,
+    item: Option<String>,
+}
+
+fn lines_of(r: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Line>, String> {
+    let mut out = vec![];
+    for id in end_of(r, view, entry, "lines")? {
+        let lview = r.get(&id)?;
+        let Some(l) = part(&lview, LINE) else {
+            continue;
+        };
+        let (value, currency) =
+            parse_money(l.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
+                bad_reversal(
+                    "a line has no valid amount",
+                    json!({ "line": id, "reason": reason }),
+                )
+            })?;
+        out.push(Line {
+            account: first_end(&lview, "account"),
+            debit: l.get("side").and_then(Value::as_str) == Some("debit"),
+            value,
+            currency,
+            item: first_end(&lview, "openItem"),
+            id,
+        });
+    }
+    Ok(out)
+}
+
+/// The entry `view` reverses, with its view.
+fn original(r: &dyn Host, view: &Value) -> Result<Option<(String, Value)>, String> {
+    let Some(id) = first_end(view, "reverses") else {
+        return Ok(None);
+    };
+    let oview = r.get(&id).map_err(|_| {
+        bad_reversal(
+            "the module cannot read the entry to reverse",
+            json!({ "reverses": id }),
+        )
+    })?;
+    Ok(Some((id, oview)))
+}
+
+/// The finalized entry that reverses the entry `view`, if there is one. A draft reverses nothing yet.
+pub(crate) fn reversed_by(r: &dyn Host, view: &Value) -> Result<Option<String>, String> {
+    let Some(id) = first_end(view, "reversedBy") else {
+        return Ok(None);
+    };
+    let rview = r.get(&id)?;
+    Ok(part(&rview, ENTRY).is_some_and(is_finalized).then_some(id))
+}
+
+/// Pairs each line of the reversed entry with the line that takes it back.
+fn pairs(
+    r: &dyn Host,
+    entry: &str,
+    view: &Value,
+    old: &str,
+    oview: &Value,
+) -> Result<Vec<(Line, Line)>, String> {
+    let p = json!({ "entry": entry, "reverses": old });
+    let Some(o) = part(oview, ENTRY).filter(|_| old != entry) else {
+        return Err(bad_reversal("there is no other entry to reverse", p));
+    };
+    if !is_finalized(o) {
+        return Err(bad_reversal(
+            "the entry to reverse is a draft; change or delete it instead",
+            p,
+        ));
+    }
+    if first_end(oview, "reverses").is_some() {
+        return Err(bad_reversal(
+            "the entry to reverse is itself a reversal; book again instead",
+            p,
+        ));
+    }
+    if first_end(view, "debtor") != first_end(oview, "debtor") {
+        return Err(bad_reversal("it names another debtor", p));
+    }
+    let mut rest = lines_of(r, entry, view)?;
+    let mut out = vec![];
+    for l in lines_of(r, old, oview)? {
+        let found = rest.iter().position(|n| {
+            n.debit != l.debit
+                && n.account == l.account
+                && n.value == l.value
+                && n.currency == l.currency
+        });
+        let Some(i) = found else {
+            return Err(bad_reversal("a line is not taken back", p));
+        };
+        out.push((l, rest.remove(i)));
+    }
+    if !rest.is_empty() {
+        return Err(bad_reversal("it has a line that takes nothing back", p));
+    }
+    Ok(out)
+}
+
+/// What the clearings of a line settle, per open item.
+fn cleared_by(r: &dyn Host, line: &Line) -> Result<BTreeMap<String, i128>, String> {
+    let view = r.get(&line.id)?;
+    let mut out: BTreeMap<String, i128> = BTreeMap::new();
+    for c in end_of(r, &view, &line.id, "clearings")? {
+        let Some((v, _)) = clearing_of(r, &c, &line.currency)? else {
+            continue;
+        };
+        let Some(item) = first_end(&r.get(&c)?, "item") else {
+            continue;
+        };
+        let sum = out.entry(item).or_default();
+        *sum = sum.checked_add(v).ok_or_else(too_large)?;
+    }
+    Ok(out)
+}
+
+/// What a credit line has left after its clearings.
+fn left_of(r: &dyn Host, line: &Line) -> Result<i128, String> {
+    let used: i128 = cleared_by(r, line)?.values().sum();
+    Ok(line.value - used)
+}
+
+/// The entry behind an open item, with its view.
+fn entry_of_item(r: &dyn Host, item: &str) -> Result<Option<(String, String, Value)>, String> {
+    let Some(line) = first_end(&r.get(item)?, "line") else {
+        return Ok(None);
+    };
+    let Some(entry) = first_end(&r.get(&line)?, "entry") else {
+        return Ok(None);
+    };
+    let view = r.get(&entry)?;
+    Ok(Some((line, entry, view)))
+}
+
+/// Clearings to be made, with what they leave open and unused, so several can follow one another
+/// in one order.
+#[derive(Default)]
+struct Clearings {
+    ops: Vec<Value>,
+    open: BTreeMap<String, i128>,
+    left: BTreeMap<String, i128>,
+    made: usize,
+}
+
+impl Clearings {
+    fn add(
+        &mut self,
+        room: &str,
+        item: &str,
+        line: &str,
+        amount: i128,
+        currency: &str,
+        date: &Value,
+    ) {
+        let r = crate::rooms::local_name("reversal", &format!("{item}:{line}:{}", self.made));
+        self.made += 1;
+        let mut values = json!({ "amount": money(amount, currency), "kind": REVERSAL });
+        if date.is_string() {
+            values["date"] = date.clone();
+        }
+        self.ops.extend([
+            json!({ "op": "create", "ref": r, "room": room, "types": { CLEARING: values } }),
+            json!({ "op": "link", "reference": "accounting:Clearing.item", "from": r, "to": item }),
+            json!({ "op": "link", "reference": "accounting:Clearing.by", "from": r, "to": line }),
+        ]);
+    }
+
+    /// Clear what `item` still claims with what the reversing credit line has left.
+    fn settle(
+        &mut self,
+        r: &dyn Host,
+        room: &str,
+        item: &str,
+        by: &Line,
+        date: &Value,
+    ) -> Result<(), String> {
+        let open = match self.open.get(item) {
+            Some(o) => *o,
+            None => open_of(r, item)?.1,
+        };
+        let left = match self.left.get(&by.id) {
+            Some(l) => *l,
+            None => left_of(r, by)?,
+        };
+        let amount = open.min(left);
+        if amount > 0 {
+            self.add(room, item, &by.id, amount, &by.currency, date);
+            self.open.insert(item.to_string(), open - amount);
+            self.left.insert(by.id.clone(), left - amount);
+        }
+        Ok(())
+    }
+}
+
+/// Settle what the entry reversed by `entry` left behind. Does nothing for an entry that reverses
+/// none; answers whether it reverses one. A second run finds nothing to do.
+pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, String> {
+    let Some((old, oview)) = original(sys, view)? else {
+        return Ok(false);
+    };
+    let pairs = pairs(sys, entry, view, &old, &oview)?;
+    let date = part(view, ENTRY)
+        .and_then(|e| e.get("postingDate").cloned())
+        .unwrap_or(Value::Null);
+    let room = crate::rooms::module_room(sys, crate::rooms::MAIN_ROOM)?;
+    let mut c = Clearings::default();
+    // first what the reversed credit lines had cleared: those items claim it again
+    for (l, _) in pairs.iter().filter(|(l, _)| !l.debit) {
+        for (item, net) in cleared_by(sys, l)?.into_iter().filter(|(_, n)| *n > 0) {
+            let open = match c.open.get(&item) {
+                Some(o) => *o,
+                None => open_of(sys, &item)?.1,
+            };
+            c.add(&room, &item, &l.id, -net, &l.currency, &date);
+            c.open.insert(item, open + net);
+        }
+    }
+    // an item that claims again although its own entry was reversed before: the credit kept there
+    for item in c.open.keys().cloned().collect::<Vec<_>>() {
+        let Some((iline, ientry, iview)) = entry_of_item(sys, &item)? else {
+            continue;
+        };
+        let Some(rev) = reversed_by(sys, &iview)?.filter(|r| r != entry) else {
+            continue;
+        };
+        let by = self::pairs(sys, &rev, &sys.get(&rev)?, &ientry, &iview)?
+            .into_iter()
+            .find(|(l, _)| l.id == iline);
+        if let Some((_, by)) = by {
+            c.settle(sys, &room, &item, &by, &date)?;
+        }
+    }
+    // then the items of the reversed entry itself
+    for (l, n) in pairs.iter().filter(|(l, _)| l.debit) {
+        if let Some(item) = &l.item {
+            c.settle(sys, &room, item, n, &date)?;
+        }
+    }
+    if !c.ops.is_empty() {
+        sys.order(&Value::Array(c.ops))?;
+    }
+    Ok(true)
+}
+
+/// The end state of a finalized entry that reverses another one: it mirrors that entry, claims
+/// nothing itself, and left nothing behind. So `reverses` cannot be linked after the settling, in
+/// the order that finalizes the entry.
+pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), String> {
+    let Some((old, oview)) = original(sys, view)? else {
+        return Ok(());
+    };
+    let unsettled = || {
+        bad_reversal(
+            "what the reversed entry left behind is not settled; name the entry to reverse before finalizing",
+            json!({ "entry": entry, "reverses": old }),
+        )
+    };
+    for (l, n) in pairs(sys, entry, view, &old, &oview)? {
+        if n.item.is_some() {
+            return Err(unsettled());
+        }
+        if !l.debit && cleared_by(sys, &l)?.values().any(|net| *net > 0) {
+            return Err(unsettled());
+        }
+        if let Some(item) = &l.item
+            && open_of(sys, item)?.1 > 0
+            && left_of(sys, &n)? > 0
+        {
+            return Err(unsettled());
+        }
+    }
+    Ok(())
+}
+
+/// The rules of reversals for one clearing of `amount` between `item` and `line`: the credit line of
+/// a reversed entry settles nothing more, a reversal is not taken back, and the kind says
+/// `reversal` for the clearings of a reversal and for no other.
+pub(crate) fn check_clearing(
+    r: &dyn Host,
+    item: &str,
+    line: &str,
+    amount: i128,
+    kind: Option<&str>,
+) -> Result<(), String> {
+    let refuse = |reason: &str| bad_clearing(reason, json!({ "item": item, "line": line }));
+    let Some(by) = first_end(&r.get(line)?, "entry") else {
+        return Ok(());
+    };
+    let bview = r.get(&by)?;
+    let of_item = entry_of_item(r, item)?.map(|(_, e, _)| e);
+    let own = of_item.is_some() && first_end(&bview, "reverses") == of_item;
+    let reversed = reversed_by(r, &bview)?.is_some();
+    if amount > 0 && reversed {
+        return Err(refuse("the entry of the line is reversed"));
+    }
+    if amount < 0 && own {
+        return Err(refuse("a reversal is not taken back; book again instead"));
+    }
+    if (own || reversed) != (kind == Some(REVERSAL)) {
+        return Err(refuse(
+            "the kind `reversal` marks the clearings of a reversing entry and no others",
+        ));
+    }
+    Ok(())
+}
+
+fn missing(what: &str) -> String {
+    error(
+        "accounting.missing_param",
+        400,
+        &format!("the operation needs `{what}`"),
+        "Pass {\"id\": \"<finalized entry>\", \"postingDate\": \"<date>\", \"documentNumber\": \"<number>\", \"reason\": \"<why>\"}.",
+        json!({ "param": what }),
+    )
+}
+
+/// The open fiscal year that covers `date`, as the caller reads it.
+fn open_year(host: &dyn Host, date: &str) -> Result<String, String> {
+    let mut found = vec![];
+    for id in crate::freeze::all(host, YEAR, "status = 'open'")? {
+        let view = host.get(&id)?;
+        let covers = part(&view, YEAR).is_some_and(|y| {
+            let day = |k: &str| y.get(k).and_then(Value::as_str);
+            day("startDate").is_some_and(|s| s <= date) && day("endDate").is_some_and(|e| date <= e)
+        });
+        if covers {
+            found.push(id);
+        }
+    }
+    if found.len() == 1 {
+        return Ok(found.remove(0));
+    }
+    Err(error(
+        "accounting.no_open_year",
+        422,
+        "there is not exactly one open fiscal year for the posting date",
+        "Pass a posting date in an open fiscal year, or name the year in `fiscalYear`.",
+        json!({ "postingDate": date, "years": found }),
+    ))
+}
+
+/// Operation `reverse` (`{id, postingDate, documentNumber, reason, documentDate?, fiscalYear?,
+/// room?}`): write the reversing entry of a finalized entry and finalize it, with the caller's
+/// rights. It lies in the room of the reversed entry unless `room` names another one.
+pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    let need = |k: &'static str| param(params, k).ok_or_else(|| missing(k));
+    let (id, date) = (need("id")?, need("postingDate")?);
+    let (number, reason) = (need("documentNumber")?, need("reason")?);
+    let not_an_entry = || {
+        error(
+            "accounting.not_an_entry",
+            404,
+            "the object is not a journal entry",
+            "Pass the ID of an accounting:JournalEntry.",
+            json!({ "id": id }),
+        )
+    };
+    let view = host.get(id).map_err(|_| not_an_entry())?;
+    let e = part(&view, ENTRY).ok_or_else(not_an_entry)?;
+    if !is_finalized(e) {
+        return Err(error(
+            "accounting.not_finalized",
+            409,
+            "only a finalized journal entry is reversed",
+            "Change or delete the draft instead.",
+            json!({ "entry": id }),
+        ));
+    }
+    if first_end(&view, "reversedBy").is_some() {
+        return Err(error(
+            "accounting.already_reversed",
+            409,
+            "another entry, perhaps still a draft, already reverses this one",
+            "Finalize or delete that draft; a finalized reversal stays.",
+            json!({ "id": id }),
+        ));
+    }
+    let year = match param(params, "fiscalYear") {
+        Some(y) => y.to_string(),
+        None => open_year(host, date)?,
+    };
+    let room = param(params, "room")
+        .or_else(|| view["room"].as_str())
+        .ok_or_else(|| missing("room"))?;
+    let new = crate::rooms::local_name("reversing", id);
+    let mut ops = vec![
+        json!({ "op": "create", "ref": new, "room": room, "types": { ENTRY: {
+            "documentDate": param(params, "documentDate").unwrap_or(date), "postingDate": date,
+            "documentNumber": number, "text": reason, "status": "draft" } } }),
+        json!({ "op": "link", "reference": "accounting:JournalEntry.fiscalYear", "from": new, "to": year }),
+        json!({ "op": "link", "reference": "accounting:JournalEntry.reverses", "from": new, "to": id }),
+    ];
+    if let Some(d) = first_end(&view, "debtor") {
+        ops.push(json!({ "op": "link", "reference": "accounting:JournalEntry.debtor", "from": new, "to": d }));
+    }
+    for l in lines_of(host, id, &view)? {
+        let r = crate::rooms::local_name("reversing", &l.id);
+        let side = if l.debit { "credit" } else { "debit" };
+        ops.push(
+            json!({ "op": "create", "ref": r, "room": room, "types": { LINE: {
+            "side": side, "amount": money(l.value, &l.currency) } } }),
+        );
+        ops.push(json!({ "op": "link", "reference": "accounting:JournalLine.entry", "from": r, "to": new }));
+        if let Some(a) = l.account {
+            ops.push(json!({ "op": "link", "reference": "accounting:JournalLine.account", "from": r, "to": a }));
+        }
+    }
+    let created = host.order(&Value::Array(ops))?;
+    let reversal = created[new.as_str()].as_str().unwrap_or(&new).to_string();
+    // a second order: the lines are there when the entry is finalized and the hooks read them
+    host.order(&json!([
+        { "op": "update", "id": reversal, "types": { ENTRY: { "status": "finalized" } } }
+    ]))?;
+    Ok(json!({ "id": id, "reversal": reversal, "status": "finalized" }))
+}

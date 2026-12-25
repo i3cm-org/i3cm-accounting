@@ -68,7 +68,7 @@ The module's own profiles, each for one of its own accounts:
   assigns the profiles above; places and removes entries, lines, fiscal years and desks. The kernel
   runs the module's placement rules and its `activate` and `upgrade` hook as this account.
 - `accounting:ledger`, for the account `ledger`. It grants nothing: it reads accounts, fiscal years,
-  entries, lines and clearings, reads debtors in the root room, reads, creates and writes open
+  entries, lines and clearings, creates clearings for reversing entries, reads debtors in the root room, reads, creates and writes open
   items, and freezes journal entries and lines.
 
 No other profile of the module carries `freeze`, `place` or `remove`; do not give them to people.
