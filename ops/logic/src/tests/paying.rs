@@ -294,7 +294,7 @@ fn an_instruction_goes_when_the_item_is_settled_and_keeps_its_invoice() {
 }
 
 #[test]
-fn money_coming_in_is_not_owed() {
+fn money_coming_in_starts_blocked_by_the_module() {
     let mut f = books();
     f.objects.get_mut("bank").unwrap()["parts"][0]["attributes"]["payment"] = json!(true);
     entry(
@@ -306,14 +306,20 @@ fn money_coming_in_is_not_owed() {
             ("r2", "credit", "20.00", "owed"),
         ],
     );
-    assert_eq!(enter(&f, "refund").unwrap()["created"], 0);
-    assert_eq!(enter(&f, "inv").unwrap()["created"], 1);
     f.objects.get_mut("refund").unwrap()["parts"][0]["attributes"]["paymentBlock"] = json!("x");
-    let r = check_entry(
-        &f,
-        &json!({ "phase": "transaction", "changed": [{ "id": "refund", "kinds": ["update"] }] }),
+    assert_eq!(enter(&f, "refund").unwrap()["created"], 1);
+    assert_eq!(enter(&f, "inv").unwrap()["created"], 1);
+    let ops = written(&f);
+    let made: Vec<&Value> = ops.iter().filter(|o| o["op"] == "create").collect();
+    let blocks = &made[0]["types"][PAYMENT_BLOCK]["blocks"];
+    assert_eq!(
+        (&blocks[0]["by"], &blocks[1]["by"]),
+        (&json!("caller"), &json!("ledger"))
     );
-    fails(r, "accounting.bad_terms");
+    assert!(
+        made[1]["types"].get(PAYMENT_BLOCK).is_none(),
+        "an invoice without money coming in is free"
+    );
 }
 
 #[test]

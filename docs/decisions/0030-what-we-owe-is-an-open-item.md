@@ -20,8 +20,8 @@ receivables became open items.
 4. An instruction is a part of the open item with day, amount and key. There is one at most, never beside a block, and
    it goes when the item is cleared. An invoice whose payment is instructed is not reversed.
 5. A block stops the instruction, not the booking of a payment that happened.
-6. Money coming in makes no payable: a credit line in an entry that debits a payment account is a refund or a payment
-   that came back.
+6. A payable from an entry that debits a payment account starts blocked by the module: it is mostly a refund, to be
+   cleared with the credit it pays back.
 7. `@unpaid` keeps its meaning and lists receivables only; `@unpaidPayables` lists the others.
 
 ## Alternatives considered
@@ -30,6 +30,8 @@ receivables became open items.
 - **One flag "blocked":** checking an invoice would take off the block the head of accounting set.
 - **The block as a part of the entry too:** a finalized entry is frozen, so its part would stay for good and
   every such part needs rights to be placed and frozen with it.
+- **No open item for a refund:** nothing could use up the credit it pays back, and an invoice booked in the same entry
+  would be lost.
 - **Rights instead of owners:** a right to delete blocks cannot tell whose block it is.
 
 ## Consequences
@@ -40,4 +42,5 @@ receivables became open items.
 - A payment that leaves something open keeps its instruction until it is withdrawn.
 - Turning `payables` on or off changes nothing for entries already finalized. An account is not switched between
   receivables and payables.
-- A refund of a supplier whose bank account is not marked with `payment` still looks like something we owe.
+- A refund of a supplier whose bank account is not marked with `payment` starts unblocked, like something we owe.
+- An agent a person invited counts as a module's account when it names who released a block.

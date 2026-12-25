@@ -362,16 +362,24 @@ pub(crate) fn not_instructed(sys: &dyn Host, item: &str) -> Result<(), String> {
     }
 }
 
-/// What a payable takes over from its entry: the block, which belongs to `by`, and the discounts.
+/// What a payable takes over from its entry: the block, which belongs to `by`, and the discounts. With
+/// money coming in (`received`) the module blocks it itself.
 pub(crate) fn from_entry(
     sys: &dyn Host,
     e: &Map<String, Value>,
     by: &str,
+    received: bool,
     types: &mut Value,
 ) -> Result<(), String> {
+    let mut blocks = vec![];
     if let Some(reason) = e.get("paymentBlock").and_then(Value::as_str) {
-        types[PAYMENT_BLOCK] =
-            json!({ "blocks": [{ "by": by, "reason": reason, "since": sys.today()? }] });
+        blocks.push(json!({ "by": by, "reason": reason, "since": sys.today()? }));
+    }
+    if received {
+        blocks.push(json!({ "by": sys.me(), "reason": "Money came in: a refund is cleared, not paid", "since": sys.today()? }));
+    }
+    if !blocks.is_empty() {
+        types[PAYMENT_BLOCK] = json!({ "blocks": blocks });
     }
     if let Some(d) = e.get("discounts").filter(|d| !d.is_null()) {
         types[OPEN_ITEM]["discounts"] = d.clone();
@@ -406,7 +414,6 @@ pub(crate) fn check_entry(
         )
     };
     let mut owed = vec![];
-    let mut received = false;
     for line in end_of(sys, view, entry, "lines")? {
         let lview = sys.get(&line)?;
         let (Some(l), Some(account)) = (part(&lview, LINE), first_end(&lview, "account")) else {
@@ -415,13 +422,12 @@ pub(crate) fn check_entry(
         let aview = sys.get(&account)?;
         let set = |k: &str| part(&aview, ACCOUNT).and_then(|a| a.get(k)) == Some(&json!(true));
         match l.get("side").and_then(Value::as_str) {
-            Some("debit") => received |= set("payment"),
             Some("credit") if set("payables") => owed
                 .push(parse_money(l.get("amount").unwrap_or(&Value::Null)).map_or(0, |(v, _)| v)),
             _ => {}
         }
     }
-    if owed.is_empty() || received || first_end(view, "reverses").is_some() {
+    if owed.is_empty() || first_end(view, "reverses").is_some() {
         return Err(refuse("it owes nothing"));
     }
     if discounts.is_empty() {

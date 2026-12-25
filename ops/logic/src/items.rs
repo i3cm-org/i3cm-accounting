@@ -104,8 +104,8 @@ pub(crate) fn is_payable(item: &Map<String, Value>) -> bool {
     item.get("direction").and_then(Value::as_str) == Some("payable")
 }
 
-/// Does one of the lines book money coming in? Then a supplier pays back, or a payment came back: we
-/// owe nothing new, and a module that pays must not find it.
+/// Does one of the lines book money coming in? Then a supplier may have paid back: what the entry owes
+/// starts blocked, so that a module that pays does not send the money back.
 fn receives(sys: &dyn Host, lines: &[String], payment: &[String]) -> Result<bool, String> {
     for line in lines {
         let view = sys.get(line)?;
@@ -178,7 +178,7 @@ fn open_items_for(
         let Some(account) = first_end(&lview, "account") else {
             continue;
         };
-        if !with_items.contains(&account) || (direction == "payable" && received) {
+        if !with_items.contains(&account) {
             continue;
         }
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);
@@ -187,7 +187,7 @@ fn open_items_for(
         let mut types = json!({ OPEN_ITEM: { "dueDate": due, "amount": amount, "openAmount": amount,
             "status": "open", "direction": direction } });
         if direction == "payable" {
-            crate::paying::from_entry(sys, e, by, &mut types)?;
+            crate::paying::from_entry(sys, e, by, received, &mut types)?;
         }
         ops.push(json!({ "op": "create", "ref": r, "room": room, "types": types }));
         ops.push(

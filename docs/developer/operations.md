@@ -348,10 +348,12 @@ A credit line on an account with `payables` becomes an open item with the direct
 finalized, for the `creditor` of the entry. It is cleared and reversed like a receivable, with the sides
 swapped. An entry names a debtor or a creditor, not both.
 
-**Money coming in makes no payable:** a credit line makes no open item if its entry has a debit line on an account with
-`payment`. The supplier pays back, or a payment of ours came back. In the second case the invoice is owed
-again: take the clearing back with the negative amount (see [Clearing](#clearing)). Mark the bank accounts with
-`payment`, or modules that pay would find such lines as payables.
+**Money coming in starts blocked:** if the entry also debits an account with `payment`, its payables start with a block of
+the module's account `ledger`, since such a line is mostly a refund and must not be sent back. Clear a refund with the line
+of the credit note or the overpayment it pays back. If we do owe the amount, because our own payment came back
+or the entry books an invoice too, the head of accounting takes the block off with a reason; the
+clearing of the payment that came back then stays. Mark the bank accounts with `payment`, or refunds start
+unblocked.
 
 **Do not switch an account between `openItems` and `payables`.** Its older items stay what they are, and later
 payments could no longer clear them. Use a second account.
@@ -371,7 +373,8 @@ The owner of a block is the account that acts in the order. A module that blocks
 account. All four take part in the caller's order and in explicit transactions.
 
 An item is paid only once the payment is booked and cleared. When nothing is left open, the instruction goes by
-itself. If a payment leaves something open, withdraw the instruction before the rest is instructed. A block stays
+itself. If a payment leaves something open, withdraw the instruction before the rest is instructed. In one
+transaction, clear first and instruct then: the amount is checked against what is open at the end. A block stays
 when an item is cleared, in case the clearing is taken back; the view of blocked payments leaves such items out.
 
 A key is unique among the instructions in force. It is free again once the instruction is gone, so never use one
