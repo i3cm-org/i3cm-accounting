@@ -2,11 +2,12 @@
 //! the templates module (`invoice`, `seller`, `buyer`, `payment`, `lines`). It only reads, with the
 //! caller's rights. Amounts are left for the template engine to compute; before answering, the
 //! operation computes them the same way and refuses an invoice whose total differs from the item.
+//! VAT booked up to a cent apart per rate (taken out of prices that include it) is sent as booked.
 
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-use crate::money::{self, format_decimal, parse_money, parse_value, round_cents};
+use crate::money::{self, CENT, format_decimal, parse_money, parse_value, round_cents};
 use crate::{
     ACCOUNT, COMPANY, DEBTOR, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, PERSON, end_of, error,
     first_end, param, part,
@@ -27,6 +28,54 @@ fn not_readable(what: &str, id: &str) -> String {
 
 fn unprocessable(id: &str, description: &str, hint: &str, params: Value) -> String {
     error(id, 422, description, hint, params)
+}
+
+fn too_large(entry: &str) -> String {
+    unprocessable(
+        "accounting.too_large",
+        "the amounts of the invoice are too large",
+        "Split the invoice.",
+        json!({ "entry": entry }),
+    )
+}
+
+fn total(net: i128, taxes: &[i128]) -> Option<i128> {
+    taxes.iter().try_fold(net, |sum, t| sum.checked_add(*t))
+}
+
+/// The VAT as booked, for each of the rates: the sum of one account each, at most a cent from the
+/// VAT `computed` for the rate. `None` if the accounts do not tell which rate they belong to.
+fn booked_taxes(
+    rates: &[i128],
+    computed: &[i128],
+    booked: &BTreeMap<String, i128>,
+) -> Option<Vec<i128>> {
+    let taxed = rates.iter().filter(|r| **r > 0).count();
+    if taxed != booked.len() {
+        return None;
+    }
+    let near = |tax: i128| {
+        booked
+            .iter()
+            .filter(move |(_, b)| (**b - tax).abs() <= CENT)
+            .collect::<Vec<_>>()
+    };
+    let mut out = vec![];
+    let mut taken = vec![];
+    for (rate, tax) in rates.iter().zip(computed) {
+        if *rate == 0 {
+            out.push(0);
+            continue;
+        }
+        match near(*tax).as_slice() {
+            [(account, one)] if *one % CENT == 0 && !taken.contains(account) => {
+                taken.push(*account);
+                out.push(**one);
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
 }
 
 /// The open item an ID names: the item itself, or the only open item of an entry.
@@ -358,6 +407,8 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
 
     let entry_text = text(&e, "text");
     let mut positions = vec![];
+    // credit lines on other accounts, summed per account: the VAT as booked
+    let mut booked: BTreeMap<String, i128> = BTreeMap::new();
     for l in end_of(host, &eview, &entry, "lines")? {
         let v = host.get(&l).map_err(|_| not_readable("line", &l))?;
         let Some(lp) = part(&v, LINE) else { continue };
@@ -369,6 +420,11 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         };
         if let Some(p) = position(host, &l, lp, &account, entry_text, &currency)? {
             positions.push(p);
+        } else if let Ok((v, cur)) = parse_money(lp.get("amount").unwrap_or(&Value::Null))
+            && cur == currency
+        {
+            let sum = booked.entry(account).or_default();
+            *sum = sum.checked_add(v).ok_or_else(|| too_large(&entry))?;
         }
     }
     if positions.is_empty() {
@@ -393,14 +449,9 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut reasons: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for p in &positions {
         let g = groups.entry((p.category.clone(), p.rate)).or_insert(0);
-        *g = g.checked_add(round_cents(p.value)).ok_or_else(|| {
-            unprocessable(
-                "accounting.too_large",
-                "the amounts of the invoice are too large",
-                "Split the invoice.",
-                json!({ "entry": entry }),
-            )
-        })?;
+        *g = g
+            .checked_add(round_cents(p.value))
+            .ok_or_else(|| too_large(&entry))?;
         if EXEMPT.contains(&p.category.as_str()) {
             let r = reasons.entry(p.category.clone()).or_default();
             match &p.reason {
@@ -417,35 +468,34 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
             }
         }
     }
-    let mut gross = 0i128;
+    let mut taxes = vec![];
+    let mut net = 0i128;
     for ((_, rate), base) in &groups {
-        let tax = money::vat(*base, *rate).ok_or_else(|| {
-            unprocessable(
-                "accounting.too_large",
-                "the amounts of the invoice are too large",
-                "Split the invoice.",
-                json!({ "entry": entry }),
-            )
-        })?;
-        gross = gross
-            .checked_add(*base)
-            .and_then(|g| g.checked_add(tax))
+        taxes.push(money::vat(*base, *rate).ok_or_else(|| too_large(&entry))?);
+        net = net.checked_add(*base).ok_or_else(|| too_large(&entry))?;
+    }
+    let computed = total(net, &taxes).ok_or_else(|| too_large(&entry))?;
+    let mut totals = None;
+    if computed != amount {
+        let rates: Vec<i128> = groups.keys().map(|(_, rate)| *rate).collect();
+        let as_booked = booked_taxes(&rates, &taxes, &booked)
+            .filter(|t| total(net, t) == Some(amount))
             .ok_or_else(|| {
                 unprocessable(
-                    "accounting.too_large",
-                    "the amounts of the invoice are too large",
-                    "Split the invoice.",
-                    json!({ "entry": entry }),
+                    "accounting.invoice_mismatch",
+                    "net amounts and VAT of the revenue lines do not add up to the open item",
+                    "Book the VAT so that net plus VAT equals the receivable, with the VAT of each rate on an account of its own and at most a cent from the VAT computed on the net of that rate.",
+                    json!({ "item": item, "amount": format_decimal(amount), "computed": format_decimal(computed) }),
                 )
             })?;
-    }
-    if gross != amount {
-        return Err(unprocessable(
-            "accounting.invoice_mismatch",
-            "net amounts and VAT of the revenue lines do not add up to the open item",
-            "Book the VAT so that net plus VAT, rounded per category and rate, equals the receivable.",
-            json!({ "item": item, "amount": format_decimal(amount), "computed": format_decimal(gross) }),
-        ));
+        let list: Vec<Value> = groups
+            .iter()
+            .zip(&as_booked)
+            .map(|(((category, rate), base), tax)| {
+                json!({ "category": category, "rate": format_decimal(*rate), "base": format_decimal(*base), "amount": format_decimal(*tax) })
+            })
+            .collect();
+        totals = Some(json!({ "taxes": list }));
     }
 
     let buyer = buyer(host, &debtor)?;
@@ -480,8 +530,12 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         "seller": seller(&iss),
         "buyer": buyer,
         "lines": lines,
-        "accounting": { "openItem": item, "openAmount": it.get("openAmount"), "status": it.get("status") },
+        "accounting": { "openItem": item, "openAmount": it.get("openAmount"), "status": it.get("status"),
+                        "reversed": it.get("reversed").and_then(Value::as_bool).unwrap_or(false) },
     });
+    if let Some(totals) = totals {
+        out["totals"] = totals;
+    }
     if let Some(iban) = text(&iss, "iban") {
         let mut payment = json!({ "means": "58", "iban": iban });
         for (k, name) in [("bic", "bic"), ("accountName", "accountName")] {

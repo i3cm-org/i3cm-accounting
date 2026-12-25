@@ -12,13 +12,13 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:Account` | `number` (string, unique, indexed, searchable), `name` (string, indexed, searchable), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
 | `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | `room` → `base:Room` (`fiscalYear`, 0..1; required, linked by the module) |
 | `accounting:Desk` | `name` (string, indexed, searchable) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
-| `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`) |
+| `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`), `reverses?` → `JournalEntry` (`reversedBy`, 0..1) |
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `contactName?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
 | `accounting:Issuer` (subtype of `base:ModuleConfig`) | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
-| `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
-| `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
+| `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed), `reversed?` (boolean, indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
+| `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed), `kind?` (`reversal`; indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 
 - `JournalEntry` has content: the receipt.
 - A `JournalLine` is a part of its entry: whoever has a right on the entry has it on its
@@ -47,7 +47,8 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   decision.
 - On a `JournalEntry`, `dueDate` says when its open items are due (the document date if
   empty), `serviceStart` and `serviceEnd` give the period of the service invoiced, and
-  `debtor` says whom the entry invoices; its open items name the same debtor.
+  `debtor` says whom the entry invoices; its open items name the same debtor. `reverses` names the
+  finalized entry this one takes back in full (see [operations.md](operations.md#reversing)).
 - A `Debtor` holds the billing data of a person or a company that receives invoices. It requires
   `base:Person` or `base:Company` and is a part of that object itself, so the debtor is the person
   or the company. Because it has two possible hosts, a path, filter or grouping rule at `Debtor`
@@ -67,9 +68,11 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   and `accountName` name the account to pay to.
 - An `OpenItem` is what a debit line on an account with open items still claims:
   `amount` is the amount of the line, `openAmount` what is left after its clearings.
+  `reversed` is true if the entry behind it is reversed; `cleared` then does not mean paid.
   Only the module writes open items.
 - A `Clearing` settles an open item (`item`), wholly or in part, with a credit line
-  (`by`), e.g. a payment or a credit.
+  (`by`), e.g. a payment or a credit. The `kind` `reversal` marks the clearings that belong to a
+  reversing entry; every other clearing has none.
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
 both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`. Internal to the

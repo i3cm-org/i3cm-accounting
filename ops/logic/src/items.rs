@@ -3,15 +3,18 @@
 //! module's carrier writes open items, so nobody can invent one or change what it still claims. The
 //! hooks read as the carrier too, so what the caller cannot see is never silently left out.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 
+use crate::cached::Cached;
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
     ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, changed, end_of, error, first_end,
     is_finalized, param, part,
 };
 
-fn bad_clearing(reason: &str, params: Value) -> String {
+pub(crate) fn bad_clearing(reason: &str, params: Value) -> String {
     error(
         "accounting.bad_clearing",
         422,
@@ -41,7 +44,7 @@ fn not_readable(what: &str, id: &str) -> String {
     )
 }
 
-fn too_large() -> String {
+pub(crate) fn too_large() -> String {
     error(
         "accounting.too_large",
         422,
@@ -139,14 +142,28 @@ fn open_items_for(sys: &dyn Host, entry: &str, accounts: &[String]) -> Result<us
 }
 
 /// Hook on entering `@finalized`: one open item per debit line on an account with open items that
-/// has none yet.
+/// has none yet. An entry that reverses another one gets none; it settles that entry instead.
 pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "openItems")?;
     let Some(entry) = param(params, "id") else {
         return Ok(json!({ "created": 0 }));
     };
     let sys = host.ledger()?;
-    Ok(json!({ "created": open_items_for(sys.as_ref(), entry, &item_accounts(sys.as_ref())?)? }))
+    // a reversing entry claims nothing: it settles what the reversed entry left behind
+    if let Ok(view) = sys.get(entry)
+        && part(&view, ENTRY).is_some_and(is_finalized)
+        && crate::reversal::settle(sys.as_ref(), entry, &view)?
+    {
+        return Ok(json!({ "created": 0 }));
+    }
+    let created = open_items_for(sys.as_ref(), entry, &item_accounts(sys.as_ref())?)?;
+    // the reversing entry may have been finalized first, in the same order
+    if created > 0
+        && let Some(rev) = crate::reversal::reversed_by(sys.as_ref(), &sys.get(entry)?)?
+    {
+        crate::reversal::settle(sys.as_ref(), &rev, &sys.get(&rev)?)?;
+    }
+    Ok(json!({ "created": created }))
 }
 
 /// Operation `backfillOpenItems` (`{after?, limit?}`): open items for entries finalized before the
@@ -191,14 +208,25 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
         .flatten()
         .filter_map(|i| i["id"].as_str())
     {
-        created += open_items_for(sys.as_ref(), id, &with_items)?;
         entries += 1;
+        let view = sys.get(id)?;
+        if first_end(&view, "reverses").is_some() {
+            continue;
+        }
+        let made = open_items_for(sys.as_ref(), id, &with_items)?;
+        created += made;
+        // the entry was reversed before it had open items: settle them now
+        if made > 0
+            && let Some(rev) = crate::reversal::reversed_by(sys.as_ref(), &view)?
+        {
+            crate::reversal::settle(sys.as_ref(), &rev, &sys.get(&rev)?)?;
+        }
     }
     Ok(json!({ "created": created, "entries": entries, "next": page["next"] }))
 }
 
 /// One clearing as `(amount, line)`.
-fn clearing_of(
+pub(crate) fn clearing_of(
     r: &dyn Host,
     c: &str,
     currency: &str,
@@ -386,19 +414,39 @@ fn pair_reversed(item: &str, line: &str) -> String {
     )
 }
 
-/// Transaction hook on new clearings, on the end state and as `ledger`: each names an open item
-/// and a fitting credit line, the line's clearings stay within its amount, and no pair of item and
-/// line reverses more than it cleared.
-pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    hook_only(params, "checkClearing")?;
+/// Hook after a clearing is linked to its credit line: hold the line, as `ledger`, until the order
+/// ends. Nothing writes a line when it is used, so without this two orders at once would each find
+/// it unused; now the second one waits and `checkClearing` counts the first one's clearings.
+pub fn hold_line(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    hook_only(params, "holdLine")?;
     let sys = host.ledger()?;
-    for (id, _) in changed(params) {
-        clearing_fits(sys.as_ref(), id)?;
+    for key in ["other", "id"] {
+        if let Some(id) = param(params, key)
+            && sys.get(id).ok().is_some_and(|v| part(&v, LINE).is_some())
+        {
+            sys.order(&json!([{ "op": "hold", "id": id }]))?;
+            break;
+        }
     }
     Ok(json!({}))
 }
 
-fn clearing_fits(sys: &dyn Host, id: &str) -> Result<(), String> {
+/// Transaction hook on new clearings, on the end state and as `ledger`: each names an open item
+/// and a fitting credit line, the line's clearings stay within its amount, and no pair of item and
+/// line reverses more than it cleared. The rules of reversals are in `reversal`.
+pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    hook_only(params, "checkClearing")?;
+    let sys = host.ledger()?;
+    // the use of a line is one sum on the end state, however many of its clearings are new
+    let sys = Cached::new(sys.as_ref());
+    let mut lines = BTreeSet::new();
+    for (id, _) in changed(params) {
+        clearing_fits(&sys, id, &mut lines)?;
+    }
+    Ok(json!({}))
+}
+
+fn clearing_fits(sys: &dyn Host, id: &str, lines: &mut BTreeSet<String>) -> Result<(), String> {
     let view = sys.get(id).map_err(|_| not_readable("clearing", id))?;
     if part(&view, CLEARING).is_none() {
         return Ok(());
@@ -410,24 +458,29 @@ fn clearing_fits(sys: &dyn Host, id: &str) -> Result<(), String> {
         ));
     };
     check_fit(sys, &item, &line)?;
-    let (amount, used) = line_use(sys, &line)?;
-    if used > amount || used < 0 {
-        return Err(line_exhausted(&line, amount, used));
+    if lines.insert(line.clone()) {
+        let (amount, used) = line_use(sys, &line)?;
+        if used > amount || used < 0 {
+            return Err(line_exhausted(&line, amount, used));
+        }
     }
     let (total, _, currency, _) = open_of(sys, &item)?;
     if pair_net(sys, &item, &line, &currency)? < 0 {
         return Err(pair_reversed(&item, &line));
     }
-    if let Some((v, _)) = clearing_of(sys, id, &currency)?
-        && total % CENT == 0
-        && v % CENT != 0
-    {
+    let Some((v, _)) = clearing_of(sys, id, &currency)? else {
+        return Ok(());
+    };
+    if total % CENT == 0 && v % CENT != 0 {
         return Err(bad_clearing(
             "the amount has more decimal places than the open item",
             json!({ "clearing": id }),
         ));
     }
-    Ok(())
+    let kind = part(&view, CLEARING)
+        .and_then(|c| c.get("kind"))
+        .and_then(Value::as_str);
+    crate::reversal::check_clearing(sys, &item, &line, v, kind)
 }
 
 /// Operation `clear` (`{item, line, amount?, date?}`): settle an open item with a credit line. Without
@@ -453,6 +506,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     part(&lview, LINE).ok_or_else(|| not_readable("credit line", line))?;
     let sys = host.ledger()?;
     let sys = sys.as_ref();
+    // hold both before reading what is left: linking first and holding then (`hold_line`) makes two
+    // orders on one line wait for each other
+    sys.order(&json!([{ "op": "hold", "id": line }, { "op": "hold", "id": item }]))?;
     let (total, open, currency, _) = open_of(sys, item)?;
     check_fit(sys, item, line)?;
     let (line_amount, used) = line_use(sys, line)?;
@@ -499,6 +555,10 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(date) = param(params, "date") {
         values["date"] = json!(date);
     }
+    // the credit kept on a reversing entry, back on the item it reversed
+    if crate::reversal::takes_back(sys, item, line)? {
+        values["kind"] = json!(crate::reversal::REVERSAL);
+    }
     // a name from item, line and the number of the item's clearings so far: the local names of an
     // order are shared with what else it calls, and one order may clear the same pair twice (a
     // part and the rest, or a reversal); the clearing made first is already at the item then.
@@ -507,8 +567,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let c = crate::rooms::local_name("clearing", &format!("{item}:{line}:{n}"));
     let created = host.order(&json!([
         { "op": "create", "ref": c, "room": room, "types": { CLEARING: values } },
-        { "op": "link", "reference": "accounting:Clearing.item", "from": c, "to": item },
+        // the line first: every order takes the line, then the item (see `hold_line`)
         { "op": "link", "reference": "accounting:Clearing.by", "from": c, "to": line },
+        { "op": "link", "reference": "accounting:Clearing.item", "from": c, "to": item },
     ]))?;
     Ok(
         json!({ "clearing": created.get(&c).cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }),
@@ -522,8 +583,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
     let sys = host.ledger()?;
+    let sys = Cached::new(sys.as_ref());
     for (id, _) in changed(params) {
-        item_consistent(sys.as_ref(), id)?;
+        item_consistent(&sys, id)?;
     }
     Ok(json!({}))
 }
@@ -548,6 +610,11 @@ fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
     }
     if first_end(&view, "debtor") != first_end(&eview, "debtor") {
         return Err(fixed("its debtor differs from the debtor of its entry"));
+    }
+    let reversed = crate::reversal::reversed_by(sys, &eview)?.is_some();
+    let marked = part(&view, OPEN_ITEM).and_then(|i| i.get("reversed"));
+    if (marked == Some(&json!(true))) != reversed {
+        return Err(fixed("`reversed` says whether its entry is reversed"));
     }
     // the amounts follow the line and the clearings, so a hand-written change by any identity is refused
     let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;

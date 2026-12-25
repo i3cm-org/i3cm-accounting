@@ -446,3 +446,84 @@ fn exempt_revenue_e_is_invoiced_like_o_with_its_reason() {
     let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
     assert_eq!(d["lines"].as_array().unwrap().len(), 2);
 }
+
+/// The invoice with one revenue line and its VAT, claiming `gross`.
+fn booked_as(net: &str, vat: &str, gross: &str) -> Fake {
+    let mut f = billed();
+    let eur = |a: &str| json!({ "amount": a, "currency": "EUR" });
+    attrs(&mut f, "i1").insert("amount".into(), eur(gross));
+    attrs(&mut f, "i2").insert("amount".into(), eur(net));
+    attrs(&mut f, "i3").insert("amount".into(), eur(vat));
+    attrs(&mut f, "oi").insert("amount".into(), eur(gross));
+    f
+}
+
+#[test]
+fn vat_taken_out_of_a_price_is_sent_as_booked() {
+    // 19 % on 12.61 is 2.40; taken out of 15.00 it is 2.39
+    let f = booked_as("12.61", "2.39", "15.00");
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(
+        d["totals"],
+        json!({ "taxes": [{ "category": "S", "rate": "19.00", "base": "12.61", "amount": "2.39" }] })
+    );
+    // the computed VAT needs no totals
+    let f = booked_as("12.61", "2.40", "15.01");
+    assert!(
+        invoice_data(&f, &json!({ "id": "oi" }))
+            .unwrap()
+            .get("totals")
+            .is_none()
+    );
+    // two cents apart, or an item that claims something else than net and VAT
+    for (net, vat, gross) in [("12.61", "2.38", "14.99"), ("12.61", "2.39", "14.00")] {
+        let f = booked_as(net, vat, gross);
+        assert_eq!(
+            error_id(&invoice_data(&f, &json!({ "id": "oi" })).unwrap_err()),
+            "accounting.invoice_mismatch"
+        );
+    }
+}
+
+#[test]
+fn booked_vat_of_two_rates_needs_an_account_each() {
+    // 15.00 with 19 % (12.61 and 2.39) and 10.00 with 7 % (9.35 and 0.65)
+    let two = |account: &str, second: &str| {
+        let mut f = booked_as("12.61", "2.39", "25.00");
+        f.objects.insert("rev7".into(), obj(ACCOUNT, json!({ "number": "8300", "name": "Revenue 7 %", "kind": "revenue", "vatCategory": "S", "vatRate": "7" }), json!({})));
+        f.objects.insert(
+            "tax7".into(),
+            obj(
+                ACCOUNT,
+                json!({ "number": "1771", "name": "VAT 7 %", "kind": "liability" }),
+                json!({}),
+            ),
+        );
+        for (id, amount, on) in [("i4", "9.35", "rev7"), ("i5", second, account)] {
+            f.objects.insert(
+                id.into(),
+                obj(
+                    LINE,
+                    json!({ "side": "credit", "amount": { "amount": amount, "currency": "EUR" } }),
+                    json!({ "entry": ["inv"], "account": [on] }),
+                ),
+            );
+        }
+        f.objects.get_mut("inv").unwrap()["references"]["lines"] =
+            json!(["i1", "i2", "i3", "i4", "i5"]);
+        f
+    };
+    let d = invoice_data(&two("tax7", "0.65"), &json!({ "id": "oi" })).unwrap();
+    assert_eq!(
+        d["totals"]["taxes"],
+        json!([
+            { "category": "S", "rate": "7.00", "base": "9.35", "amount": "0.65" },
+            { "category": "S", "rate": "19.00", "base": "12.61", "amount": "2.39" }
+        ])
+    );
+    // both on one account: which rate the cent belongs to cannot be told
+    assert_eq!(
+        error_id(&invoice_data(&two("tax", "0.65"), &json!({ "id": "oi" })).unwrap_err()),
+        "accounting.invoice_mismatch"
+    );
+}

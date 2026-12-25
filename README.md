@@ -243,6 +243,18 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.8.0.** No data changes.
+
+- A reversing entry names the entry it takes back (`JournalEntry.reverses`). Finalizing it settles the
+  open items in the same order; the clearings carry the kind `reversal`, and the open
+  item is marked `reversed`, which tells a reversed invoice from a paid one. What was paid on it stays as credit. The operation `reverse` writes such an entry
+  ([decision 0024](docs/decisions/0024-a-reversing-entry-names-what-it-reverses.md)).
+- **Fixed:** two clearings at the same moment could use the same credit line twice, so a payment settled
+  more than its amount. Orders that use one line now run one after the other.
+- `invoiceData` sends VAT as booked, in `totals.taxes`, if it differs by a cent from the computed VAT, as
+  with prices that include VAT ([decision
+  0025](docs/decisions/0025-vat-is-invoiced-as-booked.md)).
+
 **Changes in 0.7.0.** No data changes.
 
 - A debtor can be a company: `accounting:Debtor` attaches to a `base:Company` as well as to a

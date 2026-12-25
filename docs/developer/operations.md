@@ -25,7 +25,7 @@ entry fails with `accounting.unbalanced`.
 
 From finalizing on nobody changes the entry or its lines: the kernel freezes them and refuses every
 change for every identity, administrators included, with `object.frozen` (409, `params.id`).
-Corrections are made by a reversing entry.
+Corrections are made by a reversing entry (see [Reversing](#reversing)).
 
 - `seal` runs when an entry enters the filter `@finalized`, in the order that set the status:
   through `finalize`, through a direct order, or because the entry was created as finalized. Acting
@@ -185,7 +185,7 @@ kernel's `object.frozen` (409). Neither it nor its open item is ever deleted
 (`accounting.not_deletable`), nor is its line. A wrong clearing is taken back by another one with the negative amount on the
 same open item and line.
 
-Two more hooks keep open items and lines right, also for a clearing created without
+Three more hooks keep open items and lines right, also for a clearing created without
 the operation:
 
 - `checkClearing` runs at the end of an order for every clearing created. It refuses a
@@ -193,6 +193,15 @@ the operation:
   above, one that brings the clearings of its line above the amount of the line or
   below zero, one that brings the clearings between its open item and its line
   below zero, and one with fractions of a cent on an open item in whole cents.
+- `holdLine` runs after a clearing is linked to its line (end `by`) and holds the line until the order
+  ends, so orders that use the same line run one after the other and `checkClearing` counts what the
+  earlier one cleared. `clear` holds the line and the item before it reads what is left. Orders that create
+  clearings directly link first and hold then; two of them at once on one line can block each other, and the
+  kernel then refuses one with `order.retry` (409), to be repeated.
+- In an explicit transaction the line stays locked from the first clearing until the transaction ends or
+  expires. Until then other orders that use the line, or reverse its entry, can be refused with `lock.held`
+  (409). On kernel 0.13.0-alpha.1 a second order of the same transaction on the same line or the same
+  item is refused as well: put such clearings into one order.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
@@ -209,6 +218,57 @@ the operation:
 | `object.frozen` | 409 | a clearing is updated, or unlinked from its open item or its line (kernel error) |
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
+
+## Reversing
+
+`POST /v1/modules/accounting/ops/reverse` with `{ "id": "<finalized entry>", "postingDate": "<date>",
+"documentNumber": "<number>", "reason": "<why>", "documentDate"?, "fiscalYear"?, "room"? }` writes the
+reversing entry and finalizes it, with the caller's rights. It answers
+`{ "id", "reversal", "status": "finalized" }`; `reversal` is the ID of the new entry.
+
+- The new entry has the lines of the reversed one with debit and credit swapped, names the same debtor,
+  carries `reason` as `text`, and names the reversed entry in `reverses`.
+- `documentDate` is the posting date if it is not given. `fiscalYear` is the open fiscal year that covers
+  the posting date; an entry of a closed year is reversed in an open one.
+- The new entry lies in the room where the reversed one was booked, or in `room`. A caller who cannot read
+  that room, as the head of accounting, books in the room `accounting`. The caller needs read on
+  the reversed entry, its accounts, its debtor and the fiscal year, and `create` and `write` on entries and
+  lines in that room.
+- An entry reversed before 0.8.0 names nothing, so the module does not refuse to reverse it again. An entry
+  that takes amounts back as negative amounts on the same side is no reversal in this sense.
+
+The operation only saves writing the lines. Every order may write such an entry: the hook `openItems`
+does the rest when an entry with `reverses` is finalized, acting as `ledger`
+([decision 0024](../decisions/0024-a-reversing-entry-names-what-it-reverses.md)):
+
+- What the open items of the reversed entry still claim is cleared with the credit line of the
+  reversing entry. What was already paid stays as the unused rest of that line: the customer's credit.
+- What the credit lines of the reversed entry had cleared is taken back, so those items claim it again.
+  If the entry of such an item was itself reversed before, the credit kept there settles it.
+  If that credit is used up, the item stays open: the customer owes the amount.
+- The debit lines of the reversing entry make no open items.
+- Everything happens in one order, within the kernel's 10 seconds. Measured on kernel 0.13.0-alpha.1, a
+  payment that cleared up to about 40 open items can be reversed; with more, the order is refused and
+  nothing changes. Take back the clearings of such a payment in several orders first (`clear` with negative
+  amounts), then reverse it.
+- The open items of the reversed entry are marked `reversed`.
+
+A reversed invoice is told from a paid one by `reversed` on its open item, not by `status`, which is
+`cleared` for both. The clearings have the `kind` `reversal`; the ones that take back a reversed payment
+have it too, so the kind alone does not say that an invoice was reversed. `clear` sets the kind itself where
+it applies: when a payment was moved away from a reversed invoice, the credit kept there clears the item. The
+checks at the end of the order refuse a reversing entry that does not mirror the other one or leaves
+something unsettled. `checkClearing` refuses the kind `reversal` on any other clearing, a clearing that
+takes a reversal back, and a new clearing with the credit line of a reversed entry.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.missing_param` | 400 | `id`, `postingDate`, `documentNumber` or `reason` is not given; `params.param` says which |
+| `accounting.not_an_entry` | 404 | `id` is not a journal entry, or cannot be read |
+| `accounting.not_finalized` | 409 | the entry is a draft |
+| `accounting.already_reversed` | 409 | another entry, perhaps a draft, already names this one in `reverses`; the head of accounting can delete such a draft |
+| `accounting.no_open_year` | 422 | not exactly one open fiscal year the caller reads covers the posting date |
+| `accounting.bad_reversal` | 422 | an entry with `reverses` does not take the other one back in full: other lines, amounts, accounts or debtor; the other entry is a draft, a reversal or the entry itself; or what the other entry left behind is not settled at the end of the order; `description` says which |
 
 ## Rooms of fiscal years and desks
 
@@ -312,7 +372,7 @@ The hook has the kernel's deadline for module code, 10 seconds for the whole run
 many finalized entries and clearings not yet frozen may need more; the upgrade then fails with
 `module.timeout`, and the module stays held in that tenant (`module.upgrade_pending`).
 
-`checkEntry`, `seal`, `openItems`, `syncItem`, `checkClearing`, `checkItem`, `yearRoom`,
+`checkEntry`, `seal`, `openItems`, `syncItem`, `holdLine`, `checkClearing`, `checkItem`, `yearRoom`,
 `syncDesk`, `syncMandate` and `upgrade` run only as hooks of the module (`hookOnly`): the kernel
 refuses a direct call with `module.hook_only` (400), and called without the kernel's hook
 parameters they answer `accounting.hook_only` (400).
@@ -320,7 +380,7 @@ parameters they answer `accounting.hook_only` (400).
 ## The module's accounts
 
 The hooks and `backfillOpenItems` act as one of the module's two accounts. `ledger` grants nothing:
-`checkEntry`, `seal`, `openItems`, `syncItem`, `checkClearing`, `checkItem` and `backfillOpenItems`
+`checkEntry`, `seal`, `openItems`, `syncItem`, `holdLine`, `checkClearing`, `checkItem` and `backfillOpenItems`
 act as it, and `clear` reads as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
 kernel runs `upgrade` and the placement rules as it. The kernel's type check warns about the three
 hooks with `operation.grants_without_human`, since an operation acting as an account that may grant

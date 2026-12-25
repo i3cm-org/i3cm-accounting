@@ -66,7 +66,8 @@ carries `accounting`, which `tpl` leaves alone. Example:
   "lines": [ { "id": "1", "name": "Workshop", "description": "Revenue 19 %", "quantity": "1",
                "unit": "C62", "unitPrice": "100.00", "vatCategory": "S", "vatRate": "19.00" } ],
   "accounting": { "openItem": "<open item>",
-                  "openAmount": { "amount": "119.00", "currency": "EUR" }, "status": "open" } }
+                  "openAmount": { "amount": "119.00", "currency": "EUR" }, "status": "open",
+                  "reversed": false } }
 ```
 
 | Field | Filled from |
@@ -92,19 +93,34 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `lines[].quantity`, `lines[].unit` | always `1` and `C62` (one) |
 | `lines[].unitPrice` | amount of the credit line, the net amount; it must be above zero |
 | `lines[].vatCategory`, `lines[].vatRate` | `vatCategory` and `vatRate` of the revenue account; the rate is `0.00` for every category but `S` |
-| `accounting` | `openItem` (the ID), `openAmount` and `status` of the open item |
+| `accounting` | `openItem` (the ID), `openAmount`, `status` and `reversed` of the open item. The data of a reversed invoice are answered as before; `reversed` is true then |
 
 The debtor is the debtor of the open item, or else of the entry. Fields of the issuer and the
 debtor that are empty or blank are left out. Amounts and rates are sent as text, e.g. `"100.00"`. The
-answer holds no totals: `tpl` computes the line totals, the VAT and the totals itself.
+answer holds no totals, with one exception below: `tpl` computes the line totals, the VAT and the totals
+itself.
 
 Before it answers, the operation computes the total the same way and compares it with
 the receivable: the amounts of the revenue lines are rounded to cents and summed per
 VAT category and rate; the VAT of each sum is computed from the rate and rounded once
 to cents, half away from zero; the sums plus their VAT must equal the `amount` of the
-open item. The VAT lines of the entry are not read. So the receivable must be booked as
-net plus VAT, and the entry's revenue lines belong to this one open item. Otherwise the
-answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
+open item. So the receivable must be booked as net plus VAT, and the entry's revenue lines belong to
+this one open item.
+
+VAT taken out of a price that includes it can differ by a cent: 15.00 at 19 % is 12.61 and 2.39,
+while 19 % of 12.61 is 2.40. If the computed total does not fit, the operation takes the VAT as booked:
+per rate above zero the sum of the entry's credit lines on one account that is not a revenue account. If
+it is at most a cent from the computed VAT for every rate, and net plus booked VAT equals the open item,
+the answer carries it for every category and rate:
+
+```json
+"totals": { "taxes": [ { "category": "S", "rate": "19.00", "base": "12.61", "amount": "2.39" } ] }
+```
+
+With several rates, each needs a VAT account of its own whose amount fits that rate only. Otherwise the
+answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`. A version of `tpl` that
+does not know `totals.taxes` as input may refuse such an invoice
+([decision 0025](../decisions/0025-vat-is-invoiced-as-booked.md)).
 
 | Error | Status | When |
 |---|---|---|

@@ -71,6 +71,8 @@ export class JournalEntry {
   serviceEnd?: LocalDate;
   /** Whom the entry invoices; its open items name the same debtor. */
   debtor?: Ref<Debtor, "entries">;
+  /** The finalized entry this one takes back, in full; an entry is reversed at most once. */
+  reverses?: Ref<JournalEntry, "reversedBy", "0..1">;
 }
 
 /** One debit or credit line of a journal entry, a part of it: read and written with the rights on
@@ -158,6 +160,8 @@ export class OpenItem {
   amount!: Money;
   openAmount!: Money;
   @indexed status!: Enum<"open" | "partial" | "cleared">;
+  /** True if the entry behind the item is reversed: `cleared` then does not mean paid. */
+  @indexed reversed?: boolean;
   line!: Ref<JournalLine, "openItem", "0..1">;
   debtor?: Ref<Debtor, "openItems">;
 }
@@ -171,6 +175,8 @@ export class OpenItem {
 export class Clearing {
   amount!: Money;
   @indexed date?: LocalDate;
+  /** `reversal`: made by the module for a reversing entry; empty for payments and credits. */
+  @indexed kind?: Enum<"reversal">;
   item!: Ref<OpenItem, "clearings">;
   by!: Ref<JournalLine, "clearings">;
 }
