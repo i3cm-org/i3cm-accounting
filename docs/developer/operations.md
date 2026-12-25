@@ -62,7 +62,7 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
 
 Freezing keeps an object from being changed. That the books stay whole is a rule of this module, so
 it checks deletions itself, whatever the kernel allows for frozen objects. `guardDelete` runs before
-an entry, a clearing, an open item, an account, a fiscal year or a debtor is deleted (or its type detached),
+an entry, a clearing, an open item, an account, a fiscal year, a debtor or a creditor is deleted (or its type detached),
 for every identity, administrators included, and reads as the module's account `ledger`:
 
 | Object | Deleted |
@@ -72,7 +72,7 @@ for every identity, administrators included, and reads as the module's account `
 | `OpenItem` | never; it is settled with a clearing |
 | `Account` | only without journal lines; set `active` to false instead |
 | `FiscalYear` | only without entries, drafts included |
-| `Debtor` | only as long as no finalized entry names it; so neither is the person or company it belongs to |
+| `Debtor`, `Creditor` | only as long as no finalized entry names it; so neither is the person or company it belongs to |
 
 A tax rate is not deleted from its first day on (see [Tax rates](#tax-rates)).
 
@@ -159,7 +159,7 @@ and the answer is `{ "created": 0, "entries": 0, "next": null }`.
 
 `POST /v1/modules/accounting/ops/clear` with
 `{ "item": "<open item>", "line": "<credit line>", "amount"?, "date"? }` settles an open
-item with a credit line. It creates one `Clearing` in the room `accounting`, linked
+item with a line of the other side: a receivable with a credit line, a payable with a debit line. It creates one `Clearing` in the room `accounting`, linked
 to the item (`item`) and the line (`by`), with the caller's rights, and answers
 `{ "clearing", "item", "amount" }`.
 
@@ -177,8 +177,8 @@ to the item (`item`) and the line (`by`), with the caller's rights, and answers
   has nothing left.
 - `date` (optional) becomes the `date` of the clearing.
 
-The line must fit the open item: a credit line, on the account of the item's debit
-line, of a finalized entry, in the currency of the item. The caller needs read on the open item and
+The line must fit the open item: on the account of the item's
+line, on the other side, of a finalized entry, in the currency of the item. The caller needs read on the open item and
 on the credit line, and `create` on `accounting:Clearing`; the clearing is made with the
 caller's rights. What else the check needs (the line and entry behind the open item, the entry of
 the credit line, the other clearings) the operation reads as the module's account `ledger`; the
@@ -340,6 +340,48 @@ not see it.
 | `accounting.date_in_future` | 422 | the day is to come |
 | `accounting.not_a_payment_account` | 422 | the account has no `payment`, or is not in use |
 | `accounting.no_payment_account` | 422 | no account in use has `payment` |
+
+## Payables
+
+A credit line on an account with `payables` becomes an open item with the direction `payable` when its entry is
+finalized, for the `creditor` of the entry. It is cleared and reversed like a receivable, with the sides
+swapped. An entry names a debtor or a creditor, not both.
+
+`paymentBlock` on the entry, a reason, makes the item start blocked. `discounts` on the entry lists the cash discounts as
+`{ "until": "<day>", "amount": "<decimal>" }`, amounts to deduct; the item takes them over. The module
+does not deduct them itself.
+
+| Operation | Who | Does |
+|---|---|---|
+| `blockPayment` `{ "item", "reason" }` | `create` on `PaymentBlock`: `accounting:paying`, `accounting:chief` | adds the caller's block, or changes its reason |
+| `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy` |
+| `instructPayment` `{ "item", "key", "amount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open |
+| `withdrawPayment` `{ "item", "key" }` | `delete` on `PaymentInstructed`: `accounting:paying`, `accounting:chief` | takes the instruction back |
+
+The owner of a block is the account that acts in the order. A module that blocks and releases must do both with its own
+account. All four take part in the caller's order and in explicit transactions.
+
+An item is paid only once the payment is booked and cleared. When nothing is left open, the instruction goes by
+itself. If a payment leaves something open, withdraw the instruction before the rest is instructed.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.payment_blocked` | 409 | the item has a block (`params.blocks`: how many) |
+| `accounting.payment_instructed` | 409 | the payment is already instructed; also when its invoice is to be reversed or the item blocked |
+| `accounting.not_payable` | 422 | the item is a receivable, or settled |
+| `accounting.bad_instruction` | 422 | the amount is not positive, more than is open, or in another currency |
+| `accounting.key_in_use` | 409 | another item is instructed with the same key |
+| `accounting.not_instructed` | 409 | the item has no instruction with this key |
+| `accounting.no_block` | 409 | the account has no block at the item |
+| `accounting.not_allowed` | 422 | the caller may not block, or not take off this block |
+| `accounting.bad_block` | 422 | a block attached directly names another account |
+| `accounting.bad_terms` | 422 | `paymentBlock` or `discounts` on an entry without a payable, or a discount without a valid day or amount |
+| `accounting.two_parties` | 422 | the entry names a debtor and a creditor |
+| `accounting.bad_account` | 422 | an account has `openItems` and `payables` |
+| `accounting.not_a_receivable` | 422 | `invoiceData` is asked for a payable |
+
+Two orders on one item at the same moment: one of them gets one of these errors, `order.retry`, or in transactions
+`lock.held`, which only says that the item is in use. Read the item again before deciding.
 
 ## Rooms of fiscal years and desks
 

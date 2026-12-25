@@ -35,3 +35,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0027](0027-modules-book-at-a-desk.md) | Modules book at a desk of their own | accepted |
 | [0028](0028-tax-rates-by-class-and-day.md) | Tax rates by class and day | accepted |
 | [0029](0029-payments-booked-up-to-a-day.md) | Payments are booked up to a day | accepted |
+| [0030](0030-what-we-owe-is-an-open-item.md) | What we owe is an open item, with blocks and instructions | accepted |

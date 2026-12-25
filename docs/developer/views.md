@@ -12,6 +12,9 @@ Source: `i3cm/aspects/accounting.ts` and `i3cm/ui/accounting.html`. Labels are i
 | `taxRates` ("Tax rates") | tax rates by class, with the row that replaced them |
 | `mandates` ("Mandates") | mandates with start and end date; advisor and fiscal years in tabs |
 | `openItems` ("Open items") | open items matching `@unpaid`, grouped by month due, with due date, amount, open amount and status; their clearings (date, amount) in a tab |
+| `payables` ("Payables") | the same for what we owe (`@unpaidPayables`), with the supplier in a tab |
+| `blockedPayments` ("Blocked payments") | payables that must not be paid yet, with due date, open amount and reasons |
+| `instructedPayments` ("Instructed payments") | payables whose payment is instructed, by day, with amount and key |
 | `desks` ("Desks") | desks with their name; the clerk in a tab |
 
 Every view shows what the caller reads: a clerk sees the entries of their own desk, the head of
@@ -57,7 +60,8 @@ them and puts them into the package under `ui/accounting/icons/`).
 | `payments`, `paymentDays` | `Account` and its `PaymentsBooked` `account.svg` |
 | `taxRates` | `TaxRate` `tax-rate.svg` |
 | `mandates` | `Mandate` `mandate.svg`, `FiscalYear` `fiscal-year.svg` |
-| `openItems` | `OpenItem` `open-item.svg`, `Clearing` `clearing.svg` |
+| `openItems`, `payables` | `OpenItem` `open-item.svg`, `Clearing` `clearing.svg` |
+| `blockedPayments`, `instructedPayments` | `OpenItem` and its parts `open-item.svg` |
 | `desks` | `Desk` `desk.svg` |
 
 A view has no icon of its own: the kernel offers no place for one. `debtor.svg` and `issuer.svg`

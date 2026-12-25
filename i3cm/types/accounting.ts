@@ -193,7 +193,7 @@ export class Creditor {
  * for a credit line on an account with `payables`. Created when its entry is finalized; only the
  * module changes it, from its clearings.
  */
-@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems"] }) @iconWeight(50)
+@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems", "accounting:payables"] }) @iconWeight(50)
 export class OpenItem {
   @indexed dueDate!: LocalDate;
   amount!: Money;

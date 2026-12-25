@@ -44,8 +44,8 @@ that assignment and assign the profile again without a room.
   open items and clearings; no other profile does. The kernel asks for it when earlier versions are
   read; the version in which an entry was frozen is read without it. To link the clerk of a desk and
   the advisor of a mandate, the profile reads carriers (`base:Carrier` in the root room). The head
-  of accounting keeps the debtors: the profile reads, creates and writes `accounting:Debtor` in the
-  root room.
+  of accounting keeps debtors and creditors: the profile reads, creates and writes both in the
+  root room. It blocks payments, takes any block off with a reason, and withdraws instructions.
 
 Profiles the module assigns from its data (`assign: "data"`; the kernel's page of profiles does not
 offer them, and you do not assign them by hand):
@@ -64,7 +64,8 @@ confirms these days, and `accounting:chief` keeps the tax rates and marks the pa
 
 `accounting:booking` is for modules that book: the profile of the other module's account includes it. It
 reads accounts, fiscal years, the issuer, debtors, open items and clearings and creates clearings; do not
-assign it to people.
+assign it to people. `accounting:paying` (includes `booking`) is for modules that pay: their account also
+blocks payables, takes its own block off, instructs payments and withdraws them.
 
 The module's own profiles, each for one of its own accounts:
 
