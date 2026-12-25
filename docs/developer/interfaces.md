@@ -29,6 +29,23 @@ A module that requires `accounting` may:
   the module's account `accounting:ledger`, which freezes finalized entries (hook `seal`), or finalizing such an entry fails. A module that links its own objects to entries (for example a run
   that created them) keeps those links, since they are its own objects' attributes.
 
+### Booking with the account of a module
+
+A module can book with its own account, so that whoever issues an invoice there needs no rights in accounting:
+
+1. The profile of the module's account includes `accounting:booking`. Two rights are not
+   in it, so that only modules that need them hold them; the module declares them itself, at the room
+   `root`: `read` on `base:Carrier` to name a person in `issuedBy`, and to make a person a debtor `read`,
+   `create` and `write` on `accounting:Debtor` with `read` on `base:Person` (or `base:Company`).
+2. The head of accounting creates a desk with the module's account as `clerk`. The module `accounting`
+   assigns `accounting:desk` there, as for a person.
+3. The module creates its entries in the desk's room, names in `issuedBy` the account of the person who
+   caused the entry (or its own account if nobody did, as in a schedule), and finalizes them. Without
+   `issuedBy` finalizing fails with `accounting.missing_issuer`.
+
+The account reads and changes the entries of its own desk and no others; it reads every open item, and
+clears them with its own entries. Drafts that wait for their invoice at other desks are out of its reach. Modules that book with rights of their own, without a desk, work as before.
+
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
 answer of `invoiceData` are what other modules use. Until version 1.0 they may still change.
 

@@ -43,7 +43,7 @@ export class FiscalYear {
 @ns("accounting") @defaultView({ icon: "desk.svg", views: ["accounting:desks"] }) @iconWeight(50)
 export class Desk {
   @indexed @searchable name!: string;
-  /** Who books at this desk. */
+  /** Who books at this desk: a person, or the account of a module that books. */
   clerk!: Ref<Carrier, "desks">;
   /** The desk's room; linked only by the module. */
   room!: Ref<Room, "desk", "0..1">;
@@ -66,11 +66,15 @@ export class JournalEntry {
   fiscalYear!: Ref<FiscalYear, "entries">;
   /** When the open items of the entry are due; the document date if empty. */
   @indexed dueDate?: LocalDate;
+  /** `pending`: waits for its invoice and is not finalized before; `issued`: the invoice is out. */
+  @indexed invoiceState?: Enum<"pending" | "issued">;
   /** The period of the service invoiced, for invoices. */
   serviceStart?: LocalDate;
   serviceEnd?: LocalDate;
   /** Whom the entry invoices; its open items name the same debtor. */
   debtor?: Ref<Debtor, "entries">;
+  /** Who caused the entry, when a module books it with its own account at a desk of its own. */
+  issuedBy?: Ref<Carrier, "issuedEntries">;
   /** The finalized entry this one takes back, in full; an entry is reversed at most once. */
   reverses?: Ref<JournalEntry, "reversedBy", "0..1">;
 }

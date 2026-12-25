@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.8.0", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.9.0", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -29,6 +29,17 @@ export const profiles: ProfileDef[] = [
   { name: "desk", assign: "data", rights: [
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"] },
     { sign: "+", art: ["read"], types: ["accounting:Desk"] } ] },
+  /**
+   * For modules that book, included in the profile of the module's own account: what booking at a desk
+   * needs besides `desk`. Such an account is the `clerk` of a desk of its own, where the module assigns
+   * `desk`; it reads its own entries there and no others, and every open item.
+   */
+  { name: "booking", assign: "account",
+    selfService: "the account of a module that books reads accounts, years, debtors and open items and settles open items with its own entries",
+    includes: ["accounting:reader"], rights: [
+    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
   /**
    * Head of accounting: chart of accounts, fiscal years, desks and mandates; reads all entries in
    * every desk and year room and changes drafts; reads the earlier versions of entries, lines, open
@@ -91,7 +102,10 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
-    { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
+    { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" },
+    /* whether the desk an entry was booked at belongs to a module's account */
+    { sign: "+", art: ["read"], types: ["accounting:Desk", "base:Room"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
 ];
 /**
  * The module's own accounts. `system` comes first: the kernel runs the placement rules and the

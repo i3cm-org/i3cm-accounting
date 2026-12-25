@@ -103,7 +103,7 @@ in its result under `issuers`, and the head of accounting deletes all but one. T
 nothing for the issuer. The kernel does not enforce one issuer in such a tenant: the server starts
 and warns at every start, naming the tenant and the type, until all but one are deleted.
 
-From 0.5.1 to 0.5.2, 0.5.3, 0.6.0, 0.6.1, 0.7.0 or 0.8.0 the hook finds everything in place and writes nothing.
+From 0.5.1 to 0.5.2, 0.5.3, 0.6.0, 0.6.1, 0.7.0, 0.8.0 or 0.9.0 the hook finds everything in place and writes nothing.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds

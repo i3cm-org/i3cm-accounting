@@ -19,7 +19,8 @@ finalized entry also in the room of its fiscal year.
 | `accounting.not_allowed` | 422 | the caller may not write the entry |
 
 The checks at the end of the order (below) apply as well, so finalizing an unbalanced
-entry fails with `accounting.unbalanced`.
+entry fails with `accounting.unbalanced`, and one that waits for its invoice with
+`accounting.invoice_pending`.
 
 ## Finalized entries are frozen
 
@@ -96,6 +97,8 @@ was only frozen is checked for its status alone (see above):
 |---|---|---|
 | `accounting.year_closed` | 409 | the entry's fiscal year is `closed`; this holds for drafts too |
 | `accounting.not_checkable` | 409 | the account `ledger` cannot read the entry (`params.id`) |
+| `accounting.invoice_pending` | 409 | a finalized entry still waits for its invoice (`invoiceState` is `pending`) |
+| `accounting.missing_issuer` | 422 | a finalized entry was booked at the desk of a module's account (`base:AgentAccount`, `base:DroneAccount`) and does not name in `issuedBy` who caused it |
 | `accounting.unbalanced` | 422 | a finalized entry has fewer than two lines, or debit and credit differ in a currency; `params.difference` gives debit minus credit per currency |
 | `accounting.bad_line` | 422 | a line of a finalized entry has no side (`debit` or `credit`), no amount or no currency, or its amount is not a plain decimal number (e.g. `abc`, `1e3`), has more than 12 decimal places or more than 24 integer digits; `params.reason` says which |
 
@@ -201,7 +204,8 @@ the operation:
 - In an explicit transaction the line stays locked from the first clearing until the transaction ends or
   expires. Until then other orders that use the line, or reverse its entry, can be refused with `lock.held`
   (409). On kernel 0.13.0-alpha.1 a second order of the same transaction on the same line or the same
-  item is refused as well: put such clearings into one order.
+  item is refused as well: put such clearings into one order. For the same reason a draft that existed before
+  the transaction cannot be finalized in it: the end is refused with `lock.held`. Finalize it in an order of its own.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
@@ -222,7 +226,7 @@ the operation:
 ## Reversing
 
 `POST /v1/modules/accounting/ops/reverse` with `{ "id": "<finalized entry>", "postingDate": "<date>",
-"documentNumber": "<number>", "reason": "<why>", "documentDate"?, "fiscalYear"?, "room"? }` writes the
+"documentNumber": "<number>", "reason": "<why>", "documentDate"?, "fiscalYear"?, "room"?, "issuedBy"? }` writes the
 reversing entry and finalizes it, with the caller's rights. It answers
 `{ "id", "reversal", "status": "finalized" }`; `reversal` is the ID of the new entry.
 
@@ -234,6 +238,8 @@ reversing entry and finalizes it, with the caller's rights. It answers
   that room, as the head of accounting, books in the room `accounting`. The caller needs read on
   the reversed entry, its accounts, its debtor and the fiscal year, and `create` and `write` on entries and
   lines in that room.
+- `issuedBy` is the account of whoever caused the reversal; needed if the new entry lies at the desk of a
+  module's account.
 - An entry reversed before 0.8.0 names nothing, so the module does not refuse to reverse it again. An entry
   that takes amounts back as negative amounts on the same side is no reversal in this sense.
 

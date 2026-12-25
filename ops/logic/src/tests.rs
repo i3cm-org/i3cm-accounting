@@ -145,7 +145,18 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 7] = [ACCOUNT, YEAR, ENTRY, LINE, CLEARING, OPEN_ITEM, DEBTOR];
+const LEDGER_READS: [&str; 10] = [
+    ACCOUNT,
+    YEAR,
+    ENTRY,
+    LINE,
+    CLEARING,
+    OPEN_ITEM,
+    DEBTOR,
+    "accounting:Desk",
+    "base:Room",
+    "base:Carrier",
+];
 
 fn denied(what: &str) -> String {
     error(
@@ -421,6 +432,50 @@ fn finalized_entry_needs_two_lines() {
 }
 
 #[test]
+fn an_entry_waiting_for_its_invoice_stays_a_draft() {
+    let with = |status: &str, state: &str| {
+        let mut f = books(status, "open", &BALANCED);
+        f.objects.get_mut("e").unwrap()["parts"][0]["attributes"]["invoiceState"] = json!(state);
+        check_one(&f, "e")
+    };
+    with("draft", "pending").unwrap();
+    with("draft", "issued").unwrap();
+    with("finalized", "issued").unwrap();
+    let e = with("finalized", "pending").unwrap_err();
+    assert_eq!(error_id(&e), "accounting.invoice_pending");
+}
+
+#[test]
+fn a_module_that_books_names_who_caused_the_entry() {
+    let with = |status: &str, account: &str, by: bool| {
+        let mut f = books(status, "open", &BALANCED);
+        let e = f.objects.get_mut("e").unwrap();
+        e["placements"] =
+            json!([{ "room": "ry", "origin": "rule" }, { "room": "rd", "origin": "own" }]);
+        if by {
+            e["references"]["issuedBy"] = json!(["someone"]);
+        }
+        f.objects.insert("rd".into(), json!({ "parts": [{ "type": "base:Room", "attributes": {} }], "references": { "desk": ["d"] } }));
+        f.objects.insert("d".into(), json!({ "parts": [{ "type": "accounting:Desk", "attributes": {} }], "references": { "clerk": ["c"] } }));
+        f.objects.insert(
+            "c".into(),
+            json!({ "types": [{ "type": "base:Carrier" }, { "type": account }],
+            "parts": [{ "type": "base:Carrier", "attributes": {} }], "references": {} }),
+        );
+        // as the hook does: with the rights of `ledger` only
+        let ledger = f.ledger().unwrap();
+        check_view(ledger.as_ref(), "e", &f.objects["e"], &[])
+    };
+    let e = with("finalized", "base:AgentAccount", false).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.missing_issuer");
+    with("finalized", "base:DroneAccount", false).unwrap_err();
+    with("draft", "base:AgentAccount", false).unwrap();
+    with("finalized", "base:AgentAccount", true).unwrap();
+    with("finalized", "base:PersonAccount", false).unwrap();
+    with("finalized", "base:Group", false).unwrap();
+}
+
+#[test]
 fn unbalanced_draft_passes() {
     check_one(&books("draft", "open", &[("debit", "1", "EUR")]), "e").unwrap();
 }
@@ -648,7 +703,7 @@ fn the_ledger_fake_holds_only_the_ledger_profile() {
     let l = f.ledger().unwrap();
     assert!(l.get("e").is_ok());
     assert!(l.get("iss").is_err(), "no read on the issuer");
-    assert!(l.query("accounting:Desk", &json!({})).is_err());
+    assert!(l.query("accounting:Mandate", &json!({})).is_err());
     let e = l
         .order(&json!([{ "op": "update", "id": "e", "types": { ENTRY: { "text": "x" } } }]))
         .unwrap_err();

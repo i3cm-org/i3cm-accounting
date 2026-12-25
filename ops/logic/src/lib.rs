@@ -189,6 +189,52 @@ fn year_closed(ledger: &dyn Host, entry: &str, year: &str) -> String {
     )
 }
 
+/// The room an object was put in itself, not by a placement rule: for an entry where it was booked.
+pub(crate) fn own_room(view: &Value) -> Option<&str> {
+    view["placements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["origin"] == "own")
+        .and_then(|p| p["room"].as_str())
+}
+
+/// An entry booked at the desk of a module's account names who caused it (`issuedBy`): the entry
+/// itself shows only the account. A desk of a person or a group needs no such name. The kernel names
+/// the types an object carries, not their supertypes.
+fn check_issuer(ledger: &dyn Host, entry: &str, view: &Value) -> Result<(), String> {
+    if first_end(view, "issuedBy").is_some() {
+        return Ok(());
+    }
+    let Some(room) = own_room(view) else {
+        return Ok(());
+    };
+    for desk in ledger.ends(room, "desk", 0, 1)? {
+        let Some(clerk) = first_end(&ledger.get(&desk)?, "clerk") else {
+            continue;
+        };
+        let clerk = ledger.get(&clerk)?;
+        let agent = clerk["types"].as_array().is_some_and(|t| {
+            t.iter().any(|t| {
+                matches!(
+                    t["type"].as_str(),
+                    Some("base:AgentAccount" | "base:DroneAccount")
+                )
+            })
+        });
+        if agent {
+            return Err(error(
+                "accounting.missing_issuer",
+                422,
+                "an entry booked at the desk of a module's account must name who caused it",
+                "Link `accounting:JournalEntry.issuedBy` to the person's account, or to the module's own account if no person caused the entry.",
+                json!({ "entry": entry, "desk": desk }),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Check one entry, given as read on the end state of the order.
 fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> Result<(), String> {
     let Some(e) = part(view, ENTRY) else {
@@ -202,6 +248,16 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
     if !is_finalized(e) {
         return Ok(());
     }
+    if e.get("invoiceState").and_then(Value::as_str) == Some("pending") {
+        return Err(error(
+            "accounting.invoice_pending",
+            409,
+            "the entry waits for its invoice and cannot be finalized yet",
+            "Issue the invoice, which sets `invoiceState` to `issued`; to book without an invoice, remove `invoiceState` from the draft first.",
+            json!({ "entry": entry }),
+        ));
+    }
+    check_issuer(host, entry, view)?;
     let lines = amounts(host, entry, view)?;
     if lines.len() < 2 {
         return Err(error(
