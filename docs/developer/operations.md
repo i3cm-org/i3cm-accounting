@@ -200,8 +200,8 @@ the operation:
   kernel then refuses one with `order.retry` (409), to be repeated.
 - In an explicit transaction the line stays locked from the first clearing until the transaction ends or
   expires. Until then other orders that use the line, or reverse its entry, can be refused with `lock.held`
-  (409). On kernel 0.13.0-alpha.1 a second order of the same transaction on the same line and item is refused
-  as well: put such clearings into one order.
+  (409). On kernel 0.13.0-alpha.1 a second order of the same transaction on the same line or the same
+  item is refused as well: put such clearings into one order.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
