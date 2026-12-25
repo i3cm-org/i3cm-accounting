@@ -239,8 +239,8 @@ items it pays, all or nothing, with the caller's rights: those of booking at a d
 |---|---|
 | `account`, `date`, `documentNumber` | the payment account (marked with `payment`), the day of the payment, the number of the bank statement |
 | `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }`, all receivables or all payables of one currency; without `amount` all that is open less the discount |
-| `instruction` | instead of `items`: the key of an instruction, with `amount` and `discount` for its item; the instruction goes, also if only a part is paid |
-| `amount` | what the bank booked; may exceed the items, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` it is the amount for the item |
+| `instruction` | instead of `items`: the key of an instruction. Books the amount and the discount instructed, also when the day of the discount has passed since; the instruction goes, also if a part stays open |
+| `amount` | what the bank booked; may exceed the items, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` another amount than instructed is refused: somebody looks into it and names the `items` |
 | `key` | the reference of the bank, unique per payment account (see below) |
 | `discountAccount`, `taxAccounts` | where discounts are booked, and the VAT accounts they lower |
 | `text`, `room`, `fiscalYear`, `issuedBy` | as for any entry; without `room` the caller's only desk, else the room `accounting` |
@@ -407,7 +407,7 @@ does not deduct them itself; `bookPayment` does with `discount: true`.
 |---|---|---|
 | `blockPayment` `{ "item", "reason" }` | `create` on `PaymentBlock`: `accounting:paying`, `accounting:chief` | adds the caller's block, or changes its reason |
 | `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy`, which only a module's account may give |
-| `instructPayment` `{ "item", "key", "amount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open |
+| `instructPayment` `{ "item", "key", "amount"?, "discount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open less the discount. `discount` is an amount, or `true` for the best one that holds on `date` |
 | `withdrawPayment` `{ "item", "key" }` | `delete` on `PaymentInstructed`: `accounting:paying`, `accounting:chief` | takes the instruction back |
 
 The owner of a block is the account that acts in the order. A module that blocks and releases must do both with its own
@@ -427,7 +427,7 @@ same rights and checks.
 | `accounting.payment_blocked` | 409 | the item has a block (`params.blocks`: how many) |
 | `accounting.payment_instructed` | 409 | the payment is already instructed; also when its invoice is to be reversed or the item blocked |
 | `accounting.not_payable` | 422 | the item is a receivable, or settled |
-| `accounting.bad_instruction` | 422 | the amount is not positive, not in whole cents, more than is open, or in another currency |
+| `accounting.bad_instruction` | 422 | the amount is not positive, not in whole cents, with the discount more than is open, or in another currency |
 | `value.not_unique` (kernel) | 409 | another item is instructed with the same key; `value.reserved` (409) while an open transaction does so |
 | `accounting.not_instructed` | 409 | the item has no instruction with this key |
 | `accounting.no_block` | 409 | the account has no block at the item |

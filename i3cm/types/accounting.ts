@@ -254,6 +254,8 @@ export class PaymentReleased {
 export class PaymentInstructed {
   @indexed date!: LocalDate;
   amount!: Money;
+  /** The cash discount taken with it: settled with the amount when the payment is booked. */
+  discount?: Money;
   /** The key of the instruction, by which the bank's answer is matched; no two instructions have the same. */
   @unique @indexed key!: string;
 }

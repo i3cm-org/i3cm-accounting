@@ -78,7 +78,12 @@ struct Paid {
 }
 
 /// The discount the terms of the item still allow on `date`, for what is open of it.
-fn discount_on(view: &Value, date: &str, open: i128, total: i128) -> Result<i128, String> {
+pub(crate) fn discount_on(
+    view: &Value,
+    date: &str,
+    open: i128,
+    total: i128,
+) -> Result<i128, String> {
     let best = part(view, OPEN_ITEM)
         .and_then(|i| i.get("discounts")?.as_array())
         .into_iter()
@@ -165,9 +170,10 @@ fn room_for(host: &dyn Host, sys: &dyn Host, params: &Value) -> Result<String, S
     Err(missing("room"))
 }
 
-/// The items asked for, as `{"item", "amount"?, "discount"?}`: those listed, or the one the payment
-/// with the key `instruction` was instructed for.
-fn asked(sys: &dyn Host, params: &Value) -> Result<Vec<Value>, String> {
+/// The items asked for, as `{"item", "amount"?, "discount"?}`: those listed, or the one instructed with
+/// the key `instruction`, with the amount and the discount it was instructed with: the discount was
+/// taken in time then, whenever the bank books.
+fn asked(sys: &dyn Host, params: &Value, given: Option<i128>) -> Result<Vec<Value>, String> {
     let listed = params["items"].as_array().cloned().unwrap_or_default();
     let Some(key) = param(params, "instruction") else {
         return if listed.is_empty() {
@@ -193,13 +199,21 @@ fn asked(sys: &dyn Host, params: &Value) -> Result<Vec<Value>, String> {
                 json!({ "key": key }),
             )
         })?;
-    let mut one = json!({ "item": item });
-    for k in ["amount", "discount"] {
-        if !params[k].is_null() {
-            one[k] = params[k].clone();
-        }
+    let view = sys.get(item)?;
+    let of = |k: &str| {
+        let m = part(&view, PAYMENT_INSTRUCTED).and_then(|p| p.get(k));
+        m.and_then(|m| parse_money(m).ok()).map_or(0, |(v, _)| v)
+    };
+    let amount = of("amount");
+    if given.is_some_and(|g| g != amount) {
+        return Err(bad(
+            "the bank booked another amount than was instructed; look into it and name the open items in `items`",
+            json!({ "instructed": format_decimal(amount) }),
+        ));
     }
-    Ok(vec![one])
+    Ok(vec![
+        json!({ "item": item, "amount": format_decimal(amount), "discount": format_decimal(of("discount")) }),
+    ])
 }
 
 /// The share of VAT in the discounts, per tax account: as much of the VAT the entry of the item booked
@@ -282,7 +296,7 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
         return Ok(json!({ "payment": id, "existing": true }));
     }
     let number = need("documentNumber")?;
-    let asked = asked(sys, params)?;
+    let asked = asked(sys, params, given)?;
     if asked.len() > MOST_ITEMS {
         return Err(bad(
             "it settles too many open items at once",

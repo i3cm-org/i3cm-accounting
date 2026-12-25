@@ -22,7 +22,7 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed), `kind?` (`reversal`, `discount`; indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 | `accounting:PaymentBlock` (part of an `OpenItem`) | `blocks` (list of `by`, an account, `reason`, `since`) | — |
 | `accounting:PaymentReleased` (part of an `OpenItem`) | `date` (LocalDate, indexed), `reason?` (string) | `by?` → `base:Carrier` (`releasedPayments`) |
-| `accounting:PaymentInstructed` (part of an `OpenItem`) | `date` (LocalDate, indexed), `amount` (Money), `key` (string, indexed) | — |
+| `accounting:PaymentInstructed` (part of an `OpenItem`) | `date` (LocalDate, indexed), `amount` (Money), `discount?` (Money), `key` (string, unique, indexed) | — |
 | `accounting:TaxRate` | `taxClass` (`standard`, `reduced`, `none`; indexed), `reason?` (`exempt`, `outside`; indexed), `rate` (Decimal<5,2>, percent), `category` (`S`, `Z`, `E`, `G`, `O`), `validFrom` (LocalDate, indexed), `correction?` (string) | `replaces?` → `TaxRate` (`replacedBy`, 0..1) |
 | `accounting:PaymentsBooked` (part of an `Account`) | `through` (LocalDate, indexed) | — |
 

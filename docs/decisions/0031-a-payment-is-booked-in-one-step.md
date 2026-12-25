@@ -13,9 +13,11 @@ were paid, and a payment sent twice was booked twice.
 1. `bookPayment` creates the entry, finalizes it and clears the items in one order, for money received and made.
 2. A cash discount has lines of its own and clearings of the kind `discount`. Its share of VAT follows from what the entry
    of the invoice booked on the VAT accounts the caller names.
-3. A payment may carry a key, unique per payment account. Booked again, the answer names the payment booked before.
-4. At most 40 items per payment.
-5. An invoice paid with a discount is reversed only after its payment.
+3. An instruction carries the discount taken with it. Booking the payment takes it over, whenever the bank books, so
+   a discount taken in time is not lost and a part payment is not mistaken for one.
+4. A payment may carry a key, unique per payment account. Booked again, the answer names the payment booked before.
+5. At most 40 items per payment.
+6. An invoice paid with a discount is reversed only after its payment.
 
 ## Alternatives considered
 

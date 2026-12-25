@@ -209,22 +209,63 @@ fn a_key_is_booked_once() {
     );
 }
 
-#[test]
-fn an_instruction_names_its_item_and_goes_with_a_part_payment() {
+fn instructed(attrs: Value) -> Fake {
     let mut f = supplied("595.00", "open", &[]);
-    let i = json!({ "type": PAYMENT_INSTRUCTED, "attributes": { "date": "2026-12-14", "amount": eur("100.00"), "key": "K1" } });
+    let p = json!({ "type": PAYMENT_INSTRUCTED, "attributes": attrs });
     f.objects.get_mut("oi").unwrap()["parts"]
         .as_array_mut()
         .unwrap()
-        .push(i);
-    let by = |key: &str| json!({ "items": null, "instruction": key, "amount": "100.00" });
-    pay(&f, by("K1")).unwrap();
+        .push(p);
+    f
+}
+
+#[test]
+fn a_part_instructed_is_booked_and_its_instruction_goes() {
+    let f = instructed(json!({ "date": "2026-12-14", "amount": eur("100.00"), "key": "K1" }));
+    let by =
+        |key: &str, amount: Value| json!({ "items": null, "instruction": key, "amount": amount });
+    assert_eq!(
+        pay(&f, by("K1", Value::Null)).unwrap()["amount"],
+        eur("100.00")
+    );
     let last = f.system_orders.borrow().last().unwrap().clone();
     assert_eq!(
         last,
         json!([{ "op": "detach", "id": "oi", "type": PAYMENT_INSTRUCTED }])
     );
-    fails(pay(&f, by("K2")), "accounting.not_instructed");
+    fails(pay(&f, by("K2", Value::Null)), "accounting.not_instructed");
+    fails(pay(&f, by("K1", json!("99.00"))), "accounting.bad_payment");
+}
+
+#[test]
+fn a_discount_instructed_in_time_holds_when_the_bank_books_later() {
+    let f = supplied("595.00", "open", &[]);
+    let p = |date: &str| json!({ "item": "oi", "key": "K1", "date": date, "discount": true });
+    let out = crate::paying::instruct(&f, &p("2026-12-20")).unwrap();
+    assert_eq!(
+        (&out["amount"], &out["discount"]),
+        (&eur("583.10"), &eur("11.90"))
+    );
+    fails(
+        crate::paying::instruct(&f, &p("2026-12-21")),
+        "accounting.no_discount",
+    );
+    let mut too_much = p("2026-12-20");
+    too_much["amount"] = json!("590.00");
+    fails(
+        crate::paying::instruct(&f, &too_much),
+        "accounting.bad_instruction",
+    );
+    let f = instructed(
+        json!({ "date": "2026-12-20", "amount": eur("583.10"), "discount": eur("11.90"), "key": "K1" }),
+    );
+    let out = pay(
+        &f,
+        json!({ "items": null, "instruction": "K1", "date": "2026-12-22" }),
+    )
+    .unwrap();
+    assert_eq!(out["items"][0]["openAmount"], eur("0.00"));
+    assert_eq!(booked(&f).1[1], ("11.90".to_string(), json!("discount")));
 }
 
 #[test]

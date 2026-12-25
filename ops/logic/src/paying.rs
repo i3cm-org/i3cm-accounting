@@ -210,8 +210,8 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(json!({ "item": item, "blocks": 0 }))
 }
 
-/// Operation `instructPayment` (`{item, key, amount?, date?}`): the payment is on its way; without an amount
-/// all that is open, without a date today. Attached as the caller, who needs `create` on the type.
+/// Operation `instructPayment` (`{item, key, amount?, discount?, date?}`): the payment is on its way; without
+/// an amount all that is open less the discount, without a date today. Attached as the caller, who needs `create` on the type.
 pub fn instruct(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let key = text(params, "key").ok_or_else(|| missing("key"))?;
     let date = match param(params, "date") {
@@ -224,18 +224,28 @@ pub fn instruct(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if part(&view, PAYMENT_INSTRUCTED).is_some() {
         return Err(instructed(&item));
     }
-    let (_, open, currency, _) = open_of(sys.as_ref(), &item)?;
-    let amount = match params.get("amount").filter(|v| !v.is_null()) {
-        Some(v) => money::parse_value(v).map_err(|r| bad_amount(&item, &r.to_string(), open))?,
-        None => open,
+    let (total, open, currency, _) = open_of(sys.as_ref(), &item)?;
+    let decimal = |v| money::parse_value(v).map_err(|r| bad_amount(&item, &r.to_string(), open));
+    let discount = match &params["discount"] {
+        Value::Null | Value::Bool(false) => 0,
+        Value::Bool(true) => crate::booking::discount_on(&view, &date, open, total)?,
+        v => decimal(v)?,
     };
-    let amount = money::money(amount, &currency);
-    payable_now(sys.as_ref(), &item, &view, Some(&amount))?;
+    let amount = match params.get("amount").filter(|v| !v.is_null()) {
+        Some(v) => decimal(v)?,
+        None => open - discount,
+    };
+    let mut values = json!({ "date": date, "amount": money::money(amount, &currency), "key": key });
+    if discount != 0 {
+        values["discount"] = money::money(discount, &currency);
+    }
+    payable_now(sys.as_ref(), &item, &view, values.as_object())?;
     host.order(
-        &json!([{ "op": "attach", "id": item, "type": PAYMENT_INSTRUCTED,
-        "values": { "date": date, "amount": amount, "key": key } }]),
+        &json!([{ "op": "attach", "id": item, "type": PAYMENT_INSTRUCTED, "values": values }]),
     )?;
-    Ok(json!({ "item": item, "key": key, "amount": amount, "date": date }))
+    let mut out = values;
+    out["item"] = json!(item);
+    Ok(out)
 }
 
 /// Operation `withdrawPayment` (`{item, key}`): the instruction does not hold any more. Detached as the
@@ -267,12 +277,13 @@ fn bad_amount(item: &str, reason: &str, open: i128) -> String {
     )
 }
 
-/// Is the item payable and free of blocks, and `amount`, if given, at most what is open?
+/// Is the item payable and free of blocks, and the amount and discount of `instruction`, if given, at most
+/// what is open?
 fn payable_now(
     sys: &dyn Host,
     item: &str,
     view: &Value,
-    amount: Option<&Value>,
+    instruction: Option<&Map<String, Value>>,
 ) -> Result<(), String> {
     if !part(view, OPEN_ITEM).is_some_and(is_payable) {
         return Err(not_payable(item, "a customer owes it to us"));
@@ -281,29 +292,33 @@ fn payable_now(
     if part(view, PAYMENT_BLOCK).is_some() {
         return Err(blocked(item, blocks.len()));
     }
-    let Some(amount) = amount else {
+    let Some(p) = instruction else {
         return Ok(());
     };
     let (_, open, currency, _) = open_of(sys, item)?;
     if open == 0 {
         return Err(not_payable(item, "it is settled"));
     }
-    match parse_money(amount) {
-        Ok((v, c))
-            if c == currency
-                && v > 0
-                && v <= open
-                && (v % money::CENT == 0 || open % money::CENT != 0) =>
-        {
-            Ok(())
-        }
+    let of = |v: &Value| match parse_money(v) {
+        Ok((v, c)) if c == currency && (v % money::CENT == 0 || open % money::CENT != 0) => Ok(v),
         Ok(_) => Err(bad_amount(
             item,
-            "more than is open, not positive, not in whole cents, or another currency",
+            "not in whole cents, or another currency",
             open,
         )),
         Err(r) => Err(bad_amount(item, &r.to_string(), open)),
+    };
+    let amount = of(p.get("amount").unwrap_or(&Value::Null))?;
+    let discount = p.get("discount").filter(|d| !d.is_null());
+    let discount = discount.map_or(Ok(0), of)?;
+    if amount <= 0 || discount < 0 || discount > open || amount > open - discount {
+        return Err(bad_amount(
+            item,
+            "with the discount more than is open, or not positive",
+            open,
+        ));
     }
+    Ok(())
 }
 
 /// Hook `before` on a block being attached: it names the account that sets it, so nobody blocks in the
@@ -361,16 +376,10 @@ pub fn check(host: &dyn Host, params: &Value) -> Result<Value, String> {
         // later clearings lower what is open: the amount counts only when instructed, not when another
         // type is attached to the item
         let new = attached(params, id, PAYMENT_INSTRUCTED);
-        let null = Value::Null;
         if blank(p.get("key").unwrap_or(&Value::Null)) {
             return Err(missing("key"));
         }
-        payable_now(
-            sys,
-            id,
-            &view,
-            new.then(|| p.get("amount").unwrap_or(&null)),
-        )?;
+        payable_now(sys, id, &view, new.then_some(p))?;
     }
     Ok(json!({}))
 }
