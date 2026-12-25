@@ -2,13 +2,16 @@
 
 ## Requirements
 
-- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.1) and the
+- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.3) and the
   module `base`. This version uses hooks of phase `transaction`,
   assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
   rights without a room in profiles, pages per level, the module configuration type
   `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
   default views and icon weights on types, icons on views and the colour start number. An earlier
   kernel refuses to install the package (`module.kernel_too_old`).
+- **Upgrade the kernel first, then the module.** `module install` takes the package on 0.13.0-alpha.1
+  too, but the kernel then does not start (`module code does not fit the kernel`). Run `module check` on the package
+  before: it fails there. If it happened, install the earlier version of the module again or upgrade the kernel.
 - No settings, no secrets and no services of its own. Its one configuration object in a tenant is
   the issuer of invoices, kept by the head of accounting. The module's code runs inside the kernel as a
   WebAssembly component.
@@ -21,7 +24,7 @@ The code is a Cargo workspace in `ops/` with two crates:
 | Crate | Content |
 |---|---|
 | `accounting-logic` | the operations and hooks in plain Rust, written against a small `Host` trait and tested without the kernel |
-| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.12.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
+| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.13.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
 
 ```sh
 cd ops
@@ -34,7 +37,7 @@ the tests, the WebAssembly build and the type check against the kernel on every 
 shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
-first line (`i3cm:module@0.12.0`, kernel 0.13.0-alpha.1). The module asks `may` only for `write`, whose
+first line (`i3cm:module@0.13.0`, kernel 0.13.0-alpha.3). The module asks `may` only for `write`, whose
 meaning did not change. The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
 `kernel-ref` is `v<minKernel>` or a pre-release of it, the kernel checkout is at that tag, the copy's header comment names
 that tag, and the copy from its `package` line on equals `wit/module.wit` of the kernel at that tag.
@@ -55,7 +58,7 @@ version of the Cargo workspace; the kernel runs the module's `upgrade` hook when
 
 `pack.mjs` checks the icons in `i3cm/ui/icons/` and puts them into the package under
 `ui/accounting/icons/`; an icon it refuses stops the packing. Use the `typecat` and `pack.mjs` of
-kernel 0.13.0-alpha.1 or later.
+kernel 0.13.0-alpha.3 or later.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.
@@ -103,7 +106,7 @@ in its result under `issuers`, and the head of accounting deletes all but one. T
 nothing for the issuer. The kernel does not enforce one issuer in such a tenant: the server starts
 and warns at every start, naming the tenant and the type, until all but one are deleted.
 
-From 0.5.1 to 0.5.2, 0.5.3, 0.6.0, 0.6.1, 0.7.0, 0.8.0 or 0.9.0 the hook finds everything in place and writes nothing.
+From 0.5.1 to 0.5.2, 0.5.3, 0.6.0, 0.6.1, 0.7.0, 0.8.0, 0.9.0 or 0.10.0 the hook finds everything in place and writes nothing.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds

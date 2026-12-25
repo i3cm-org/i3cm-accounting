@@ -48,6 +48,13 @@ impl Host for Kernel<'_> {
         parse(self.0.rooms())
     }
 
+    fn today(&self) -> Result<String, String> {
+        parse(self.0.tenant_time("{}"))?["today"]
+            .as_str()
+            .map(String::from)
+            .ok_or_else(|| "the kernel gave no day".into())
+    }
+
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(System(self.0.impersonate("system")?)))
     }
@@ -79,6 +86,9 @@ impl Host for System {
     fn rooms(&self) -> Result<Value, String> {
         Kernel(&self.0).rooms()
     }
+    fn today(&self) -> Result<String, String> {
+        Kernel(&self.0).today()
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(System(self.0.impersonate("system")?)))
     }
@@ -108,6 +118,12 @@ impl Guest for Accounting {
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
+            "guardTaxRate" => accounting_logic::tax::guard_tax_rate(&host, &params),
+            "checkTaxRate" => accounting_logic::tax::check_tax_rate(&host, &params),
+            "taxRate" => accounting_logic::tax::tax_rate(&host, &params),
+            "checkPayments" => accounting_logic::payments::check_payments(&host, &params),
+            "confirmPayments" => accounting_logic::payments::confirm_payments(&host, &params),
+            "paymentsBooked" => accounting_logic::payments::payments_booked(&host, &params),
             "guardYear" => accounting_logic::guard_year(&host, &params),
             "guardDelete" => accounting_logic::guard::guard_delete(&host, &params),
             other => Err(accounting_logic::error(

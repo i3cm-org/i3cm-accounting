@@ -25,7 +25,7 @@ Profiles you assign (people). Assign them without a room (at the root, `profileR
 then acts at the room the profile names, the room `accounting` or the root room. An assignment at
 the room `accounting` makes every right of the profile act only there; the rights on debtors and
 carriers in the root room would then reach nothing, and the head of accounting could not link a
-desk's clerk or a mandate's advisor (`rights.denied`). If `accounting:clerk` or `accounting:chief`
+desk's clerk or a mandate's advisor (`object.not_found`). If `accounting:clerk` or `accounting:chief`
 (or a profile that includes them, such as a treasurer) is assigned at the room `accounting`, remove
 that assignment and assign the profile again without a room.
 
@@ -58,6 +58,9 @@ offer them, and you do not assign them by hand):
   not read the mandate itself.
 - `accounting:advisor-base` at the room `accounting`, to every advisor with a mandate: reads the
   chart of accounts.
+
+`accounting:reader` also reads the tax rates and the days up to which payments are booked, `accounting:clerk`
+confirms these days, and `accounting:chief` keeps the tax rates and marks the payment accounts.
 
 `accounting:booking` is for modules that book: the profile of the other module's account includes it. It
 reads accounts, fiscal years, the issuer, debtors, open items and clearings and creates clearings; do not
@@ -108,8 +111,8 @@ no profile by hand.
   account as `clerk`. The module creates the desk's room and assigns `accounting:desk` there to the
   clerk, in the same order.
 - A module that books with its own account gets a desk in the same way, with the module's account as
-  `clerk`. Its entries name in `issuedBy` who caused them. An account named there, and its person,
-  cannot be deleted once the entry is finalized (`object.frozen`); deactivate the account instead.
+  `clerk`. Its entries name in `issuedBy` who caused them. If an account named there is deleted, a
+  finalized entry still shows it as it was to those who may read accounts.
 - Changing the clerk of a desk moves the assignment to the new clerk; the drafts stay at the desk.
 - Deleting a desk ends the clerk's assignment. The room stays with its entries, and the head of
   accounting reaches them there.
@@ -123,11 +126,9 @@ no profile by hand.
 - An agent a person invited gets a copy of that person's rights, but never a profile meant for
   people (`assign: "person"`): `accounting:reader`, `accounting:clerk` and `accounting:chief` are
   not copied, nor the assignments the module makes (`desk`, `advisor`, `advisor-base`). Such an
-  agent normally reaches nothing in accounting and gets `rights.denied`.
-- If you assign such a profile to an agent a person invited by hand, the agent works with it, but
-  an order of the agent that would make the module assign a profile (a new desk with its clerk,
-  linking a clerk, a mandate's advisor or years) fails as a whole with `grant.reserved` (404): the
-  kernel never lets module code create assignments in such an agent's order. A person does it.
+  agent normally reaches nothing in accounting and gets `object.not_found`, `room.unknown` or `rights.denied`.
+- The kernel refuses to assign such a profile to an agent a person invited by hand (`grant.reserved`, 404), and to let
+  module code create or end an assignment in the agent's order. A person does it.
 - Agent accounts that no person invited, with assignments you made, are not affected: they work
   like any other account.
 
@@ -166,6 +167,8 @@ through `includes`. For this module:
    `accounting:Debtor` to the persons and companies that receive invoices (`country` is required).
    Without a `name` at the debtor, whoever calls `invoiceData` needs read on the person or company
    (`base:Person`, `base:Company`), which the module's profiles do not grant.
+   Set `payment` on the bank accounts and the cash box, and enter the VAT rates in the view "Tax rates" if a module
+   asks for them.
 5. Create a desk (`accounting:Desk`) for each clerk, with the clerk's account as `clerk`.
 6. For a tax advisor: create a mandate with the advisor's account and the fiscal years it covers.
    The advisor then reads these years and their finalized entries, and the chart of accounts.

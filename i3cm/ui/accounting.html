@@ -21,6 +21,16 @@
     <base-action op="accounting/finalize" params='{"id": "{id}"}'><span data-label="finalizeAction">Finalize</span></base-action>
   </div>
 </template>
+<template data-aspect="payments" data-type="accounting:Account">
+  <div class="accounting-account">
+    <base-action op="accounting/confirmPayments" params='{}'><span data-label="confirmPaymentsAction">All payments are booked up to today</span></base-action>
+  </div>
+</template>
+<template data-aspect="paymentDays" data-type="accounting:PaymentsBooked">
+  <div class="accounting-account">
+    <base-action op="accounting/confirmPayments" params='{}'><span data-label="confirmPaymentsAction">All payments are booked up to today</span></base-action>
+  </div>
+</template>
 <template data-page="accounting" data-name="access" data-title="Mandates and desks" data-title-key="accounting-page-access">
   <!-- TODO: show the views `mandates` and `desks` inside the page once the frame offers a way to
        embed a view in a page; until then the page points to them. -->
@@ -34,6 +44,6 @@
        offers a way to embed a view or an object form in a page. -->
   <section class="accounting-page">
     <h2 data-label="accounting-page-setup">Accounts, years and issuer</h2>
-    <p data-label="accounting-page-setup-intro">The chart of accounts is in the view Chart of accounts, the fiscal years in the view Journal. The issuer of invoices is the module's configuration: there is at most one. Only the head of accounting changes them.</p>
+    <p data-label="accounting-page-setup-intro">The chart of accounts is in the view Chart of accounts, the fiscal years in the view Journal. The issuer of invoices is the module's configuration: there is at most one. VAT rates are in the view Tax rates. Only the head of accounting changes them.</p>
   </section>
 </template>

@@ -44,6 +44,8 @@ accounting-journal--label-lineCount = Zeilen
 accounting-journal--label-lines = Zeilen
 accounting-journal--label-issuedBy = Ausgelöst von
 accounting-journal--label-side = Seite
+accounting-journal--label-taxCategory = Steuerkategorie
+accounting-journal--label-taxRate = Steuersatz
 accounting-journal--label-amount = Betrag
 
 accounting-drafts--label-_name = Entwürfe
@@ -57,6 +59,8 @@ accounting-drafts--label-lineCount = Zeilen
 accounting-drafts--label-lines = Zeilen
 accounting-drafts--label-issuedBy = Ausgelöst von
 accounting-drafts--label-side = Seite
+accounting-drafts--label-taxCategory = Steuerkategorie
+accounting-drafts--label-taxRate = Steuersatz
 accounting-drafts--label-amount = Betrag
 accounting-drafts--label-_none = Ohne Wert
 
@@ -65,6 +69,7 @@ accounting-accounts--label-number = Nummer
 accounting-accounts--label-name = Name
 accounting-accounts--label-kind = Art
 accounting-accounts--label-active = Aktiv
+accounting-accounts--label-payment = Zahlungskonto
 accounting-accounts--label-_none = Ohne Wert
 
 accounting-mandates--label-_name = Mandate
@@ -114,4 +119,50 @@ accounting-desks--label-clerk = Erfasser
 accounting-page-access = Mandate und Erfassungsplätze
 accounting-page-access-intro = Mandate geben Steuerberatern Lesezugriff auf die Geschäftsjahre, die sie umfassen. Erfassungsplätze geben Erfassern den Ort, an dem sie buchen. Beides pflegen Sie in den Sichten Mandate und Erfassungsplätze; das Modul vergibt die Profile daraus.
 accounting-page-setup = Konten, Jahre und Rechnungssteller
-accounting-page-setup-intro = Der Kontenrahmen steht in der Sicht Kontenrahmen, die Geschäftsjahre in der Sicht Journal. Der Rechnungssteller ist die Konfiguration des Moduls: Es gibt höchstens einen. Ändern kann das alles nur die Leitung der Buchhaltung.
+accounting-page-setup-intro = Der Kontenrahmen steht in der Sicht Kontenrahmen, die Geschäftsjahre in der Sicht Journal. Der Rechnungssteller ist die Konfiguration des Moduls: Es gibt höchstens einen. Steuersätze stehen in der Sicht Steuersätze. Ändern kann das alles nur die Leitung der Buchhaltung.
+
+accounting-PaymentsBooked-name = Zahlungen verbucht bis { $through }
+accounting-PaymentsBooked-description = Verbucht bis
+accounting-TaxRate-name = Steuersatz { $rate } %
+accounting-TaxRate-description = Steuersatz
+accounting-TaxRate--view-description = Steuersatz einer Steuerklasse
+accounting-TaxRate-taxClass-standard = Voll
+accounting-TaxRate-taxClass-reduced = Ermäßigt
+accounting-TaxRate-taxClass-none = Ohne Steuer
+accounting-TaxRate-reason-exempt = Steuerfrei
+accounting-TaxRate-reason-outside = Nicht steuerbar
+accounting-TaxRate-category-S = Regelsatz
+accounting-TaxRate-category-Z = Nullsatz
+accounting-TaxRate-category-E = Steuerbefreit
+accounting-TaxRate-category-G = Ausfuhr aus der EU
+accounting-TaxRate-category-O = Nicht steuerbar
+accounting-JournalLine-taxCategory-S = Regelsatz
+accounting-JournalLine-taxCategory-Z = Nullsatz
+accounting-JournalLine-taxCategory-E = Steuerbefreit
+accounting-JournalLine-taxCategory-AE = Umkehr der Steuerschuld
+accounting-JournalLine-taxCategory-G = Ausfuhr aus der EU
+accounting-JournalLine-taxCategory-O = Nicht steuerbar
+
+accounting-payments--label-_name = Zahlungen
+accounting-payments--label-number = Nummer
+accounting-payments--label-name = Name
+accounting-payments--label-active = Aktiv
+accounting-payments--label-confirmPaymentsAction = Alle Zahlungen sind bis heute verbucht
+accounting-payments--label-_none = Ohne Wert
+
+accounting-paymentDays--label-_name = Zahlungen verbucht bis
+accounting-paymentDays--label-number = Nummer
+accounting-paymentDays--label-name = Name
+accounting-paymentDays--label-active = Aktiv
+accounting-paymentDays--label-through = Verbucht bis
+accounting-paymentDays--label-confirmPaymentsAction = Alle Zahlungen sind bis heute verbucht
+accounting-paymentDays--label-_none = Ohne Wert
+
+accounting-taxRates--label-_name = Steuersätze
+accounting-taxRates--label-validFrom = Gültig ab
+accounting-taxRates--label-rate = Prozent
+accounting-taxRates--label-category = Steuerkategorie
+accounting-taxRates--label-reason = Grund
+accounting-taxRates--label-correction = Berichtigung
+accounting-taxRates--label-replacedBy = Ersetzt durch
+accounting-taxRates--label-_none = Ohne Wert

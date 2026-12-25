@@ -310,19 +310,26 @@ fn position(
             json!({ "account": account, "number": number }),
         )
     };
-    let category = text(a, "vatCategory")
+    // what the line says holds before what the account says
+    let (own, of_account) = (text(l, "taxCategory"), text(a, "vatCategory"));
+    let category = own
+        .or(of_account)
         .ok_or_else(|| no_category("VAT category"))?
         .to_string();
-    let rate = match a.get("vatRate").filter(|v| !v.is_null()) {
+    let rate = if own.is_some() {
+        l.get("taxRate")
+    } else {
+        a.get("vatRate")
+    };
+    let rate = match rate.filter(|v| !v.is_null()) {
         Some(v) => parse_value(v).map_err(|_| no_category("valid VAT rate"))?,
         None if category == "S" => return Err(no_category("VAT rate")),
         None => 0,
     };
-    // EN 16931: a standard rate is above 0, every other category has rate 0
-    if (category == "S") != (rate > 0) || !(0..=100 * 10i128.pow(money::SCALE)).contains(&rate) {
+    if !crate::tax::fits(&category, rate) {
         return Err(unprocessable(
             "accounting.bad_vat_rate",
-            "the VAT rate of the revenue account does not fit its category",
+            "the VAT rate of the line or its revenue account does not fit the category",
             "Category S needs a rate above 0 and at most 100; Z, E, AE, G and O need rate 0.",
             json!({ "account": account, "number": number, "category": category }),
         ));
@@ -330,7 +337,10 @@ fn position(
     let account_name = text(a, "name").unwrap_or_default().to_string();
     Ok(Some(Position {
         value,
-        reason: text(a, "exemptionReason").map(String::from),
+        // the account's reason is for the account's category only
+        reason: text(l, "exemptionReason")
+            .or_else(|| text(a, "exemptionReason").filter(|_| own.is_none() || own == of_account))
+            .map(String::from),
         name: entry_text
             .map(String::from)
             .unwrap_or_else(|| account_name.clone()),
@@ -460,8 +470,8 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
                 None => {
                     return Err(unprocessable(
                         "accounting.no_exemption_reason",
-                        "a revenue account without VAT has no reason for it",
-                        "Set exemptionReason on the revenue account.",
+                        "revenue without VAT has no reason for it",
+                        "Set exemptionReason on the revenue account, or on the line if the line gives the category.",
                         json!({ "category": p.category }),
                     ));
                 }

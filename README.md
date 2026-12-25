@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.1) or later and only the module `base`. It uses assignments as
+The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.3) or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
@@ -90,7 +90,7 @@ made at; a finalized entry lies also in the room of its fiscal year.
   acts at the room the profile names, the room `accounting` or the root room. `accounting:clerk`
   reads debtors and `accounting:chief` also reads carriers in the root room; assigned at the room
   `accounting`, every right of the profile acts only there, and the head of accounting can no
-  longer link a desk's clerk or a mandate's advisor (`rights.denied`).
+  longer link a desk's clerk or a mandate's advisor (`object.not_found`).
 - Only the module links a desk's or a fiscal year's room; anyone else gets
   `placement.end_reserved` (409).
 - The module keeps only the assignments it made itself (the kernel marks them with the origin
@@ -102,11 +102,9 @@ made at; a finalized entry lies also in the room of its fiscal year.
 - An agent a person invited gets a copy of that person's rights, but never a profile meant for
   people (`assign: "person"`): `accounting:reader`, `accounting:clerk` and `accounting:chief` are
   not copied, nor the assignments the module makes (`desk`, `advisor`, `advisor-base`). Such an
-  agent normally reaches nothing in accounting and gets `rights.denied`.
-- If a tenant administrator assigned such a profile to the agent by hand, the agent works with it,
-  but an order of the agent that would make the module assign a profile (a new desk with its clerk,
-  linking a clerk, a mandate's advisor or years) fails as a whole with `grant.reserved` (404): the
-  kernel never lets module code create assignments in such an agent's order. A person does it.
+  agent normally reaches nothing in accounting and gets `object.not_found` or `room.unknown`.
+- The kernel refuses to assign such a profile to an agent a person invited by hand (`grant.reserved`, 404), and to let
+  module code create or end an assignment in the agent's order. A person does it.
 - Agent accounts that no person invited, with assignments a tenant administrator made, are not
   affected: they work like any other account.
 
@@ -119,8 +117,7 @@ made at; a finalized entry lies also in the room of its fiscal year.
 - A clearing is frozen when it is created; a wrong one is taken back by a clearing with the negative
   amount.
 - Finalized entries, clearings and open items are never deleted, nor are accounts and fiscal years
-  with entries (`accounting.not_deletable`, 409); the kernel refuses deleting the debtor of a frozen
-  entry.
+  with entries and debtors a finalized entry names (`accounting.not_deletable`, 409).
 - Freezing an entry that is not finalized is refused with `accounting.not_finalized` (409). No
   profile for people may freeze; the module's own account does it. If another module attaches a
   type of its own to an entry, the module's account needs `freeze` on that type as well, or
@@ -242,6 +239,22 @@ rebuilds the index of the module's types in the background after the upgrade. No
 **Changes in 0.6.1.** Linking or unlinking the debtor of an entry the module's account cannot read is
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
+
+**Changes in 0.10.0.** No data changes. Needs kernel 0.13.0-alpha.3 or later.
+
+- **Fixed:** on kernel 0.13.0-alpha.3 two explicit transactions ending at the same moment could use the same credit
+  line twice, so a payment settled more than its amount. Do not run 0.8.0 or 0.9.0 on that kernel with clearings
+  in explicit transactions.
+- **Fixed:** kernel 0.13.0-alpha.3 lets the target of a frozen object be deleted. A debtor a finalized entry names
+  stays (`accounting.not_deletable`), or `invoiceData` would lose its data.
+- Upgrade the kernel first, then the module: kernel 0.13.0-alpha.1 does not start with this version.
+- Tax rates by class and day: new type `TaxRate`, view "Tax rates", operation `taxRate`. The head of accounting enters
+  the rates; none are included. A journal line can carry its own VAT (`taxCategory`, `taxRate`,
+  `exemptionReason`), which `invoiceData` takes before that of the revenue account
+  ([decision 0028](docs/decisions/0028-tax-rates-by-class-and-day.md)).
+- Payments booked up to a day: accounts marked with `payment` (bank, cash box), operation `confirmPayments` with a
+  button in the view "Payments", and `paymentsBooked` for modules that write reminders
+  ([decision 0029](docs/decisions/0029-payments-booked-up-to-a-day.md)).
 
 **Changes in 0.9.0.** No data changes.
 

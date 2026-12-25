@@ -10,6 +10,8 @@ export class Account {
   @indexed active!: boolean;
   /** Debit lines on this account become open items when their entry is finalized (receivables). */
   openItems?: boolean;
+  /** A bank account or the cash box: payments are booked here (see `PaymentsBooked`). */
+  @indexed payment?: boolean;
   /** VAT category of revenue booked here, as in EN 16931: S, Z, E, AE, G or O. */
   vatCategory?: Enum<"S" | "Z" | "E" | "AE" | "G" | "O">;
   /** VAT rate in percent of revenue booked here. */
@@ -87,6 +89,11 @@ export class JournalLine {
   account!: Ref<Account, "lines">;
   side!: Enum<"debit" | "credit">;
   amount!: Money;
+  /** VAT category and rate in percent that held for this line; if empty, those of the revenue account. */
+  taxCategory?: Enum<"S" | "Z" | "E" | "AE" | "G" | "O">;
+  taxRate?: Decimal<5, 2>;
+  /** Why the line carries no VAT, if it gives its own category (E, AE, G and O). */
+  exemptionReason?: string;
 }
 
 /**
@@ -183,4 +190,33 @@ export class Clearing {
   @indexed kind?: Enum<"reversal">;
   item!: Ref<OpenItem, "clearings">;
   by!: Ref<JournalLine, "clearings">;
+}
+
+/**
+ * Up to which day the payments of an account are booked. A part of the account itself; only for
+ * accounts with `payment`.
+ */
+@ns("accounting") @requires(Account) @iconWeight(10)
+export class PaymentsBooked {
+  @indexed through!: LocalDate;
+}
+
+/**
+ * The VAT rate of a tax class from a day on. Which row holds is decided by the day of the supply. A row
+ * changes only before its first day; a wrong one is replaced by a new row, which says why.
+ */
+@ns("accounting") @defaultView({ icon: "tax-rate.svg", views: ["accounting:taxRates"] }) @iconWeight(50)
+export class TaxRate {
+  @indexed taxClass!: Enum<"standard" | "reduced" | "none">;
+  /** Only for the class `none`: exempt from VAT, or outside its scope. */
+  @indexed reason?: Enum<"exempt" | "outside">;
+  /** In percent. */
+  rate!: Decimal<5, 2>;
+  /** VAT category as in EN 16931. */
+  category!: Enum<"S" | "Z" | "E" | "G" | "O">;
+  @indexed validFrom!: LocalDate;
+  /** The wrong row this one takes the place of; that one no longer counts. */
+  replaces?: Ref<TaxRate, "replacedBy", "0..1">;
+  /** Why the other row was wrong. */
+  correction?: string;
 }

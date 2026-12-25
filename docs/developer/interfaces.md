@@ -21,6 +21,9 @@ A module that requires `accounting` may:
   includes `accounting:clerk` reaches no journal entry by itself: its holder books at a desk the
   head of accounting creates for them. `accounting:desk`, `accounting:advisor` and
   `accounting:advisor-base` are assigned by the module from its data; do not include them;
+- ask `taxRate` for the VAT rate and category of a tax class on a day, and write both on the journal line;
+- ask `paymentsBooked` for the day up to which payments are booked, before writing reminders; payments of that
+  day itself may be missing;
 - call `invoiceData` to get the data of an invoice for an open item, also with `call-data`: it is a
   data source (see [Invoice data](#invoice-data));
 - rely on finalized entries and clearings being frozen: changes to them are refused with the
@@ -96,7 +99,7 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `invoice.dueDate` | `dueDate` of the open item |
 | `invoice.paymentTerms` | `paymentTerms` of the issuer, if set |
 | `invoice.period` | `{ "start", "end" }` from `serviceStart` and `serviceEnd` of the entry, if both are set |
-| `invoice.exemptionReasons` | per VAT category `E`, `AE`, `G`, `O` among the lines: the `exemptionReason` of the revenue accounts of that category, different reasons joined by `; ` |
+| `invoice.exemptionReasons` | per VAT category `E`, `AE`, `G`, `O` among the lines: the `exemptionReason` of the lines, or of the revenue accounts if they have the same category, different reasons joined by `; ` |
 | `seller` | the issuer: `name`, `street`, `postcode`, `city`, `country`, `vatId`, `taxNumber`, `registration`, `email` under the same names, `sellerId` as `id` |
 | `seller.contact` | `contactName`, `contactPhone`, `contactEmail` of the issuer as `name`, `phone`, `email`, if one of them is set |
 | `buyer.name` | `name` of the debtor; if it has none, the `name` of the debtor's company (`base:Company`), or `firstName` and `lastName` of the debtor's person (`base:Person`), joined by a space |
@@ -109,7 +112,7 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `lines[].description` | name of the revenue account |
 | `lines[].quantity`, `lines[].unit` | always `1` and `C62` (one) |
 | `lines[].unitPrice` | amount of the credit line, the net amount; it must be above zero |
-| `lines[].vatCategory`, `lines[].vatRate` | `vatCategory` and `vatRate` of the revenue account; the rate is `0.00` for every category but `S` |
+| `lines[].vatCategory`, `lines[].vatRate` | `taxCategory` and `taxRate` of the line, or if it has no `taxCategory`, `vatCategory` and `vatRate` of the revenue account; the rate is `0.00` for every category but `S` |
 | `accounting` | `openItem` (the ID), `openAmount`, `status` and `reversed` of the open item. The data of a reversed invoice are answered as before; `reversed` is true then |
 
 The debtor is the debtor of the open item, or else of the entry. Fields of the issuer and the

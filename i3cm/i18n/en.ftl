@@ -44,6 +44,8 @@ accounting-journal--label-lineCount = Lines
 accounting-journal--label-lines = Lines
 accounting-journal--label-issuedBy = Caused by
 accounting-journal--label-side = Side
+accounting-journal--label-taxCategory = VAT category
+accounting-journal--label-taxRate = VAT rate
 accounting-journal--label-amount = Amount
 
 accounting-drafts--label-_name = Drafts
@@ -57,6 +59,8 @@ accounting-drafts--label-lineCount = Lines
 accounting-drafts--label-lines = Lines
 accounting-drafts--label-issuedBy = Caused by
 accounting-drafts--label-side = Side
+accounting-drafts--label-taxCategory = VAT category
+accounting-drafts--label-taxRate = VAT rate
 accounting-drafts--label-amount = Amount
 accounting-drafts--label-_none = No value
 
@@ -65,6 +69,7 @@ accounting-accounts--label-number = Number
 accounting-accounts--label-name = Name
 accounting-accounts--label-kind = Kind
 accounting-accounts--label-active = Active
+accounting-accounts--label-payment = Payment account
 accounting-accounts--label-_none = No value
 
 accounting-mandates--label-_name = Mandates
@@ -114,4 +119,50 @@ accounting-desks--label-clerk = Clerk
 accounting-page-access = Mandates and desks
 accounting-page-access-intro = Mandates give tax advisors read access to the fiscal years they cover. Desks give clerks the place where they book. Keep both in the views Mandates and Desks; the module assigns the profiles from them.
 accounting-page-setup = Accounts, years and issuer
-accounting-page-setup-intro = The chart of accounts is in the view Chart of accounts, the fiscal years in the view Journal. The issuer of invoices is the module's configuration: there is at most one. Only the head of accounting changes them.
+accounting-page-setup-intro = The chart of accounts is in the view Chart of accounts, the fiscal years in the view Journal. The issuer of invoices is the module's configuration: there is at most one. VAT rates are in the view Tax rates. Only the head of accounting changes them.
+
+accounting-PaymentsBooked-name = Payments booked through { $through }
+accounting-PaymentsBooked-description = Booked through
+accounting-TaxRate-name = Tax rate { $rate } %
+accounting-TaxRate-description = Tax rate
+accounting-TaxRate--view-description = VAT rate of a tax class
+accounting-TaxRate-taxClass-standard = Standard
+accounting-TaxRate-taxClass-reduced = Reduced
+accounting-TaxRate-taxClass-none = No VAT
+accounting-TaxRate-reason-exempt = Exempt
+accounting-TaxRate-reason-outside = Outside the scope of VAT
+accounting-TaxRate-category-S = Standard rate
+accounting-TaxRate-category-Z = Zero rate
+accounting-TaxRate-category-E = Exempt
+accounting-TaxRate-category-G = Export outside the EU
+accounting-TaxRate-category-O = Not subject to VAT
+accounting-JournalLine-taxCategory-S = Standard rate
+accounting-JournalLine-taxCategory-Z = Zero rate
+accounting-JournalLine-taxCategory-E = Exempt
+accounting-JournalLine-taxCategory-AE = Reverse charge
+accounting-JournalLine-taxCategory-G = Export outside the EU
+accounting-JournalLine-taxCategory-O = Not subject to VAT
+
+accounting-payments--label-_name = Payments
+accounting-payments--label-number = Number
+accounting-payments--label-name = Name
+accounting-payments--label-active = Active
+accounting-payments--label-confirmPaymentsAction = All payments are booked up to today
+accounting-payments--label-_none = No value
+
+accounting-paymentDays--label-_name = Payments booked through
+accounting-paymentDays--label-number = Number
+accounting-paymentDays--label-name = Name
+accounting-paymentDays--label-active = Active
+accounting-paymentDays--label-through = Booked through
+accounting-paymentDays--label-confirmPaymentsAction = All payments are booked up to today
+accounting-paymentDays--label-_none = No value
+
+accounting-taxRates--label-_name = Tax rates
+accounting-taxRates--label-validFrom = Valid from
+accounting-taxRates--label-rate = Percent
+accounting-taxRates--label-category = VAT category
+accounting-taxRates--label-reason = Reason
+accounting-taxRates--label-correction = Correction
+accounting-taxRates--label-replacedBy = Replaced by
+accounting-taxRates--label-_none = No value

@@ -29,6 +29,16 @@ fn bad_reversal(reason: &str, params: Value) -> String {
     )
 }
 
+fn already_reversed(id: &str) -> String {
+    error(
+        "accounting.already_reversed",
+        409,
+        "another entry, perhaps still a draft, already reverses this one",
+        "Finalize or delete that draft; a finalized reversal stays.",
+        json!({ "id": id }),
+    )
+}
+
 /// One line of an entry.
 struct Line {
     id: String,
@@ -37,6 +47,8 @@ struct Line {
     value: i128,
     currency: String,
     item: Option<String>,
+    /// `taxCategory`, `taxRate` and `exemptionReason`, as far as the line has them.
+    tax: Vec<(&'static str, Value)>,
 }
 
 fn lines_of(r: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Line>, String> {
@@ -59,6 +71,10 @@ fn lines_of(r: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Line>, String
             value,
             currency,
             item: first_end(&lview, "openItem"),
+            tax: ["taxCategory", "taxRate", "exemptionReason"]
+                .into_iter()
+                .filter_map(|k| Some((k, l.get(k).filter(|v| !v.is_null())?.clone())))
+                .collect(),
             id,
         });
     }
@@ -364,6 +380,12 @@ pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), Str
     let Some((old, oview)) = original(sys, view)? else {
         return Ok(());
     };
+    // the kernel counts `reversedBy` as well, drafts included, but does not say what is in the way; two reversals would leave the customer a credit twice
+    for other in end_of(sys, &oview, &old, "reversedBy")? {
+        if other != entry {
+            return Err(already_reversed(&old));
+        }
+    }
     let unsettled = || {
         bad_reversal(
             "what the reversed entry left behind is not settled; name the entry to reverse before finalizing",
@@ -480,13 +502,7 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         ));
     }
     if first_end(&view, "reversedBy").is_some() {
-        return Err(error(
-            "accounting.already_reversed",
-            409,
-            "another entry, perhaps still a draft, already reverses this one",
-            "Finalize or delete that draft; a finalized reversal stays.",
-            json!({ "id": id }),
-        ));
+        return Err(already_reversed(id));
     }
     let year = match param(params, "fiscalYear") {
         Some(y) => y.to_string(),
@@ -514,10 +530,11 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
     for l in lines_of(host, id, &view)? {
         let r = crate::rooms::local_name("reversing", &l.id);
         let side = if l.debit { "credit" } else { "debit" };
-        ops.push(
-            json!({ "op": "create", "ref": r, "room": room, "types": { LINE: {
-            "side": side, "amount": money(l.value, &l.currency) } } }),
-        );
+        let mut attrs = json!({ "side": side, "amount": money(l.value, &l.currency) });
+        for (key, value) in l.tax {
+            attrs[key] = value;
+        }
+        ops.push(json!({ "op": "create", "ref": r, "room": room, "types": { LINE: attrs } }));
         ops.push(json!({ "op": "link", "reference": "accounting:JournalLine.entry", "from": r, "to": new }));
         if let Some(a) = l.account {
             ops.push(json!({ "op": "link", "reference": "accounting:JournalLine.account", "from": r, "to": a }));

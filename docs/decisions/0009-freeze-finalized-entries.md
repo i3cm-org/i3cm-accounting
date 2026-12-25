@@ -42,3 +42,6 @@ The module's `activate` and `upgrade` hook freezes existing finalized entries an
 go, without checking balance again (it was checked at finalizing). `invoiceData`
 still reads the debtor at the time of the call until module code can read a frozen entry's links at
 the state of freezing.
+
+Note (2026-12-25, version 0.10.0): the kernel no longer keeps the target of a frozen object from being deleted. The
+module refuses it for accounts and fiscal years with entries and for debtors a finalized entry names.

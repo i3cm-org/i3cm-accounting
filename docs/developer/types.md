@@ -9,16 +9,18 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 
 | Type | Attributes | References (opposite end) |
 |---|---|---|
-| `accounting:Account` | `number` (string, unique, indexed, searchable), `name` (string, indexed, searchable), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
+| `accounting:Account` | `number` (string, unique, indexed, searchable), `name` (string, indexed, searchable), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `payment?` (boolean, indexed), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
 | `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | `room` → `base:Room` (`fiscalYear`, 0..1; required, linked by the module) |
 | `accounting:Desk` | `name` (string, indexed, searchable) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
 | `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `invoiceState?` (`pending`, `issued`; indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`), `reverses?` → `JournalEntry` (`reversedBy`, 0..1), `issuedBy?` → `base:Carrier` (`issuedEntries`) |
-| `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
+| `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money), `taxCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `taxRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `contactName?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
 | `accounting:Issuer` (subtype of `base:ModuleConfig`) | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
 | `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed), `reversed?` (boolean, indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed), `kind?` (`reversal`; indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
+| `accounting:TaxRate` | `taxClass` (`standard`, `reduced`, `none`; indexed), `reason?` (`exempt`, `outside`; indexed), `rate` (Decimal<5,2>, percent), `category` (`S`, `Z`, `E`, `G`, `O`), `validFrom` (LocalDate, indexed), `correction?` (string) | `replaces?` → `TaxRate` (`replacedBy`, 0..1) |
+| `accounting:PaymentsBooked` (part of an `Account`) | `through` (LocalDate, indexed) | — |
 
 - `JournalEntry` has content: the receipt.
 - A `JournalLine` is a part of its entry: whoever has a right on the entry has it on its
@@ -45,6 +47,15 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   VAT category as in EN 16931, the rate in percent, and why the revenue carries no VAT
   (for `E`, `AE`, `G` and `O`). Which category applies to which revenue is the tenant's
   decision.
+- `payment` on an `Account` marks a payment account, a bank account or the cash box. `PaymentsBooked` is attached to
+  such an account and says up to which day its payments are booked
+  (see [operations.md](operations.md#payments-booked)).
+- `taxCategory` and `taxRate` on a `JournalLine` say which VAT held for the line. A rate can change, a
+  finalized line cannot, so modules that know the rate write it here. If they are empty, the VAT of the
+  revenue account holds; if both say something, the line holds. `exemptionReason` goes with a `taxCategory`
+  without VAT, since the reason on the account is for the account's own category.
+- A `TaxRate` says which rate a tax class has from `validFrom` on
+  (see [operations.md](operations.md#tax-rates)).
 - On a `JournalEntry`, `dueDate` says when its open items are due (the document date if
   empty), `serviceStart` and `serviceEnd` give the period of the service invoiced, and
   `debtor` says whom the entry invoices; its open items name the same debtor. `reverses` names the
@@ -81,13 +92,15 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   reversing entry; every other clearing has none.
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
-both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`. Internal to the
+both on `JournalEntry`, `@unpaid` (`status != 'cleared'`) on `OpenItem`, and `@paymentAccounts`
+(`payment = true`) on `Account`. `@anyClearing` (every `Clearing`) serves the hook that holds
+credit lines. Internal to the
 hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@anyMandate`
 (`startDate.exists()`) on `Mandate` and `@anyYear` (`year.exists()`) on `FiscalYear`; every such
 object matches, so deleting one leaves the filter and runs the hook. They are not meant for views
 or queries.
 
-Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person or company and stands
+Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor` and `PaymentsBooked`, which are parts of another object and stand
 behind its icon. The views name an icon per type (see [views.md](views.md)).
 
 Default views (`@defaultView`): how an object shows in the search and in mixed lists, with its icon,
@@ -104,6 +117,7 @@ Only types with a default view are found by the search.
 | `Mandate` | `mandate.svg` | `mandates` |
 | `OpenItem` | `open-item.svg` | `openItems` (only while not cleared) |
 | `Clearing` | `clearing.svg` | none: no view starts at clearings |
+| `TaxRate` | `tax-rate.svg` | `taxRates` |
 
-`Debtor` and `Issuer` have no default view, since no view of the module shows them; they are not
+`Debtor`, `Issuer` and `PaymentsBooked` have no default view of their own; they are not
 found by the search unless the caller asks for all types.

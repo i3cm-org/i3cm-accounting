@@ -44,3 +44,6 @@ carry the origin the kernel gives them; one made by module code has the origin `
   assignment alone, and it stays until the administrator ends it.
 - If another module attaches a type of its own to journal entries, the account `ledger` needs
   `freeze` on that type.
+
+Note (2026-12-25): the kernel now answers such an agent with `object.not_found` or `room.unknown`, and refuses to assign
+it a profile meant for people by hand (`grant.reserved`).

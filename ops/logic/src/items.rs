@@ -414,19 +414,29 @@ fn pair_reversed(item: &str, line: &str) -> String {
     )
 }
 
-/// Hook after a clearing is linked to its credit line: hold the line, as `ledger`, until the order
-/// ends. Nothing writes a line when it is used, so without this two orders at once would each find
-/// it unused; now the second one waits and `checkClearing` counts the first one's clearings.
+/// Hook on a clearing, after it is linked to its credit line and again when it enters `@anyClearing`,
+/// at the end of the order or of the explicit transaction, before the checks: hold the line, as
+/// `ledger`, until that ends. Nothing writes a line when it is used, so without this two orders, or the
+/// ends of two transactions, would each find it unused; now the second one waits and `checkClearing`
+/// counts the first one's clearings.
 pub fn hold_line(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "holdLine")?;
     let sys = host.ledger()?;
-    for key in ["other", "id"] {
-        if let Some(id) = param(params, key)
-            && sys.get(id).ok().is_some_and(|v| part(&v, LINE).is_some())
-        {
-            sys.order(&json!([{ "op": "hold", "id": id }]))?;
-            break;
-        }
+    let is_line = |id: &str| sys.get(id).is_ok_and(|v| part(&v, LINE).is_some());
+    let linked = ["other", "id"]
+        .into_iter()
+        .filter_map(|key| param(params, key))
+        .find(|id| is_line(id))
+        .map(String::from);
+    // the filter names the clearing; one without a line is refused by `checkClearing`
+    let line = match linked {
+        None => param(params, "id")
+            .and_then(|id| sys.get(id).ok())
+            .and_then(|view| first_end(&view, "by")),
+        line => line,
+    };
+    if let Some(id) = line {
+        sys.order(&json!([{ "op": "hold", "id": id }]))?;
     }
     Ok(json!({}))
 }
