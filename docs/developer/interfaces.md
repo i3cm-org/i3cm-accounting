@@ -22,7 +22,8 @@ A module that requires `accounting` may:
   head of accounting creates for them. `accounting:desk`, `accounting:advisor` and
   `accounting:advisor-base` are assigned by the module from its data; do not include them;
 - ask `taxRate` for the VAT rate and category of a tax class on a day, and write both on the journal line;
-- ask `paymentsBooked` for the day up to which payments are booked, before writing reminders;
+- ask `paymentsBooked` for the day up to which payments are booked, before writing reminders; payments of that
+  day itself may be missing;
 - call `invoiceData` to get the data of an invoice for an open item, also with `call-data`: it is a
   data source (see [Invoice data](#invoice-data));
 - rely on finalized entries and clearings being frozen: changes to them are refused with the

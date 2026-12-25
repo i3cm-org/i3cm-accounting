@@ -118,3 +118,25 @@ fn a_direct_write_is_checked_too() {
         "accounting.not_a_payment_account"
     );
 }
+
+#[test]
+fn an_account_the_caller_cannot_read_leaves_no_day() {
+    let mut f = accounts();
+    booked(&mut f, "bank", "2026-12-24");
+    booked(&mut f, "cash", "2026-12-20");
+    f.hidden.push("cash".into());
+    assert_eq!(
+        payments_booked(&f, &json!({})).unwrap()["through"],
+        Value::Null
+    );
+}
+
+#[test]
+fn an_account_stops_being_a_payment_account() {
+    let mut f = accounts();
+    booked(&mut f, "rev", "2026-12-20");
+    let hook =
+        |k: &str| json!({ "phase": "transaction", "changed": [{ "id": "rev", "kinds": [k] }] });
+    check_payments(&f, &hook("update")).unwrap();
+    check_payments(&f, &hook("attach")).unwrap_err();
+}

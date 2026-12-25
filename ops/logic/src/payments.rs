@@ -46,7 +46,7 @@ pub fn check_payments(host: &dyn Host, params: &Value) -> Result<Value, String> 
     hook_only(params, "checkPayments")?;
     let ledger = host.ledger()?;
     let today = host.today()?;
-    for (id, _) in changed(params) {
+    for (id, kinds) in changed(params) {
         let view = ledger.get(id)?;
         let Some(p) = part(&view, PAYMENTS_BOOKED) else {
             continue;
@@ -55,7 +55,10 @@ pub fn check_payments(host: &dyn Host, params: &Value) -> Result<Value, String> 
         if through > today.as_str() {
             return Err(future(through, &today));
         }
-        if !part(&view, ACCOUNT).is_some_and(|a| a.get("payment") == Some(&json!(true))) {
+        // only when attached: the head of accounting may take `payment` off again, and the day then says nothing
+        if kinds.iter().any(|k| matches!(*k, "create" | "attach"))
+            && !part(&view, ACCOUNT).is_some_and(|a| a.get("payment") == Some(&json!(true)))
+        {
             return Err(not_a_payment_account(id));
         }
     }
@@ -112,7 +115,8 @@ pub fn confirm_payments(host: &dyn Host, params: &Value) -> Result<Value, String
 }
 
 /// Operation `paymentsBooked`: the oldest day of all payment accounts in use, read with the caller's
-/// rights; `null` as long as one of them has none, or there is no payment account.
+/// rights; `null` as long as one of them has none, there is no payment account, or the caller does not
+/// read them all: a day too recent would lead to wrong reminders.
 pub fn payments_booked(host: &dyn Host, _params: &Value) -> Result<Value, String> {
     let mut days = vec![];
     let mut list = vec![];
@@ -124,7 +128,8 @@ pub fn payments_booked(host: &dyn Host, _params: &Value) -> Result<Value, String
         list.push(json!({ "id": id, "through": through }));
         days.push(through);
     }
+    let all = accounts(host.ledger()?.as_ref())?.len() == days.len();
     // `None` sorts before every day
-    let through = days.into_iter().min().flatten();
+    let through = days.into_iter().min().flatten().filter(|_| all);
     Ok(json!({ "through": through, "accounts": list }))
 }

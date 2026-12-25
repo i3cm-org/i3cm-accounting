@@ -245,3 +245,35 @@ fn a_finalized_line_has_category_and_rate_that_fit() {
         );
     }
 }
+
+#[test]
+fn a_coming_row_that_replaced_one_in_force_is_fixed_at_once() {
+    let mut f = rates();
+    let guard = |f: &Fake, id: &str| {
+        guard_tax_rate(f, &json!({ "phase": "before", "on": "unlink", "id": id }))
+    };
+    // replaces a row that is itself to come: free to change
+    f.objects.insert(
+        "x".into(),
+        row("standard", Value::Null, "21", "S", "2027-01-01"),
+    );
+    link(&mut f, "x", "s27", "typing error");
+    guard(&f, "x").unwrap();
+    // in force since 2021, replaced by a coming one, and that one by another
+    f.objects.insert(
+        "y".into(),
+        row("standard", Value::Null, "19", "S", "2027-06-01"),
+    );
+    link(&mut f, "y", "s21", "wrong day");
+    f.objects.insert(
+        "z".into(),
+        row("standard", Value::Null, "19", "S", "2027-07-01"),
+    );
+    link(&mut f, "z", "y", "wrong day again");
+    for id in ["y", "z"] {
+        assert_eq!(
+            error_id(&guard(&f, id).unwrap_err()),
+            "accounting.tax_rate_in_force"
+        );
+    }
+}

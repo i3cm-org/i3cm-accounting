@@ -295,7 +295,8 @@ change (`guardTaxRate`):
 - Per class, reason and day at most one row counts.
 - From its first day on a row is neither changed nor deleted. A wrong one is replaced: create a new row, link it
   to the wrong one in `replaces` in the same order, and say why in `correction`. The wrong one no longer counts.
-  Finalized entries keep the rate on their lines.
+  Finalized entries keep the rate on their lines. A row that replaced one in force is fixed at once, even if its own first
+  day is to come.
 
 | Error | Status | When |
 |---|---|---|
@@ -306,7 +307,7 @@ change (`guardTaxRate`):
 | `accounting.tax_rate_ambiguous` | 409 | two rows start on the same day; possible if they were created at the same moment |
 | `accounting.bad_tax_rate` | 422 | category and rate of a row do not fit its class |
 | `accounting.tax_rate_exists` | 409 | another row of the class and reason starts on the same day (`params.other`) |
-| `accounting.tax_rate_in_force` | 409 | a row is changed, deleted, or made to replace another after its first day |
+| `accounting.tax_rate_in_force` | 409 | a row is changed, deleted, or made to replace another after its first day, or changed or deleted after it replaced one in force |
 | `accounting.no_correction` | 422 | a row replaces another without saying why |
 
 ## Payments booked
@@ -318,7 +319,9 @@ is so, per payment account (an `Account` with `payment`):
   every payment account in use (`active`), or at one. It writes with the caller's rights: `accounting:clerk`.
   An earlier day than before is allowed, to correct a mistake. It answers `{ "through", "accounts": [ids] }`.
 - `paymentsBooked` answers `{ "through", "accounts": [{ "id", "through" }] }`. The first `through` is the oldest day of all
-  payment accounts in use. It is `null` as long as one of them has none, or there is no payment account.
+  payment accounts in use. It is `null` as long as one of them has none, there is no payment account, or the
+  caller does not read them all. Payments that arrive later on that day may be missing: leave a margin, and
+  do not remind of invoices because of the day `through` itself.
   It reads with the caller's rights (`accounting:reader`) and does not judge how old the day may be.
 
 "Today" is the day in the tenant's time zone. The versions of the account show who confirmed. The hook
@@ -442,7 +445,7 @@ parameters they answer `accounting.hook_only` (400).
 
 The hooks and `backfillOpenItems` act as one of the module's two accounts. `ledger` grants nothing:
 `checkEntry`, `seal`, `openItems`, `syncItem`, `holdLine`, `checkClearing`, `checkItem` and `backfillOpenItems`
-act as it, and `clear`, `guardTaxRate`, `checkTaxRate` and `checkPayments` read as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
+act as it, and `clear`, `paymentsBooked`, `guardTaxRate`, `checkTaxRate` and `checkPayments` read as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
 kernel runs `upgrade` and the placement rules as it. The kernel's type check warns about the three
 hooks with `operation.grants_without_human`, since an operation acting as an account that may grant
 should be started only by a person (`humanOnly`). An operation for hooks cannot be `humanOnly`;

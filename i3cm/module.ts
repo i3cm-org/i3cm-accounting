@@ -162,7 +162,7 @@ export const operations: OperationDef[] = [
   { name: "guardTaxRate", impersonates: ["ledger"], hookOnly: true },
   { name: "checkTaxRate", impersonates: ["ledger"], hookOnly: true },
   { name: "confirmPayments" },
-  { name: "paymentsBooked" },
+  { name: "paymentsBooked", impersonates: ["ledger"] },
   { name: "checkPayments", impersonates: ["ledger"], hookOnly: true },
   { name: "openItems", impersonates: ["ledger"], hookOnly: true },
   { name: "syncItem", impersonates: ["ledger"], hookOnly: true },
@@ -178,7 +178,7 @@ export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", phase: "transaction", on: ["create", "update", "content", "part", "freeze"], op: "checkEntry" },
   { type: "accounting:Clearing", phase: "transaction", on: "create", op: "checkClearing" },
   { type: "accounting:OpenItem", phase: "transaction", on: ["create", "update", "link", "unlink"], op: "checkItem" },
-  { type: "accounting:TaxRate", phase: "transaction", on: ["create", "update", "link"], op: "checkTaxRate" },
+  { type: "accounting:TaxRate", phase: "transaction", on: ["create", "update", "link", "unlink"], op: "checkTaxRate" },
   { type: "accounting:PaymentsBooked", phase: "transaction", on: ["create", "update", "attach"], op: "checkPayments" },
   /* from its first day on a tax rate stays as it is */
   { type: "accounting:TaxRate", on: "update", phase: "before", op: "guardTaxRate" },

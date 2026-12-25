@@ -76,25 +76,35 @@ fn in_force(id: &str, valid_from: &str) -> String {
     error(
         "accounting.tax_rate_in_force",
         409,
-        "the tax rate is in force since its first day and stays as it is",
+        "the tax rate, or the one it replaced, is in force and stays as it is",
         "Create a new tax rate that names this one in `replaces` and says why in `correction`.",
         json!({ "id": id, "validFrom": valid_from }),
     )
 }
 
 /// Hook `before` on `update` and `delete` of a tax rate and on unlinking `replaces`: from its first day
-/// on a row stays as it is.
+/// on a row stays as it is, and so does a row that replaced one in force, from the start: otherwise
+/// the replaced one could be switched off and on again.
 pub fn guard_tax_rate(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "guardTaxRate")?;
     let Some(id) = param(params, "id") else {
         return Ok(json!({}));
     };
-    let view = host.ledger()?.get(id)?;
-    let from = part(&view, TAX_RATE).map_or("", |r| text(r, "validFrom"));
-    if !from.is_empty() && from <= host.today()?.as_str() {
-        // the reason only for a caller who can read the row
-        host.get(id)?;
-        return Err(in_force(id, from));
+    let ledger = host.ledger()?;
+    let mut view = ledger.get(id)?;
+    let today = host.today()?;
+    // bounded, in case rows to come replace each other in a circle
+    for _ in 0..100 {
+        let from = part(&view, TAX_RATE).map_or("", |r| text(r, "validFrom"));
+        if !from.is_empty() && from <= today.as_str() {
+            // the reason only for a caller who can read the row
+            host.get(id)?;
+            return Err(in_force(id, from));
+        }
+        match first_end(&view, "replaces") {
+            Some(old) => view = ledger.get(&old)?,
+            None => break,
+        }
     }
     Ok(json!({}))
 }
@@ -106,10 +116,7 @@ pub fn check_tax_rate(host: &dyn Host, params: &Value) -> Result<Value, String> 
     let ledger = host.ledger()?;
     let ledger = ledger.as_ref();
     let today = host.today()?;
-    let new: Vec<&str> = changed(params)
-        .filter(|(_, kinds)| kinds.contains(&"create"))
-        .map(|(id, _)| id)
-        .collect();
+    let touched: Vec<&str> = changed(params).map(|(id, _)| id).collect();
     for (id, kinds) in changed(params) {
         let view = ledger.get(id)?;
         let Some(r) = part(&view, TAX_RATE) else {
@@ -144,9 +151,9 @@ pub fn check_tax_rate(host: &dyn Host, params: &Value) -> Result<Value, String> 
                     json!({ "id": id }),
                 ));
             }
-            // linked later: a row in force takes no `replaces`; being replaced by a new row is fine
+            // linked later: a row in force takes no `replaces`; being replaced in this order is fine
             let replaced_now =
-                first_end(&view, "replacedBy").is_some_and(|by| new.contains(&by.as_str()));
+                first_end(&view, "replacedBy").is_some_and(|by| touched.contains(&by.as_str()));
             if kinds.contains(&"link")
                 && !kinds.contains(&"create")
                 && !replaced_now
