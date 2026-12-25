@@ -41,6 +41,8 @@ receivables became open items.
   checks at the end of the order are the same.
 - What was owed before is not made up: book it as an opening entry.
 - A payment that leaves something open keeps its instruction until it is withdrawn.
+- Since 0.13.0 a person withdraws an instruction only with a reason, which stays at the item: the bank may have the
+  payment already.
 - Turning `payables` on or off changes nothing for entries already finalized. An account is not switched between
   receivables and payables.
 - A refund of a supplier whose bank account is not marked with `payment` starts unblocked, like something we owe.

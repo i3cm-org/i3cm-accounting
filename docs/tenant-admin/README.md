@@ -45,7 +45,8 @@ that assignment and assign the profile again without a room.
   read; the version in which an entry was frozen is read without it. To link the clerk of a desk and
   the advisor of a mandate, the profile reads carriers (`base:Carrier` in the root room). The head
   of accounting keeps debtors and creditors: the profile reads, creates and writes both in the
-  root room. It blocks payments, takes any block off with a reason, and withdraws instructions.
+  root room. It blocks payments, and with a reason takes any block off and withdraws
+  instructions.
 
 Profiles the module assigns from its data (`assign: "data"`; the kernel's page of profiles does not
 offer them, and you do not assign them by hand):

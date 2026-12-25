@@ -240,6 +240,12 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.13.0.** No data changes.
+
+- `withdrawPayment` asks a person for a `reason`, which stays at the open item (new type `PaymentWithdrawn`).
+  Accounts of modules withdraw as before. `accounting:chief` loses the right `delete` on `PaymentInstructed`: the head
+  of accounting withdraws through the operation, no longer by detaching the type.
+
 **Changes in 0.12.1.** No data changes.
 
 - The copy of an entry (`clone` in an order, from kernel 0.13.0-beta.1) is a draft: it is not booked, no invoice

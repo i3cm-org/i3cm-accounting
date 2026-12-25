@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.12.1", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.13.0", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -17,7 +17,7 @@ export const profiles: ProfileDef[] = [
    */
   { name: "clerk", assign: "person", includes: ["accounting:reader"], rights: [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */
-    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing", "accounting:PaymentBlock", "accounting:PaymentReleased", "accounting:PaymentInstructed"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing", "accounting:PaymentBlock", "accounting:PaymentReleased", "accounting:PaymentInstructed", "accounting:PaymentWithdrawn"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     /* confirms up to when the payments are booked */
     { sign: "+", art: ["create", "write"], types: ["accounting:PaymentsBooked"], room: "accounting" },
@@ -39,7 +39,7 @@ export const profiles: ProfileDef[] = [
   { name: "booking", assign: "account",
     selfService: "the account of a module that books reads accounts, years, debtors and open items and settles open items with its own entries",
     includes: ["accounting:reader"], rights: [
-    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing", "accounting:PaymentBlock", "accounting:PaymentReleased", "accounting:PaymentInstructed"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing", "accounting:PaymentBlock", "accounting:PaymentReleased", "accounting:PaymentInstructed", "accounting:PaymentWithdrawn"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["read"], types: ["accounting:Debtor", "accounting:Creditor"], room: "root" } ] },
   /**
@@ -61,9 +61,8 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["history"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:OpenItem", "accounting:Clearing", "accounting:TaxRate", "accounting:PaymentsBooked"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:Debtor", "accounting:Creditor"], room: "root" },
-    /* blocks payables, and withdraws an instruction nobody can carry out any more */
+    /* blocks payables; an instruction is withdrawn through the operation, which asks for a reason */
     { sign: "+", art: ["create"], types: ["accounting:PaymentBlock"], room: "accounting" },
-    { sign: "+", art: ["delete"], types: ["accounting:PaymentInstructed"], room: "accounting" },
     /* the clerk of a desk and the advisor of a mandate are carriers; linking them needs read on the carrier */
     { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
   /**
@@ -117,7 +116,9 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write", "delete"], types: ["accounting:PaymentBlock", "accounting:PaymentReleased"], room: "accounting" },
-    /* an instruction goes when its item is cleared */
+    /* why a person withdrew an instruction; it stays */
+    { sign: "+", art: ["read", "create", "write"], types: ["accounting:PaymentWithdrawn"], room: "accounting" },
+    /* an instruction goes when its item is cleared, or when the head of accounting withdraws it */
     { sign: "+", art: ["read", "delete"], types: ["accounting:PaymentInstructed"], room: "accounting" },
     { sign: "+", art: ["read"], types: ["accounting:Debtor", "accounting:Creditor"], room: "root" },
     /* whether the desk an entry was booked at belongs to a module's account */

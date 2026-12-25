@@ -232,13 +232,69 @@ fn a_receivable_is_neither_blocked_nor_instructed() {
 
 #[test]
 fn an_instruction_is_withdrawn_by_its_key() {
-    let f = instructed("119.00");
+    let mut f = instructed("119.00");
+    account(&mut f, "base:AgentAccount");
     fails(
         withdraw(&f, &json!({ "item": "oi", "key": "K2" })),
         "accounting.not_instructed",
     );
     withdraw(&f, &json!({ "item": "oi", "key": "K1" })).unwrap();
     assert_eq!(f.orders.borrow()[0][0]["op"], "detach");
+    assert!(written(&f).is_empty(), "a module needs no reason");
+}
+
+/// The caller as an account of this type.
+fn account(f: &mut Fake, t: &str) {
+    f.objects.insert("caller".into(), json!({ "types": [{ "type": t }], "parts": [{ "type": "base:Carrier", "attributes": {} }], "references": {} }));
+}
+
+#[test]
+fn a_person_withdraws_an_instruction_only_with_a_reason_that_stays() {
+    let mut f = instructed("119.00");
+    account(&mut f, "base:UserAccount");
+    f.no_delete = true;
+    for reason in [Value::Null, json!("  ")] {
+        fails(
+            withdraw(&f, &json!({ "item": "oi", "key": "K1", "reason": reason })),
+            "accounting.missing_param",
+        );
+    }
+    let why = json!({ "item": "oi", "key": "K1", "reason": "the bank refused it" });
+    withdraw(&f, &why).unwrap();
+    assert!(f.orders.borrow().is_empty(), "the module takes it off");
+    let entry = json!({ "key": "K1", "amount": "119.00", "by": "caller", "reason": "the bank refused it", "date": "2026-12-25" });
+    let ops = written(&f);
+    assert_eq!(
+        ops[0],
+        json!({ "op": "detach", "id": "oi", "type": PAYMENT_INSTRUCTED })
+    );
+    assert_eq!(
+        (&ops[1]["op"], &ops[1]["values"]["withdrawals"]),
+        (&json!("attach"), &json!([entry]))
+    );
+
+    // an earlier one stays; the right to delete does not spare a person the reason
+    let mut f = instructed("119.00");
+    account(&mut f, "base:UserAccount");
+    attach(
+        &mut f,
+        PAYMENT_WITHDRAWN,
+        json!({ "withdrawals": [{ "key": "K0" }] }),
+    );
+    fails(
+        withdraw(&f, &json!({ "item": "oi", "key": "K1" })),
+        "accounting.missing_param",
+    );
+    withdraw(&f, &why).unwrap();
+    assert_eq!(f.orders.borrow()[0][0]["op"], "detach");
+    assert_eq!(
+        written(&f)[0]["types"][PAYMENT_WITHDRAWN]["withdrawals"],
+        json!([{ "key": "K0" }, entry])
+    );
+
+    // neither a module that pays nor the head
+    f.may_write = false;
+    fails(withdraw(&f, &why), "accounting.not_allowed");
 }
 
 #[test]

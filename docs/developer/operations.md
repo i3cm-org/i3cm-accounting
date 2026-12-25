@@ -422,7 +422,7 @@ does not deduct them itself; `bookPayment` does with `discount: true`.
 | `blockPayment` `{ "item", "reason" }` | `create` on `PaymentBlock`: `accounting:paying`, `accounting:chief` | adds the caller's block, or changes its reason |
 | `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy`, which only a module's account may give |
 | `instructPayment` `{ "item", "key", "amount"?, "discount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open less the discount. `discount` is an amount, or `true` for the best one that holds on `date`, only when it settles the item |
-| `withdrawPayment` `{ "item", "key" }` | `delete` on `PaymentInstructed`: `accounting:paying`, `accounting:chief` | takes the instruction back |
+| `withdrawPayment` `{ "item", "key", "reason"? }` | `delete` on `PaymentInstructed`: `accounting:paying`; with a reason: the head of accounting | takes the instruction back. Only a module's account may leave out the reason |
 
 The owner of a block is the account that acts in the order. A module that blocks and releases must do both with its own
 account. All four take part in the caller's order and in explicit transactions.
@@ -431,6 +431,10 @@ An item is paid only once the payment is booked and cleared. When nothing is lef
 itself. If a payment leaves something open, withdraw the instruction before the rest is instructed. In one
 transaction, clear first and instruct then: the amount is checked against what is open at the end. A block stays
 when an item is cleared, in case the clearing is taken back; the view of blocked payments leaves such items out.
+
+The bank may have a payment already when it is withdrawn; the module cannot know. So a person says why, and each
+reason stays at the item with day, key, amount and account (`PaymentWithdrawn`), also when the payment is instructed
+again. A module that hands payments to the bank reads there what was withdrawn without it.
 
 A key is unique among the instructions in force. It is free again once the instruction is gone, so never use one
 twice: a late answer of the bank would meet the wrong item. An instruction may also be attached directly, with the
@@ -445,7 +449,7 @@ same rights and checks.
 | `value.not_unique` (kernel) | 409 | another item is instructed with the same key; `value.reserved` (409) while an open transaction does so |
 | `accounting.not_instructed` | 409 | the item has no instruction with this key |
 | `accounting.no_block` | 409 | the account has no block at the item |
-| `accounting.not_allowed` | 422 | the caller may not block, or not take off this block |
+| `accounting.not_allowed` | 422 | the caller may not block, not take off this block, or not withdraw |
 | `accounting.bad_block` | 422 | a block attached directly names another account, or no reason |
 | `accounting.bad_terms` | 422 | `paymentBlock` or `discounts` on an entry without a payable, or a discount without a valid day or amount, or a block without a reason |
 | `accounting.two_parties` | 422 | the entry names a debtor and a creditor |

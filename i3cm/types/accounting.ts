@@ -261,6 +261,15 @@ export class PaymentInstructed {
 }
 
 /**
+ * Instructions that were withdrawn with a reason, the latest last. Written only by the module; it stays when
+ * the payment is instructed again.
+ */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentWithdrawn {
+  withdrawals!: Struct<{ key: string; amount: string; by: string; reason: string; date: string }>[];
+}
+
+/**
  * Up to which day the payments of an account are booked. A part of the account itself; only for
  * accounts with `payment`.
  */

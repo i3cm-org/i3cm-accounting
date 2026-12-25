@@ -38,6 +38,7 @@ pub const OPEN_ITEM: &str = "accounting:OpenItem";
 pub const PAYMENT_BLOCK: &str = "accounting:PaymentBlock";
 pub const PAYMENT_RELEASED: &str = "accounting:PaymentReleased";
 pub const PAYMENT_INSTRUCTED: &str = "accounting:PaymentInstructed";
+pub const PAYMENT_WITHDRAWN: &str = "accounting:PaymentWithdrawn";
 pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
 pub const CREDITOR: &str = "accounting:Creditor";

@@ -29,6 +29,8 @@ struct Fake {
     /// Outside the rooms of the module: the account `ledger` cannot read them.
     outside: Vec<String>,
     may_write: bool,
+    /// Without the right to delete, which modules that pay hold and the head of accounting does not.
+    no_delete: bool,
     orders: RefCell<Vec<Value>>,
     system_orders: RefCell<Vec<Value>>,
     queries: RefCell<Vec<String>>,
@@ -168,10 +170,11 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 16] = [
+const LEDGER_READS: [&str; 17] = [
     PAYMENT_BLOCK,
     PAYMENT_RELEASED,
     PAYMENT_INSTRUCTED,
+    PAYMENT_WITHDRAWN,
     CREDITOR,
     TAX_RATE,
     PAYMENTS_BOOKED,
@@ -218,7 +221,7 @@ impl FakeLedger<'_> {
                 t.keys()
                     .all(|k| [OPEN_ITEM, CLEARING, PAYMENT_BLOCK].contains(&k.as_str()))
             }),
-            "attach" => [PAYMENT_BLOCK, PAYMENT_RELEASED]
+            "attach" => [PAYMENT_BLOCK, PAYMENT_RELEASED, PAYMENT_WITHDRAWN]
                 .iter()
                 .any(|t| op["type"] == *t),
             "detach" => [PAYMENT_BLOCK, PAYMENT_RELEASED, PAYMENT_INSTRUCTED]
@@ -337,7 +340,7 @@ impl Host for Fake {
                 return Ok(false);
             }
         }
-        Ok(self.may_write)
+        Ok(self.may_write && !(self.no_delete && art.starts_with("delete@")))
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         self.queries.borrow_mut().push(t.to_string());
@@ -379,6 +382,7 @@ fn line(entry: &str, side: &str, amount: &str, currency: &str) -> Value {
 fn books(status: &str, year_status: &str, lines: &[(&str, &str, &str)]) -> Fake {
     let mut f = Fake {
         may_write: true,
+        no_delete: false,
         ..Default::default()
     };
     f.objects.insert("y".into(), year(year_status));

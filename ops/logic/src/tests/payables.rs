@@ -27,6 +27,7 @@ pub(super) fn entry(f: &mut Fake, id: &str, refs: Value, lines: &[(&str, &str, &
 pub(super) fn books() -> Fake {
     let mut f = Fake {
         may_write: true,
+        no_delete: false,
         ..Default::default()
     };
     f.objects.insert("y".into(), year("open"));

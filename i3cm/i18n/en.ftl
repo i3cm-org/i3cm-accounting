@@ -192,6 +192,8 @@ accounting-PaymentReleased-name = Released for payment { $date }
 accounting-PaymentReleased-description = Released for payment
 accounting-PaymentInstructed-name = Payment instructed { $date }
 accounting-PaymentInstructed-description = Payment instructed
+accounting-PaymentWithdrawn-name = Payment withdrawn
+accounting-PaymentWithdrawn-description = An instructed payment was withdrawn
 
 accounting-blockedPayments--label-_name = Blocked payments
 accounting-blockedPayments--label-dueDate = Due
