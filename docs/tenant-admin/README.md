@@ -112,7 +112,7 @@ no profile by hand.
   clerk, in the same order.
 - A module that books with its own account gets a desk in the same way, with the module's account as
   `clerk`. Its entries name in `issuedBy` who caused them. If an account named there is deleted, a
-  finalized entry still shows it as it was.
+  finalized entry still shows it as it was to those who may read accounts.
 - Changing the clerk of a desk moves the assignment to the new clerk; the drafts stay at the desk.
 - Deleting a desk ends the clerk's assignment. The room stays with its entries, and the head of
   accounting reaches them there.

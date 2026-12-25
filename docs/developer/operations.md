@@ -82,7 +82,9 @@ A tax rate is not deleted from its first day on (see [Tax rates](#tax-rates)).
 | `accounting.not_checkable` | 409 | the account `ledger` cannot read the object, because it lies outside the rooms of the module (a debtor: outside the root room and those below); place it in one of them first |
 
 The hook runs before the kernel's own checks. It looks at each deletion in the order they stand in:
-delete drafts before the account or year they use, also within one order. A caller who cannot read
+delete drafts before the account or year they use, also within one order. It does not see an entry an
+administrator has hidden, and a debtor deleted in the same moment as its first entry is finalized can still
+go; `invoiceData` then answers `accounting.no_debtor`. A caller who cannot read
 the object gets the kernel's error instead of the reason.
 
 ## Checks at the end of an order
@@ -259,7 +261,8 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
 - The debit lines of the reversing entry make no open items.
 - Everything happens in one order, within the kernel's 10 seconds. Measured on kernels 0.13.0-alpha.1 and alpha.3, a
   payment that cleared up to about 40 open items can be reversed; with more, the order is refused and
-  nothing changes. Take back the clearings of such a payment in several orders first (`clear` with negative
+  nothing changes. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
+  lower (measured: 20 items passed, 30 did not). Take back the clearings of such a payment in several orders first (`clear` with negative
   amounts), then reverse it.
 - The open items of the reversed entry are marked `reversed`.
 
