@@ -24,6 +24,7 @@ pub mod paying;
 pub mod payments;
 pub mod reversal;
 pub mod rooms;
+pub mod suggesting;
 pub mod tax;
 
 use serde_json::{Map, Value, json};

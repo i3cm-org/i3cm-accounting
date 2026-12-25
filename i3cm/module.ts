@@ -179,6 +179,7 @@ export const operations: OperationDef[] = [
   { name: "reverse" },
   { name: "clear", impersonates: ["ledger"] },
   { name: "bookPayment", impersonates: ["ledger"] },
+  { name: "suggestItems", impersonates: ["ledger"] },
   { name: "invoiceData", dataSource: true },
   { name: "taxRate" },
   { name: "guardTaxRate", impersonates: ["ledger"], hookOnly: true },

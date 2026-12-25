@@ -11,6 +11,7 @@ mod paying;
 mod payments;
 mod reversal;
 mod rooms;
+mod suggesting;
 mod tax;
 use std::cell::RefCell;
 use std::collections::HashMap;

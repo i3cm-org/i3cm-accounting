@@ -272,6 +272,26 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
 | `accounting.no_open_year` | 422 | no open fiscal year holds the day |
 | `accounting.discount_taken` | 409 | on reversing an invoice paid with a discount (`params.payment`) |
 
+### Which items a payment is for
+
+`suggestItems` `{ "amount"?, "text"?, "iban"?, "direction"?, "limit"? }` finds open items a payment may be meant for. It
+books nothing: a person, or the module that reads the bank statement, decides. At least one of the first three is needed.
+Whoever reads open items may call it, and gets only items they read.
+
+| Parameter | Finds | Name in `by` |
+|---|---|---|
+| `text` | items whose entry has a document number that stands in the text, exactly as written there or broken by a space; up to three words in a row | `documentNumber` |
+| `iban` | the items of the debtor (or creditor) with this `iban` | `iban` |
+| `amount` `{ "amount", "currency" }` | items of which exactly this much is open | `amount` |
+
+`direction` is `receivable` (default, money coming in) or `payable`. The answer is `{ "items": [{ "item",
+"openAmount", "dueDate", "by" }], "more" }`: a document number weighs more than a bank account, and that more than the
+amount; the earliest due first among equals. `limit` is 20, at most 100. With `more` there are others, or
+too many to look at. An amount many owe, such as a yearly fee, says little on its own. At most 60 texts are looked up as
+document numbers, and at most 200 items for each way to find them.
+
+Wrong parameters are refused with `accounting.bad_search` (400).
+
 ## Copying
 
 An order can copy an entry with its lines (`clone`, from kernel 0.13.0-beta.1). The copy is a draft whatever its source

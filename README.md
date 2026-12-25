@@ -245,6 +245,8 @@ its debtor. No data changes.
 - `withdrawPayment` asks a person for a `reason`, which stays at the open item (new type `PaymentWithdrawn`).
   Accounts of modules withdraw as before. `accounting:chief` loses the right `delete` on `PaymentInstructed`: the head
   of accounting withdraws through the operation, no longer by detaching the type.
+- `suggestItems` finds the open items a payment may be meant for, by document number, bank account and amount. `Debtor` and
+  `Creditor` can carry an `iban` for it.
 
 **Changes in 0.12.1.** No data changes.
 

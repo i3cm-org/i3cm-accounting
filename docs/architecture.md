@@ -110,7 +110,7 @@ checks do not depend on what the caller can see and nobody else can create or ch
   the kernel requires of whoever assigns a profile, and `freeze` on entries, lines and clearings
   for the upgrade.
 - **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
-  clearings and the operation `backfillOpenItems` act as it, and `clear` reads as it: it reads accounts, fiscal years,
+  clearings and the operation `backfillOpenItems` act as it, and `clear` and `suggestItems` read as it: it reads accounts, fiscal years,
   entries, lines, clearings, tax rates, the days payments are booked up to, desks and their rooms in the room `accounting` and debtors, creditors and carriers in the root room, creates and
   writes open items and their payment blocks, releases and withdrawals, takes instructions off cleared items and for the head of accounting, creates the clearings of reversing entries, holds credit lines while they are
   cleared (the kernel asks for `write` on lines for that; the module writes none), and freezes finalized entries with
@@ -220,5 +220,5 @@ colours.
   templates name none yet.
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
-- **Personal data.** The debtor's `number`, `name`, `contactName`, address, `email` and `vatId` are personal data;
+- **Personal data.** The debtor's `number`, `name`, `contactName`, address, `email`, `vatId` and `iban` are personal data;
   they can be blanked on request as the kernel provides.

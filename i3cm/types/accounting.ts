@@ -140,6 +140,8 @@ export class Debtor {
   country!: string;
   email?: Formatted<"email">;
   vatId?: string;
+  /** The bank account the debtor pays from; helps to find what a payment is for. */
+  @indexed iban?: Formatted<"iban">;
 }
 
 /**
@@ -188,6 +190,8 @@ export class Creditor {
   country!: string;
   email?: Formatted<"email">;
   vatId?: string;
+  /** The supplier's bank account; helps to find what a payment is for. Payments are not sent to it by this module. */
+  @indexed iban?: Formatted<"iban">;
 }
 
 /**
