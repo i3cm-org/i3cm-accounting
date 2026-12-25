@@ -346,7 +346,7 @@ pub fn guard_block(host: &dyn Host, params: &Value) -> Result<Value, String> {
 }
 
 /// Did the order attach the type `t` to the object?
-fn attached(params: &Value, id: &str, t: &str) -> bool {
+pub(crate) fn attached(params: &Value, id: &str, t: &str) -> bool {
     params["changed"].as_array().into_iter().flatten().any(|c| {
         c["id"] == id
             && (c["kinds"]

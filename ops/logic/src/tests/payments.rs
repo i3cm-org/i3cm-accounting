@@ -102,7 +102,7 @@ fn a_direct_write_is_checked_too() {
     let check = |f: &Fake, id: &str| {
         check_payments(
             f,
-            &json!({ "phase": "transaction", "changed": [{ "id": id, "kinds": ["attach"] }] }),
+            &json!({ "phase": "transaction", "changed": [{ "id": id, "kinds": ["attach"], "attached": [PAYMENTS_BOOKED] }] }),
         )
     };
     booked(&mut f, "bank", "2026-12-25");
@@ -135,8 +135,9 @@ fn an_account_the_caller_cannot_read_leaves_no_day() {
 fn an_account_stops_being_a_payment_account() {
     let mut f = accounts();
     booked(&mut f, "rev", "2026-12-20");
-    let hook =
-        |k: &str| json!({ "phase": "transaction", "changed": [{ "id": "rev", "kinds": [k] }] });
+    let hook = |k: &str| json!({ "phase": "transaction", "changed": [{ "id": "rev", "kinds": [k], "attached": [PAYMENTS_BOOKED] }] });
     check_payments(&f, &hook("update")).unwrap();
     check_payments(&f, &hook("attach")).unwrap_err();
+    // a type of another module attached to the account is none of this hook's business
+    check_payments(&f, &json!({ "phase": "transaction", "changed": [{ "id": "rev", "kinds": ["attach"], "attached": ["x:Mark"] }] })).unwrap();
 }
