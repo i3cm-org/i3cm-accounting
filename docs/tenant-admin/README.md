@@ -25,7 +25,7 @@ Profiles you assign (people). Assign them without a room (at the root, `profileR
 then acts at the room the profile names, the room `accounting` or the root room. An assignment at
 the room `accounting` makes every right of the profile act only there; the rights on debtors and
 carriers in the root room would then reach nothing, and the head of accounting could not link a
-desk's clerk or a mandate's advisor (`rights.denied`). If `accounting:clerk` or `accounting:chief`
+desk's clerk or a mandate's advisor (`object.not_found`). If `accounting:clerk` or `accounting:chief`
 (or a profile that includes them, such as a treasurer) is assigned at the room `accounting`, remove
 that assignment and assign the profile again without a room.
 
@@ -126,7 +126,7 @@ no profile by hand.
 - An agent a person invited gets a copy of that person's rights, but never a profile meant for
   people (`assign: "person"`): `accounting:reader`, `accounting:clerk` and `accounting:chief` are
   not copied, nor the assignments the module makes (`desk`, `advisor`, `advisor-base`). Such an
-  agent normally reaches nothing in accounting and gets `rights.denied`.
+  agent normally reaches nothing in accounting and gets `object.not_found`, `room.unknown` or `rights.denied`.
 - If you assign such a profile to an agent a person invited by hand, the agent works with it, but
   an order of the agent that would make the module assign a profile (a new desk with its clerk,
   linking a clerk, a mandate's advisor or years) fails as a whole with `grant.reserved` (404): the

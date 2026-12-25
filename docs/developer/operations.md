@@ -198,16 +198,14 @@ the operation:
   above, one that brings the clearings of its line above the amount of the line or
   below zero, one that brings the clearings between its open item and its line
   below zero, and one with fractions of a cent on an open item in whole cents.
-- `holdLine` runs after a clearing is linked to its line (end `by`) and holds the line until the order
-  ends, so orders that use the same line run one after the other and `checkClearing` counts what the
-  earlier one cleared. `clear` holds the line and the item before it reads what is left. Orders that create
-  clearings directly link first and hold then; two of them at once on one line can block each other, and the
-  kernel then refuses one with `order.retry` (409), to be repeated.
-- In an explicit transaction the line stays locked from the first clearing until the transaction ends or
-  expires. Until then other orders that use the line, or reverse its entry, can be refused with `lock.held`
-  (409). On kernel 0.13.0-alpha.1 a second order of the same transaction on the same line or the same
-  item is refused as well: put such clearings into one order. For the same reason a draft that existed before
-  the transaction cannot be finalized in it: the end is refused with `lock.held`. Finalize it in an order of its own.
+- `holdLine` runs after a clearing is linked to its line (end `by`), and again at the end of the order or of the
+  explicit transaction, before the checks (filter `@anyClearing`). It holds the line, so orders and
+  transactions that use the same line end one after the other and `checkClearing` counts what the earlier one
+  cleared. `clear` holds the line and the item before it reads what is left. Orders that create clearings
+  directly link first and hold then; two of them at once on one line can block each other, and the kernel then
+  refuses one with `order.retry` (409), to be repeated.
+- The end of a transaction can answer `order.retry` in the same way. The transaction is then still open: repeat
+  the end, or roll it back. If another one used the line up, the end is refused with `accounting.line_exhausted`.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
@@ -255,7 +253,7 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
   If the entry of such an item was itself reversed before, the credit kept there settles it.
   If that credit is used up, the item stays open: the customer owes the amount.
 - The debit lines of the reversing entry make no open items.
-- Everything happens in one order, within the kernel's 10 seconds. Measured on kernel 0.13.0-alpha.1, a
+- Everything happens in one order, within the kernel's 10 seconds. Measured on kernels 0.13.0-alpha.1 and alpha.3, a
   payment that cleared up to about 40 open items can be reversed; with more, the order is refused and
   nothing changes. Take back the clearings of such a payment in several orders first (`clear` with negative
   amounts), then reverse it.
@@ -366,8 +364,8 @@ who is linked, unlinked and linked again), and the kernel refuses that order wit
 local names per call of `order`.
 
 An agent a person invited normally holds no profile of this module: profiles meant for people
-(`assign: "person"`) and the assignments module code made are never copied to it, so it gets
-`rights.denied`. If a tenant administrator assigned it such a profile by hand, it works with it,
+(`assign: "person"`) and the assignments module code made are never copied to it, so the kernel refuses it
+(`object.not_found` or `room.unknown` for what it does not read, else `rights.denied`). If a tenant administrator assigned it such a profile by hand, it works with it,
 but the kernel never lets module code create an assignment in its order: an order of the agent
 that would make the module assign a profile (a new desk with its clerk,
 linking a clerk, a mandate with its advisor and years) fails as a whole with `grant.reserved`

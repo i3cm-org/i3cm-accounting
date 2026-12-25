@@ -133,6 +133,8 @@ export const placements = [
     action: "place", target: "fiscalYear.room", fallback: "@accounting" },
 ];
 export const filters: Record<string, FilterDef> = {
+  /* every clearing, for `holdLine`; a condition on the amount or a link is not possible here */
+  anyClearing: { type: "accounting:Clearing", where: "kind.exists() or kind.empty()" },
   draft: { type: "accounting:JournalEntry", where: "status = 'draft'" },
   finalized: { type: "accounting:JournalEntry", where: "status = 'finalized'" },
   paymentAccounts: { type: "accounting:Account", where: "payment = true" },
@@ -205,6 +207,8 @@ export const hooks: HookDef[] = [
   { filter: "@anyMandate", on: "leave", op: "syncMandate" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
   { type: "accounting:Clearing", on: "link", end: "by", phase: "after", op: "holdLine" },
+  /* again at the end, before the checks: the hold above ends with its order, an explicit transaction later */
+  { filter: "@anyClearing", on: "enter", op: "holdLine" },
   /* the books stay whole whatever the kernel allows for frozen objects */
   { type: "accounting:JournalEntry", on: "delete", phase: "before", op: "guardDelete" },
   { type: "accounting:Clearing", on: "delete", phase: "before", op: "guardDelete" },

@@ -93,7 +93,8 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
 both on `JournalEntry`, `@unpaid` (`status != 'cleared'`) on `OpenItem`, and `@paymentAccounts`
-(`payment = true`) on `Account`. Internal to the
+(`payment = true`) on `Account`. `@anyClearing` (every `Clearing`) serves the hook that holds
+credit lines. Internal to the
 hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@anyMandate`
 (`startDate.exists()`) on `Mandate` and `@anyYear` (`year.exists()`) on `FiscalYear`; every such
 object matches, so deleting one leaves the filter and runs the hook. They are not meant for views

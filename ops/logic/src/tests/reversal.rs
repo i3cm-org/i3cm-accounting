@@ -529,6 +529,15 @@ fn lines_and_items_are_held_before_they_are_settled() {
     )
     .unwrap();
     assert_eq!(held(&f), ["p2"]);
+    // at the end of a transaction the filter names only the clearing
+    let mut f = paid();
+    add_clearing(&mut f, "c9", "p2", "1.00", None);
+    hold_line(
+        &f,
+        &json!({ "phase": "after", "on": "enter", "filter": "@anyClearing", "id": "c9" }),
+    )
+    .unwrap();
+    assert_eq!(held(&f), ["p2"]);
     assert!(hold_line(&f, &json!({ "id": "p2" })).is_err());
 }
 

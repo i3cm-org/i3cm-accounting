@@ -2,7 +2,8 @@
 
 ## Requirements
 
-- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.1) and the
+- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.3; the kernel does
+  not refuse an earlier pre-release, but explicit transactions with clearings cannot end there) and the
   module `base`. This version uses hooks of phase `transaction`,
   assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
   rights without a room in profiles, pages per level, the module configuration type
@@ -34,7 +35,7 @@ the tests, the WebAssembly build and the type check against the kernel on every 
 shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
-first line (`i3cm:module@0.12.0`, kernel 0.13.0-alpha.1). The module asks `may` only for `write`, whose
+first line (`i3cm:module@0.13.0`, kernel 0.13.0-alpha.3). The module asks `may` only for `write`, whose
 meaning did not change. The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
 `kernel-ref` is `v<minKernel>` or a pre-release of it, the kernel checkout is at that tag, the copy's header comment names
 that tag, and the copy from its `package` line on equals `wit/module.wit` of the kernel at that tag.
@@ -55,7 +56,7 @@ version of the Cargo workspace; the kernel runs the module's `upgrade` hook when
 
 `pack.mjs` checks the icons in `i3cm/ui/icons/` and puts them into the package under
 `ui/accounting/icons/`; an icon it refuses stops the packing. Use the `typecat` and `pack.mjs` of
-kernel 0.13.0-alpha.1 or later.
+kernel 0.13.0-alpha.3 or later.
 
 On a tag `v<version>` the CI packs the module the same way, and the shared release workflow signs
 it with the organisation's key and publishes it.

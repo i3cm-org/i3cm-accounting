@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.1) or later and only the module `base`. It uses assignments as
+The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.3) or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
@@ -243,8 +243,11 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
-**Changes in 0.10.0.** No data changes.
+**Changes in 0.10.0.** No data changes. Needs kernel 0.13.0-alpha.3 or later.
 
+- **Fixed:** on kernel 0.13.0-alpha.3 two explicit transactions ending at the same moment could use the same credit
+  line twice, so a payment settled more than its amount. Do not run 0.8.0 or 0.9.0 on that kernel with clearings
+  in explicit transactions.
 - Tax rates by class and day: new type `TaxRate`, view "Tax rates", operation `taxRate`. The head of accounting enters
   the rates; none are included. A journal line can carry its own VAT (`taxCategory`, `taxRate`,
   `exemptionReason`), which `invoiceData` takes before that of the revenue account
