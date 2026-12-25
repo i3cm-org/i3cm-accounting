@@ -227,7 +227,7 @@ the operation:
 | `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared, on the open item as a whole or between the open item and the line |
 | `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and as `cleared` the sum its clearings would reach |
 | `object.frozen` | 409 | a clearing is updated, or unlinked from its open item or its line (kernel error) |
-| `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
+| `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is on the same side as the open item, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
 
 ## Booking a payment
@@ -240,7 +240,7 @@ items it pays, all or nothing, with the caller's rights: those of booking at a d
 | `account`, `date`, `documentNumber` | the payment account (marked with `payment`), the day of the payment, the number of the bank statement |
 | `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }`, all receivables or all payables of one currency; without `amount` all that is open less the discount |
 | `instruction` | instead of `items`: the key of an instruction. Books the amount and the discount instructed, also when the day of the discount has passed since; the instruction goes, also if a part stays open |
-| `amount` | what the bank booked; may exceed the items, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` another amount than instructed is refused: somebody looks into it and names the `items` |
+| `amount` | what the bank booked; may exceed the items if they have one account and one party, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` another amount than instructed is refused: somebody looks into it and names the `items` |
 | `key` | the reference of the bank, unique per payment account (see below) |
 | `discountAccount`, `taxAccounts` | where discounts are booked, and the VAT accounts they lower |
 | `text`, `room`, `fiscalYear`, `issuedBy` | as for any entry; without `room` the caller's only desk, else the room `accounting` |
@@ -251,9 +251,10 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
   already; an amount takes that amount, whatever the terms say. It gets a line of its own and a clearing of the kind
   `discount`. On each of `taxAccounts` the entry of the invoice booked, the discount lowers the VAT by
   its share, rounded to cents; the rest goes to `discountAccount`. Without `taxAccounts` no VAT is
-  corrected. Which accounts are right is for the tenant's tax advice to say.
+  corrected. None of these accounts may have `openItems`, `payables` or `payment`. A line that books a
+  discount clears only as `discount`; `clear` sets the kind. Which accounts are right is for the tenant's tax advice to say.
 - **Once only:** `key` is kept as `paymentKey` (`<account>:<key>`) on the entry. If the key was booked before, the answer is
-  `{ "payment", "existing": true }` and nothing is booked. Two orders at the same moment: one gets
+  `{ "payment", "existing": true, "amount" }` and nothing is booked; without `amount` in the call, compare it. Two orders at the same moment: one gets
   `value.not_unique` or `value.reserved` (409); repeat it, and it finds the payment. A reversed payment keeps its key.
 - **Reversing:** `reverse` on the payment opens its items again, discount included. An invoice paid with a discount is
   reversed only after its payment (`accounting.discount_taken`); then book the payment again without it.
@@ -264,9 +265,11 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
 | `accounting.bad_payment` | 422 | the account, the amounts or the items do not fit together |
 | `accounting.overcleared` | 409 | an item is to be settled by more than is open |
 | `accounting.no_discount` | 422 | `discount: true`, but no discount holds on this day |
-| `accounting.payment_key_used` | 409 | the key belongs to a payment with another amount, or to a reversed one (`params.payment`) |
+| `accounting.payment_key_used` | 409 | the key belongs to a payment with another amount, to a reversed one or to a draft (`params.payment`) |
 | `accounting.not_instructed` | 409 | no payment is instructed with the key |
 | `accounting.not_allowed` | 422 | the caller may not book in the room |
+| `accounting.missing_param`, `accounting.bad_date` | 400 | a parameter is missing, or the day is none |
+| `accounting.no_open_year` | 422 | no open fiscal year holds the day |
 | `accounting.discount_taken` | 409 | on reversing an invoice paid with a discount (`params.payment`) |
 
 ## Reversing

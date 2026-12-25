@@ -46,11 +46,8 @@ fn amount_of(v: &Value, what: &str) -> Result<i128, String> {
             json!({ "param": what, "reason": r.to_string() }),
         )
     })?;
-    if n < 0 || n % CENT != 0 {
-        return Err(bad(
-            "amounts are not negative and in whole cents",
-            json!({ "param": what }),
-        ));
+    if n < 0 {
+        return Err(bad("an amount is negative", json!({ "param": what })));
     }
     Ok(n)
 }
@@ -103,13 +100,13 @@ pub(crate) fn discount_on(
     }
 }
 
-/// The payment booked before with the key: its ID, if it is the same payment and still holds.
+/// The answer for the payment booked before with the key, if it is the same payment and still holds.
 fn booked_before(
     sys: &dyn Host,
     key: &str,
     account: &str,
     amount: Option<i128>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<Value>, String> {
     let found = sys.query(ENTRY, &json!({ "equals": { "paymentKey": key } }))?;
     let Some(id) = found
         .as_array()
@@ -132,20 +129,28 @@ fn booked_before(
     if first_end(&view, "reversedBy").is_some() {
         return refuse("it is reversed");
     }
-    let mut booked = 0;
+    if !part(&view, ENTRY).is_some_and(crate::is_finalized) {
+        return refuse("it is a draft, so nothing is booked yet");
+    }
+    let mut booked = None;
     for line in end_of(sys, &view, &id, "lines")? {
         let lview = sys.get(&line)?;
         if first_end(&lview, "account").as_deref() == Some(account)
             && let Some(l) = part(&lview, LINE)
-            && let Ok((v, _)) = parse_money(l.get("amount").unwrap_or(&Value::Null))
+            && let Ok((v, c)) = parse_money(l.get("amount").unwrap_or(&Value::Null))
         {
-            booked += v;
+            booked = Some((booked.map_or(0, |(b, _)| b) + v, c));
         }
     }
+    let Some((booked, currency)) = booked else {
+        return refuse("it is not booked on this account");
+    };
     if amount.is_some_and(|a| a != booked) {
         return refuse("the amount differs");
     }
-    Ok(Some(id))
+    Ok(Some(
+        json!({ "payment": id, "existing": true, "amount": money(booked, &currency) }),
+    ))
 }
 
 /// Where the entry goes: the room named, else the caller's only desk, else the main room of the books.
@@ -221,7 +226,7 @@ fn asked(sys: &dyn Host, params: &Value, given: Option<i128>) -> Result<Vec<Valu
 fn tax_shares(
     sys: &dyn Host,
     view: &Value,
-    discount: i128,
+    (discount, currency): (i128, &str),
     accounts: &BTreeSet<&str>,
     out: &mut BTreeMap<String, i128>,
 ) -> Result<i128, String> {
@@ -234,8 +239,11 @@ fn tax_shares(
         let Some(p) = part(&lview, LINE) else {
             continue;
         };
-        let (v, _) = parse_money(p.get("amount").unwrap_or(&Value::Null))
+        let (v, c) = parse_money(p.get("amount").unwrap_or(&Value::Null))
             .map_err(|r| bad(&r.to_string(), json!({ "line": l })))?;
+        if c != currency {
+            continue;
+        }
         if p.get("side").cloned() == side {
             whole += v;
         } else if let Some(a) =
@@ -246,7 +254,8 @@ fn tax_shares(
     }
     let mut sum = 0;
     for (account, v) in taxes {
-        let s = share(v, discount, whole)?;
+        // each share is rounded: together never more than the discount
+        let s = share(v, discount, whole)?.min(discount - sum);
         *out.entry(account).or_default() += s;
         sum += s;
     }
@@ -291,9 +300,9 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
         None => None,
     };
     if let Some(key) = &key
-        && let Some(id) = booked_before(sys, key, account, given)?
+        && let Some(before) = booked_before(sys, key, account, given)?
     {
-        return Ok(json!({ "payment": id, "existing": true }));
+        return Ok(before);
     }
     let number = need("documentNumber")?;
     let asked = asked(sys, params, given)?;
@@ -332,6 +341,7 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut taxes = BTreeMap::new();
     let (mut tax_sum, mut out, mut currency) = (0, None, None);
     let mut parties = BTreeSet::new();
+    let mut seed = String::new();
     for i in &asked {
         let id = param(i, "item").unwrap_or_default();
         let view = sys.get(id)?;
@@ -342,6 +352,10 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
                 "it pays receivables and payables at once",
                 json!({ "item": id }),
             ));
+        }
+        if ids.first() == Some(&id) {
+            // two payments in one order never see the same number of clearings at the same item
+            seed = format!("{id}:{}", end_of(sys, &view, id, "clearings")?.len());
         }
         if *currency.get_or_insert(c.clone()) != c {
             return Err(bad(
@@ -358,6 +372,12 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
             Value::Null => open - discount,
             v => amount_of(v, "amount")?,
         };
+        if open % CENT == 0 && (amount % CENT != 0 || discount % CENT != 0) {
+            return Err(bad(
+                "an amount is not in whole cents",
+                json!({ "item": id }),
+            ));
+        }
         if amount < 0 || amount + discount == 0 || amount + discount > open {
             return Err(error(
                 "accounting.overcleared",
@@ -368,7 +388,7 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
             ));
         }
         if discount > 0 {
-            tax_sum += tax_shares(sys, &view, discount, &tax_accounts, &mut taxes)?;
+            tax_sum += tax_shares(sys, &view, (discount, &c), &tax_accounts, &mut taxes)?;
         }
         let line = first_end(&view, "line").unwrap_or_default();
         parties.insert(first_end(
@@ -388,10 +408,20 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let settled: i128 = paid.iter().map(|p| p.paid).sum();
     let discounts: i128 = paid.iter().map(|p| p.discount).sum();
     let amount = given.unwrap_or(settled);
+    if settled % CENT == 0 && amount % CENT != 0 {
+        return Err(bad("the amount is not in whole cents", json!({})));
+    }
     if amount < settled || amount == 0 {
         return Err(bad(
             "the open items take more than the payment has",
             json!({ "amount": format_decimal(amount), "items": format_decimal(settled) }),
+        ));
+    }
+    let accounts: BTreeSet<&str> = paid.iter().map(|p| p.account.as_str()).collect();
+    if amount > settled && (accounts.len() > 1 || parties.len() > 1) {
+        return Err(bad(
+            "nobody can tell whose the rest is: the open items have several accounts or parties",
+            json!({ "left": format_decimal(amount - settled) }),
         ));
     }
     let discount_account = match param(params, "discountAccount") {
@@ -399,12 +429,27 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
         Some(a) => Some(a),
         None => return Err(missing("discountAccount")),
     };
+    if let Some(d) = discount_account {
+        for id in tax_accounts.iter().copied().chain([d]) {
+            let view = sys.get(id).unwrap_or(Value::Null);
+            let plain = part(&view, ACCOUNT).is_some_and(|a| {
+                ["openItems", "payables", "payment"]
+                    .iter()
+                    .all(|k| a.get(*k) != Some(&json!(true)))
+            });
+            if !plain {
+                return Err(bad(
+                    "discounts and their VAT are booked on accounts without open items that are no payment accounts",
+                    json!({ "account": id }),
+                ));
+            }
+        }
+    }
 
     let year = match param(params, "fiscalYear") {
         Some(y) => y.to_string(),
         None => crate::reversal::open_year(host, date)?,
     };
-    let seed = format!("{account}:{number}:{date}:{}", asked.len());
     let entry = local_name("payment", &seed);
     let mut types = json!({ ENTRY: { "documentDate": date, "postingDate": date, "documentNumber": number, "status": "finalized" } });
     if let Some(t) = param(params, "text") {
@@ -446,7 +491,6 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
         }
     }
     // per account of the items one line for what is paid and one for what is deducted
-    let accounts: BTreeSet<&str> = paid.iter().map(|p| p.account.as_str()).collect();
     let mut rest = amount - settled;
     let mut clearings = vec![];
     for a in accounts {
@@ -521,4 +565,31 @@ pub(crate) fn no_discount(sys: &dyn Host, item: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Does the line book a discount? Then all it clears is one, whichever item it is moved to.
+pub(crate) fn is_discount(sys: &dyn Host, line: &str) -> Result<bool, String> {
+    Ok(kinds_of(sys, line)?.iter().any(|k| k == DISCOUNT))
+}
+
+/// Refuse a line that settles by a discount and by money: reversing could not tell them apart.
+pub(crate) fn one_kind(sys: &dyn Host, line: &str) -> Result<(), String> {
+    let kinds = kinds_of(sys, line)?;
+    if kinds.iter().any(|k| k == DISCOUNT) && kinds.iter().any(|k| k.is_empty()) {
+        return Err(crate::items::bad_clearing(
+            "the line books a discount, so its clearings have the kind `discount`",
+            json!({ "line": line }),
+        ));
+    }
+    Ok(())
+}
+
+fn kinds_of(sys: &dyn Host, line: &str) -> Result<BTreeSet<String>, String> {
+    let mut out = BTreeSet::new();
+    for c in end_of(sys, &sys.get(line)?, line, "clearings")? {
+        let view = sys.get(&c)?;
+        let kind = part(&view, CLEARING).and_then(|c| c.get("kind")?.as_str().map(String::from));
+        out.insert(kind.unwrap_or_default());
+    }
+    Ok(out)
 }

@@ -556,6 +556,7 @@ fn clearing_fits(sys: &dyn Host, id: &str, lines: &mut BTreeSet<String>) -> Resu
         if used > amount || used < 0 {
             return Err(line_exhausted(&line, amount, used));
         }
+        crate::booking::one_kind(sys, &line)?;
     }
     let (total, _, currency, _) = open_of(sys, &item)?;
     if pair_net(sys, &item, &line, &currency)? < 0 {
@@ -651,6 +652,8 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     // the credit kept on a reversing entry, back on the item it reversed
     if crate::reversal::takes_back(sys, item, line)? {
         values["kind"] = json!(crate::reversal::REVERSAL);
+    } else if crate::booking::is_discount(sys, line)? {
+        values["kind"] = json!(crate::booking::DISCOUNT);
     }
     // a name from item, line and the number of the item's clearings so far: the local names of an
     // order are shared with what else it calls, and one order may clear the same pair twice (a

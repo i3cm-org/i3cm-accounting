@@ -192,13 +192,22 @@ fn a_key_is_booked_once() {
     f.objects.get_mut("pay").unwrap()["parts"][0]["attributes"]["paymentKey"] = json!("bank:TX1");
     let again = json!({ "key": "TX1", "amount": "50.00" });
     let out = pay(&f, again.clone()).unwrap();
-    assert_eq!(out, json!({ "payment": "pay", "existing": true }));
+    assert_eq!(
+        out,
+        json!({ "payment": "pay", "existing": true, "amount": eur("50.00") })
+    );
     assert!(f.orders.borrow().is_empty());
     fails(
         pay(&f, json!({ "key": "TX1", "amount": "51.00" })),
         "accounting.payment_key_used",
     );
     fails(pay(&f, json!({ "key": " " })), "accounting.missing_param");
+    let status = |f: &mut Fake, s: &str| {
+        f.objects.get_mut("pay").unwrap()["parts"][0]["attributes"]["status"] = json!(s)
+    };
+    status(&mut f, "draft");
+    fails(pay(&f, again.clone()), "accounting.payment_key_used");
+    status(&mut f, "finalized");
     f.objects.get_mut("pay").unwrap()["references"]["reversedBy"] = json!(["s"]);
     fails(pay(&f, again), "accounting.payment_key_used");
     f.may_write = false;
@@ -285,4 +294,52 @@ fn an_invoice_paid_with_a_discount_is_not_reversed_before_its_payment() {
     );
     f.objects.get_mut("inv").unwrap()["references"]["reversedBy"] = json!(["s"]);
     fails(enter(&f, "s"), "accounting.discount_taken");
+}
+
+#[test]
+fn a_discount_is_not_booked_where_it_would_be_owed_again() {
+    let mut f = supplied("595.00", "open", &[]);
+    let with =
+        json!({ "items": [{ "item": "oi", "discount": "5.00" }], "discountAccount": "owed" });
+    fails(pay(&f, with), "accounting.bad_payment");
+    // all the other side named as VAT: the shares are the discount, no line is left for the rest
+    let all =
+        json!({ "items": [{ "item": "oi", "discount": "0.03" }], "taxAccounts": ["vat", "cost"] });
+    pay(&f, all).unwrap();
+    let lines = booked(&f).0;
+    let sum = |side: &str| {
+        lines
+            .iter()
+            .filter(|l| l.0 == side)
+            .map(|l| money::parse_decimal(&l.2).unwrap())
+            .sum::<i128>()
+    };
+    assert_eq!(sum("debit"), sum("credit"));
+    // a line that books a discount clears nothing as money
+    f = supplied("545.00", "partial", &[("c", "p1", "50.00")]);
+    f.objects.get_mut("c").unwrap()["parts"][0]["attributes"]["kind"] = json!("discount");
+    assert!(crate::booking::is_discount(&f, "p1").unwrap());
+    crate::booking::one_kind(&f, "p1").unwrap();
+    let mut other = f.objects["c"].clone();
+    other["parts"][0]["attributes"]["kind"] = Value::Null;
+    f.objects.insert("c2".into(), other);
+    f.objects.get_mut("p1").unwrap()["references"]["clearings"] = json!(["c", "c2"]);
+    let e = crate::booking::one_kind(&f, "p1").unwrap_err();
+    assert_eq!(error_id(&e), "accounting.bad_clearing");
+}
+
+#[test]
+fn fractions_of_a_cent_only_where_the_item_has_them() {
+    let f = supplied("595.00", "open", &[]);
+    fails(
+        pay(
+            &f,
+            json!({ "items": [{ "item": "oi", "amount": "10.005" }] }),
+        ),
+        "accounting.bad_payment",
+    );
+    fails(
+        pay(&f, json!({ "amount": "595.005" })),
+        "accounting.bad_payment",
+    );
 }
