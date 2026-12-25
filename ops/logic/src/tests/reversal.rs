@@ -1,6 +1,6 @@
 use super::items::{obj, with_item};
 use super::*;
-use crate::items::{check_clearing, check_item, clear, open_items};
+use crate::items::{check_clearing, check_item, clear, hold_line, open_items};
 use crate::reversal::reverse;
 
 fn eur(a: &str) -> Value {
@@ -500,4 +500,68 @@ fn reverse_books_where_the_entry_was_booked() {
     assert_eq!(f.orders.borrow()[0][0]["room"], "room-desk");
     call(&f, json!({ "room": "room-x" })).unwrap();
     assert_eq!(f.orders.borrow()[2][0]["room"], "room-x");
+}
+
+fn held(f: &Fake) -> Vec<String> {
+    let orders = f.system_orders.borrow();
+    orders
+        .iter()
+        .flat_map(|o| o.as_array().unwrap().clone())
+        .filter(|o| o["op"] == "hold")
+        .map(|o| o["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn lines_and_items_are_held_before_they_are_settled() {
+    let mut f = paid();
+    reversing(&mut f, "s", "pay", &PAYMENT);
+    enter(&f, "s").unwrap();
+    assert_eq!(held(&f), ["p2", "oi"]);
+    let mut f = with_item(&[], "119.00", "open");
+    reversing(&mut f, "s", "inv", &INVOICE);
+    enter(&f, "s").unwrap();
+    assert_eq!(held(&f), ["i2", "i3", "oi"]);
+    let f = paid();
+    hold_line(
+        &f,
+        &json!({ "phase": "after", "on": "link", "end": "by", "id": "c1", "other": "p2" }),
+    )
+    .unwrap();
+    assert_eq!(held(&f), ["p2"]);
+    assert!(hold_line(&f, &json!({ "id": "p2" })).is_err());
+}
+
+#[test]
+fn a_draft_beside_the_reversal_does_not_hide_it() {
+    let mut f = with_item(&[], "119.00", "open");
+    reversing(&mut f, "s", "inv", &INVOICE);
+    f.objects.insert(
+        "d".into(),
+        obj(
+            ENTRY,
+            json!({ "status": "draft" }),
+            json!({ "reverses": ["inv"] }),
+        ),
+    );
+    f.objects.get_mut("inv").unwrap()["references"]["reversedBy"] = json!(["d", "s"]);
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["reversed"] = json!(true);
+    check_item(
+        &f,
+        &json!({ "phase": "transaction", "changed": [{ "id": "oi", "kinds": ["update"] }] }),
+    )
+    .unwrap();
+}
+
+#[test]
+fn who_cannot_read_the_room_books_in_the_main_room() {
+    let mut f = with_year();
+    f.objects
+        .get_mut("inv")
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("room");
+    call(&f, json!({})).unwrap();
+    assert_eq!(f.orders.borrow()[0][0]["room"], "room-acc");
 }

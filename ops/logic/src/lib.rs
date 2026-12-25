@@ -12,6 +12,7 @@
 //! their desks and of the tax advisors at the years of their mandates in step with the data
 //! (`rooms`).
 
+mod cached;
 pub mod freeze;
 pub mod guard;
 pub mod invoice;
@@ -233,6 +234,7 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
 pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "checkEntry")?;
     let ledger = host.ledger()?;
+    let ledger = cached::Cached::new(ledger.as_ref());
     let mut closed: Option<Vec<String>> = None;
     for (id, kinds) in changed(params) {
         let Ok(view) = ledger.get(id) else {
@@ -250,9 +252,9 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
         }
         let closed = match &mut closed {
             Some(c) => c,
-            none => none.insert(closed_years(ledger.as_ref())?),
+            none => none.insert(closed_years(&ledger)?),
         };
-        check_view(ledger.as_ref(), id, &view, closed)?;
+        check_view(&ledger, id, &view, closed)?;
     }
     Ok(json!({}))
 }

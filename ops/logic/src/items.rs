@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
+use crate::cached::Cached;
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
     ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, changed, end_of, error, first_end,
@@ -413,6 +414,23 @@ fn pair_reversed(item: &str, line: &str) -> String {
     )
 }
 
+/// Hook after a clearing is linked to its credit line: hold the line, as `ledger`, until the order
+/// ends. Nothing writes a line when it is used, so without this two orders at once would each find
+/// it unused; now the second one waits and `checkClearing` counts the first one's clearings.
+pub fn hold_line(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    hook_only(params, "holdLine")?;
+    let sys = host.ledger()?;
+    for key in ["other", "id"] {
+        if let Some(id) = param(params, key)
+            && sys.get(id).ok().is_some_and(|v| part(&v, LINE).is_some())
+        {
+            sys.order(&json!([{ "op": "hold", "id": id }]))?;
+            break;
+        }
+    }
+    Ok(json!({}))
+}
+
 /// Transaction hook on new clearings, on the end state and as `ledger`: each names an open item
 /// and a fitting credit line, the line's clearings stay within its amount, and no pair of item and
 /// line reverses more than it cleared. The rules of reversals are in `reversal`.
@@ -420,9 +438,10 @@ pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> 
     hook_only(params, "checkClearing")?;
     let sys = host.ledger()?;
     // the use of a line is one sum on the end state, however many of its clearings are new
+    let sys = Cached::new(sys.as_ref());
     let mut lines = BTreeSet::new();
     for (id, _) in changed(params) {
-        clearing_fits(sys.as_ref(), id, &mut lines)?;
+        clearing_fits(&sys, id, &mut lines)?;
     }
     Ok(json!({}))
 }
@@ -545,8 +564,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let c = crate::rooms::local_name("clearing", &format!("{item}:{line}:{n}"));
     let created = host.order(&json!([
         { "op": "create", "ref": c, "room": room, "types": { CLEARING: values } },
-        { "op": "link", "reference": "accounting:Clearing.item", "from": c, "to": item },
+        // the line first: every order takes the line, then the item (see `hold_line`)
         { "op": "link", "reference": "accounting:Clearing.by", "from": c, "to": line },
+        { "op": "link", "reference": "accounting:Clearing.item", "from": c, "to": item },
     ]))?;
     Ok(
         json!({ "clearing": created.get(&c).cloned().unwrap_or(Value::Null), "item": item, "amount": money(amount, &currency) }),
@@ -560,8 +580,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
     let sys = host.ledger()?;
+    let sys = Cached::new(sys.as_ref());
     for (id, _) in changed(params) {
-        item_consistent(sys.as_ref(), id)?;
+        item_consistent(&sys, id)?;
     }
     Ok(json!({}))
 }

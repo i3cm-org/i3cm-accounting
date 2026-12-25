@@ -84,6 +84,9 @@ export const profiles: ProfileDef[] = [
     selfService: "the module's account writes open items from finalized entries and their clearings, clears what a reversing entry settles, and freezes finalized entries",
     rights: [
     { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
+    /* only to hold a line while it is cleared: the kernel asks for write to hold an object. A used line is
+       finalized and frozen, so nothing can be written there; the module never writes a draft's line */
+    { sign: "+", art: ["write"], types: ["accounting:JournalLine"], room: "accounting" },
     /* the clearings of a reversing entry */
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
@@ -140,6 +143,7 @@ export const operations: OperationDef[] = [
   { name: "invoiceData", dataSource: true },
   { name: "openItems", impersonates: ["ledger"], hookOnly: true },
   { name: "syncItem", impersonates: ["ledger"], hookOnly: true },
+  { name: "holdLine", impersonates: ["ledger"], hookOnly: true },
   { name: "checkClearing", impersonates: ["ledger"], hookOnly: true },
   { name: "checkItem", impersonates: ["ledger"], hookOnly: true },
   { name: "backfillOpenItems", impersonates: ["ledger"] },
@@ -171,6 +175,7 @@ export const hooks: HookDef[] = [
   { type: "accounting:Mandate", on: "unlink", end: "fiscalYears", phase: "after", op: "syncMandate" },
   { filter: "@anyMandate", on: "leave", op: "syncMandate" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
+  { type: "accounting:Clearing", on: "link", end: "by", phase: "after", op: "holdLine" },
   /* the books stay whole whatever the kernel allows for frozen objects */
   { type: "accounting:JournalEntry", on: "delete", phase: "before", op: "guardDelete" },
   { type: "accounting:Clearing", on: "delete", phase: "before", op: "guardDelete" },

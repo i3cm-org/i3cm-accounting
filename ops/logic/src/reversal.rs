@@ -4,10 +4,11 @@
 //! kind `reversal`, and what its credit lines had cleared is taken back. What was already paid on a
 //! reversed invoice stays unused on the credit line of the reversing entry: the customer's credit.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::cached::Cached;
 use crate::items::{bad_clearing, clearing_of, open_of, too_large};
 use crate::money::{money, parse_money};
 use crate::{
@@ -80,11 +81,18 @@ fn original(r: &dyn Host, view: &Value) -> Result<Option<(String, Value)>, Strin
 
 /// The finalized entry that reverses the entry `view`, if there is one. A draft reverses nothing yet.
 pub(crate) fn reversed_by(r: &dyn Host, view: &Value) -> Result<Option<String>, String> {
-    let Some(id) = first_end(view, "reversedBy") else {
-        return Ok(None);
-    };
-    let rview = r.get(&id)?;
-    Ok(part(&rview, ENTRY).is_some_and(is_finalized).then_some(id))
+    // more than one only within an order the kernel is about to refuse
+    for id in view["references"]["reversedBy"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if part(&r.get(id)?, ENTRY).is_some_and(is_finalized) {
+            return Ok(Some(id.to_string()));
+        }
+    }
+    Ok(None)
 }
 
 /// Pairs each line of the reversed entry with the line that takes it back.
@@ -227,8 +235,8 @@ impl Clearings {
         }
         self.ops.extend([
             json!({ "op": "create", "ref": r, "room": room, "types": { CLEARING: values } }),
-            json!({ "op": "link", "reference": "accounting:Clearing.item", "from": r, "to": item }),
             json!({ "op": "link", "reference": "accounting:Clearing.by", "from": r, "to": line }),
+            json!({ "op": "link", "reference": "accounting:Clearing.item", "from": r, "to": item }),
         ]);
     }
 
@@ -259,6 +267,16 @@ impl Clearings {
     }
 }
 
+/// Hold objects until the order ends, in the order of their ids.
+fn hold(sys: &dyn Host, ids: impl IntoIterator<Item = String>) -> Result<(), String> {
+    let ids: BTreeSet<String> = ids.into_iter().collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let ops = ids.iter().map(|id| json!({ "op": "hold", "id": id }));
+    sys.order(&Value::Array(ops.collect())).map(|_| ())
+}
+
 /// Settle what the entry reversed by `entry` left behind. Does nothing for an entry that reverses
 /// none; answers whether it reverses one. A second run finds nothing to do.
 pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, String> {
@@ -266,6 +284,16 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
         return Ok(false);
     };
     let pairs = pairs(sys, entry, view, &old, &oview)?;
+    // hold the lines, then the items they cleared or belong to, before reading what is open: an
+    // order that clears or reverses the other side at the same time waits, and then sees this one
+    let credit: Vec<&Line> = pairs.iter().map(|(l, _)| l).filter(|l| !l.debit).collect();
+    hold(sys, credit.iter().map(|l| l.id.clone()))?;
+    let mut items: BTreeSet<String> = pairs.iter().filter_map(|(l, _)| l.item.clone()).collect();
+    for l in &credit {
+        items.extend(cleared_by(sys, l)?.into_keys());
+    }
+    hold(sys, items)?;
+    let sys = &Cached::new(sys);
     let date = part(view, ENTRY)
         .and_then(|e| e.get("postingDate").cloned())
         .unwrap_or(Value::Null);
@@ -458,10 +486,12 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         .flatten()
         .find(|p| p["origin"] == "own")
         .and_then(|p| p["room"].as_str());
+    // who reads the entry but not its room, as the head of accounting, books in the main room
+    let main = crate::rooms::module_room(host, crate::rooms::MAIN_ROOM)?;
     let room = param(params, "room")
         .or(own_room)
         .or_else(|| view["room"].as_str())
-        .ok_or_else(|| missing("room"))?;
+        .unwrap_or(&main);
     let new = crate::rooms::local_name("reversing", id);
     let mut ops = vec![
         json!({ "op": "create", "ref": new, "room": room, "types": { ENTRY: {

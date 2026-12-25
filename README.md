@@ -249,6 +249,8 @@ its debtor. No data changes.
   open items in the same order; the clearings carry the kind `reversal`, and the open
   item is marked `reversed`, which tells a reversed invoice from a paid one. What was paid on it stays as credit. The operation `reverse` writes such an entry
   ([decision 0024](docs/decisions/0024-a-reversing-entry-names-what-it-reverses.md)).
+- **Fixed:** two clearings at the same moment could use the same credit line twice, so a payment settled
+  more than its amount. Orders that use one line now run one after the other.
 - `invoiceData` sends VAT as booked, in `totals.taxes`, if it differs by a cent from the computed VAT, as
   with prices that include VAT ([decision
   0025](docs/decisions/0025-vat-is-invoiced-as-booked.md)).

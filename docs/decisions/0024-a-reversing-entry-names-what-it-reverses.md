@@ -20,9 +20,11 @@ against the open item, and the item then looked paid.
    reversed entry are marked `reversed`.
 4. What was already paid on a reversed invoice is not moved. It stays as the unused rest of the credit
    line of the reversing entry and can be cleared against other items of the customer.
-5. A debit line of a reversing entry makes no open item, and the credit line of a reversed entry
+5. While it settles, the module holds the lines and items involved, so a payment and its invoice
+   reversed at the same time end as if reversed one after the other.
+6. A debit line of a reversing entry makes no open item, and the credit line of a reversed entry
    clears nothing more.
-6. The rules hold for every order that writes such an entry. The operation `reverse` only saves
+7. The rules hold for every order that writes such an entry. The operation `reverse` only saves
    writing the lines.
 
 ## Alternatives considered

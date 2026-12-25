@@ -104,6 +104,7 @@ impl Guest for Accounting {
             "invoiceData" => accounting_logic::invoice::invoice_data(&host, &params),
             "openItems" => accounting_logic::items::open_items(&host, &params),
             "syncItem" => accounting_logic::items::sync_item(&host, &params),
+            "holdLine" => accounting_logic::items::hold_line(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),

@@ -181,6 +181,7 @@ impl FakeLedger<'_> {
                 r.starts_with("accounting:OpenItem.") || r.starts_with("accounting:Clearing.")
             }),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
+            "hold" => self.carries(id, &[LINE, OPEN_ITEM]),
             _ => false,
         }
     }
