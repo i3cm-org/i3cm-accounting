@@ -215,6 +215,7 @@ export const hooks: HookDef[] = [
   { type: "accounting:OpenItem", on: "delete", phase: "before", op: "guardDelete" },
   { type: "accounting:Account", on: "delete", phase: "before", op: "guardDelete" },
   { type: "accounting:FiscalYear", on: "delete", phase: "before", op: "guardDelete" },
+  { type: "accounting:Debtor", on: "delete", phase: "before", op: "guardDelete" },
   { on: "activate", op: "upgrade" },
   { on: "upgrade", op: "upgrade" },
 ];

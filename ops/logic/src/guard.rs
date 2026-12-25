@@ -5,12 +5,14 @@
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{ACCOUNT, CLEARING, ENTRY, Host, OPEN_ITEM, YEAR, error, is_finalized, param, part};
+use crate::{
+    ACCOUNT, CLEARING, DEBTOR, ENTRY, Host, OPEN_ITEM, YEAR, error, is_finalized, param, part,
+};
 
-/// Hook `before` on `delete` (also `detach`) of entries, clearings, open items, accounts and fiscal
-/// years, reading as the module's account `ledger`: a finalized entry, a clearing and an open item
+/// Hook `before` on `delete` (also `detach`) of entries, clearings, open items, accounts, fiscal
+/// years and debtors, reading as the module's account `ledger`: a finalized entry, a clearing and an open item
 /// are never deleted, an account not while a line is booked on it, a fiscal year not while it has an
-/// entry. Drafts may go. An object `ledger` cannot read is not let through. A caller who cannot read
+/// entry, a debtor not once a finalized entry names it: `invoiceData` reads it. Drafts may go. An object `ledger` cannot read is not let through. A caller who cannot read
 /// the object gets the kernel's error, not the reason.
 pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "guardDelete")?;
@@ -24,7 +26,7 @@ pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "accounting.not_checkable",
             409,
             "the module cannot read the object to check whether it may be deleted",
-            "Place it in a room of the module, where the module's account reads it, then delete it.",
+            "Place it where the module's account reads it (a debtor anywhere below the root room, all else in a room of the module), then delete it.",
             json!({ "id": id, "type": params["type"] }),
         ));
     };
@@ -50,6 +52,10 @@ pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "the fiscal year has journal entries",
             "Delete its drafts first; a year with finalized entries stays.",
         ),
+        DEBTOR if invoiced(ledger.as_ref(), id)? => (
+            "a finalized entry names the debtor",
+            "Keep the person or company; the books and their invoices need its data.",
+        ),
         _ => return Ok(json!({})),
     };
     host.get(id)?;
@@ -60,4 +66,23 @@ pub fn guard_delete(host: &dyn Host, params: &Value) -> Result<Value, String> {
         hint,
         json!({ "id": id, "type": params["type"] }),
     ))
+}
+
+/// Does a finalized entry name the debtor? Drafts do not count.
+fn invoiced(ledger: &dyn Host, id: &str) -> Result<bool, String> {
+    let mut offset = 0;
+    loop {
+        let page = ledger.ends(id, "entries", offset, 100)?;
+        for entry in &page {
+            if let Ok(view) = ledger.get(entry)
+                && part(&view, ENTRY).is_some_and(is_finalized)
+            {
+                return Ok(true);
+            }
+        }
+        if page.len() < 100 {
+            return Ok(false);
+        }
+        offset += 100;
+    }
 }

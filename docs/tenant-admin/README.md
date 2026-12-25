@@ -111,8 +111,8 @@ no profile by hand.
   account as `clerk`. The module creates the desk's room and assigns `accounting:desk` there to the
   clerk, in the same order.
 - A module that books with its own account gets a desk in the same way, with the module's account as
-  `clerk`. Its entries name in `issuedBy` who caused them. An account named there, and its person,
-  cannot be deleted once the entry is finalized (`object.frozen`); deactivate the account instead.
+  `clerk`. Its entries name in `issuedBy` who caused them. If an account named there is deleted, a
+  finalized entry still shows it as it was.
 - Changing the clerk of a desk moves the assignment to the new clerk; the drafts stay at the desk.
 - Deleting a desk ends the clerk's assignment. The room stays with its entries, and the head of
   accounting reaches them there.
@@ -127,10 +127,8 @@ no profile by hand.
   people (`assign: "person"`): `accounting:reader`, `accounting:clerk` and `accounting:chief` are
   not copied, nor the assignments the module makes (`desk`, `advisor`, `advisor-base`). Such an
   agent normally reaches nothing in accounting and gets `object.not_found`, `room.unknown` or `rights.denied`.
-- If you assign such a profile to an agent a person invited by hand, the agent works with it, but
-  an order of the agent that would make the module assign a profile (a new desk with its clerk,
-  linking a clerk, a mandate's advisor or years) fails as a whole with `grant.reserved` (404): the
-  kernel never lets module code create assignments in such an agent's order. A person does it.
+- The kernel refuses to assign such a profile to an agent a person invited by hand (`grant.reserved`, 404), and to let
+  module code create or end an assignment in the agent's order. A person does it.
 - Agent accounts that no person invited, with assignments you made, are not affected: they work
   like any other account.
 

@@ -25,7 +25,8 @@ entry fails with `accounting.unbalanced`, and one that waits for its invoice wit
 ## Finalized entries are frozen
 
 From finalizing on nobody changes the entry or its lines: the kernel freezes them and refuses every
-change for every identity, administrators included, with `object.frozen` (409, `params.id`).
+change for every identity, administrators included, with `object.frozen` (409, `params.id`); who may not write
+or read the entry gets `rights.denied` or `object.not_found` first.
 Corrections are made by a reversing entry (see [Reversing](#reversing)).
 
 - `seal` runs when an entry enters the filter `@finalized`, in the order that set the status:
@@ -36,9 +37,9 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
   alone.
 - Refused with `object.frozen` from then on: changing the entry or a line, a new
   receipt, adding or removing a line, and linking or unlinking the account of a line or the fiscal
-  year or debtor of the entry. Deleting the entry, or an account or fiscal year with entries, is
-  refused by the module (see [What is never deleted](#what-is-never-deleted)); the kernel refuses
-  deleting the debtor of a frozen entry.
+  year or debtor of the entry. Deleting the entry, its debtor, or an account or fiscal year with entries, is
+  refused by the module (see [What is never deleted](#what-is-never-deleted)). A carrier named in `issuedBy`
+  can be deleted; its state when the entry was frozen stays readable through the entry.
 - Open items and links that other objects hold to the entry or its lines stay free: an open item
   still points to its line, and a clearing to its credit line.
 - `checkEntry` also counts an entry the order froze, and refuses unless the entry is finalized then. So no draft entry is frozen, also not by an administrator with the right
@@ -53,7 +54,7 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
 
 | Error | Status | When |
 |---|---|---|
-| `object.frozen` | 409 | a frozen entry, line or clearing is to be changed, a line of a frozen entry or the debtor of one is to be deleted (kernel error) |
+| `object.frozen` | 409 | a frozen entry, line or clearing is to be changed, or a line of a frozen entry is to be deleted (kernel error) |
 | `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
 | `accounting.not_sealable` | 409 | the module's account cannot read the finalized entry it is to freeze |
 
@@ -61,7 +62,7 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
 
 Freezing keeps an object from being changed. That the books stay whole is a rule of this module, so
 it checks deletions itself, whatever the kernel allows for frozen objects. `guardDelete` runs before
-an entry, a clearing, an open item, an account or a fiscal year is deleted (or its type detached),
+an entry, a clearing, an open item, an account, a fiscal year or a debtor is deleted (or its type detached),
 for every identity, administrators included, and reads as the module's account `ledger`:
 
 | Object | Deleted |
@@ -71,13 +72,14 @@ for every identity, administrators included, and reads as the module's account `
 | `OpenItem` | never; it is settled with a clearing |
 | `Account` | only without journal lines; set `active` to false instead |
 | `FiscalYear` | only without entries, drafts included |
+| `Debtor` | only as long as no finalized entry names it; so neither is the person or company it belongs to |
 
 A tax rate is not deleted from its first day on (see [Tax rates](#tax-rates)).
 
 | Error | Status | When |
 |---|---|---|
 | `accounting.not_deletable` | 409 | one of the objects above is to be deleted although it must stay (`params.id`, `params.type`) |
-| `accounting.not_checkable` | 409 | the account `ledger` cannot read the object, because it lies outside the rooms of the module; place it in one of them first |
+| `accounting.not_checkable` | 409 | the account `ledger` cannot read the object, because it lies outside the rooms of the module (a debtor: outside the root room and those below); place it in one of them first |
 
 The hook runs before the kernel's own checks. It looks at each deletion in the order they stand in:
 delete drafts before the account or year they use, also within one order. A caller who cannot read
@@ -203,9 +205,11 @@ the operation:
   transactions that use the same line end one after the other and `checkClearing` counts what the earlier one
   cleared. `clear` holds the line and the item before it reads what is left. Orders that create clearings
   directly link first and hold then; two of them at once on one line can block each other, and the kernel then
-  refuses one with `order.retry` (409), to be repeated.
+  refuses one with `order.retry` (409). Repeat it after a random pause of 1 to 3 seconds: with three or more at
+  once, repeating without a pause can block all of them until the kernel's time limit (`module.timeout`).
 - The end of a transaction can answer `order.retry` in the same way. The transaction is then still open: repeat
-  the end, or roll it back. If another one used the line up, the end is refused with `accounting.line_exhausted`.
+  the end after such a pause, or roll it back; transactions left open count against the kernel's limit
+  (`tx.too_many`). If another one used the line up, the end is refused with `accounting.line_exhausted`.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
@@ -365,11 +369,8 @@ local names per call of `order`.
 
 An agent a person invited normally holds no profile of this module: profiles meant for people
 (`assign: "person"`) and the assignments module code made are never copied to it, so the kernel refuses it
-(`object.not_found` or `room.unknown` for what it does not read, else `rights.denied`). If a tenant administrator assigned it such a profile by hand, it works with it,
-but the kernel never lets module code create an assignment in its order: an order of the agent
-that would make the module assign a profile (a new desk with its clerk,
-linking a clerk, a mandate with its advisor and years) fails as a whole with `grant.reserved`
-(404); a person does it. Ending an assignment is not refused.
+(`object.not_found` or `room.unknown`). It refuses as well to assign it such a profile by hand, and never lets
+module code create or end an assignment in the agent's order (`grant.reserved`, 404); a person does it.
 
 Deleting a fiscal year, a desk or a mandate is seen by a filter hook on leaving `@anyYear`,
 `@anyDesk` or `@anyMandate` (filters every such object matches). It runs after the delete with
@@ -400,8 +401,8 @@ mandates. A `before` hook on `delete` would not do: its handle is read-only.
 | `accounting.room_missing` | 409 | a room of the module is not found in the tenant; sync the module again |
 
 Rooms are found through the end `room`, never by name; a renamed desk keeps its room's name. Only
-the module's accounts may link or unlink `FiscalYear.room` and `Desk.room`; anyone else gets the
-kernel's `placement.end_reserved` (409).
+the module's accounts may link or unlink `FiscalYear.room` and `Desk.room`; anyone else with
+the right to write them gets the kernel's `placement.end_reserved` (409).
 
 ## Upgrade
 

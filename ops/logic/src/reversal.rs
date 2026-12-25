@@ -380,9 +380,9 @@ pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), Str
     let Some((old, oview)) = original(sys, view)? else {
         return Ok(());
     };
-    // the kernel counts `reversedBy` as well; two reversals would leave the customer a credit twice
+    // the kernel counts `reversedBy` as well, drafts included, but does not say what is in the way; two reversals would leave the customer a credit twice
     for other in end_of(sys, &oview, &old, "reversedBy")? {
-        if other != entry && part(&sys.get(&other)?, ENTRY).is_some_and(is_finalized) {
+        if other != entry {
             return Err(already_reversed(&old));
         }
     }

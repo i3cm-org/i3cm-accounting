@@ -2,14 +2,16 @@
 
 ## Requirements
 
-- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.3; the kernel does
-  not refuse an earlier pre-release, but explicit transactions with clearings cannot end there) and the
+- An i3cm instance with kernel 0.13.0 or later (also its pre-releases, from 0.13.0-alpha.3) and the
   module `base`. This version uses hooks of phase `transaction`,
   assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
   rights without a room in profiles, pages per level, the module configuration type
   `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
   default views and icon weights on types, icons on views and the colour start number. An earlier
   kernel refuses to install the package (`module.kernel_too_old`).
+- **Upgrade the kernel first, then the module.** `module install` takes the package on 0.13.0-alpha.1 and alpha.2
+  too, but the kernel then does not start (`module code does not fit the kernel`). Run `module check` on the package
+  before: it fails there. If it happened, install the earlier version of the module again or upgrade the kernel.
 - No settings, no secrets and no services of its own. Its one configuration object in a tenant is
   the issuer of invoices, kept by the head of accounting. The module's code runs inside the kernel as a
   WebAssembly component.
@@ -22,7 +24,7 @@ The code is a Cargo workspace in `ops/` with two crates:
 | Crate | Content |
 |---|---|
 | `accounting-logic` | the operations and hooks in plain Rust, written against a small `Host` trait and tested without the kernel |
-| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.12.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
+| `accounting-ops` | the component for the kernel's WIT world `i3cm:module@0.13.0` (`ops/wit/module.wit`); it dispatches by operation name to the logic crate |
 
 ```sh
 cd ops

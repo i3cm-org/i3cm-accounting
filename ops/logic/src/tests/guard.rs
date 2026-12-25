@@ -88,3 +88,19 @@ fn a_direct_call_is_refused() {
         "accounting.hook_only"
     );
 }
+
+#[test]
+fn a_debtor_stays_once_a_finalized_entry_names_it() {
+    let mut f = books("draft", "open", &BALANCED);
+    f.objects.insert(
+        "d".into(),
+        obj(
+            DEBTOR,
+            json!({ "country": "DE" }),
+            json!({ "entries": ["e"] }),
+        ),
+    );
+    delete(&f, DEBTOR, "d").unwrap();
+    f.objects.get_mut("e").unwrap()["parts"][0]["attributes"]["status"] = json!("finalized");
+    refused(&f, DEBTOR, "d");
+}

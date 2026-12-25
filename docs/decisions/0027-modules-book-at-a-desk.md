@@ -32,3 +32,6 @@ account wide rights on all entries. The entry then showed only the account, not 
 - A desk whose clerk is a group is not checked, even if a module's account is in the group.
 - The module cannot verify `issuedBy`; the kernel's versions show who started the order.
 - An agent that a person invited has a `base:AgentAccount` too; at a desk of its own it names `issuedBy` as well.
+
+Note (2026-12-25, version 0.10.0): since kernel 0.13.0-alpha.3 an account named in `issuedBy` can be deleted; the
+finalized entry still shows it as it was.

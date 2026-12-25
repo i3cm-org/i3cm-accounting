@@ -146,7 +146,7 @@ only as hooks.
 ## Freezing
 
 A frozen object refuses every change with the kernel's error `object.frozen` (409), for every
-identity, administrators included; the kernel enforces this, not module hooks.
+identity that may write it, administrators included; the kernel enforces this, not module hooks.
 
 - **Finalized entries.** The filter hook `seal` runs when an entry enters the filter `@finalized`,
   in the order that set the status, whatever way it was set (the operation `finalize`, a direct
