@@ -10,6 +10,8 @@ export class Account {
   @indexed active!: boolean;
   /** Debit lines on this account become open items when their entry is finalized (receivables). */
   openItems?: boolean;
+  /** Credit lines on this account become open items when their entry is finalized (payables). Not with `openItems`. */
+  payables?: boolean;
   /** A bank account or the cash box: payments are booked here (see `PaymentsBooked`). */
   @indexed payment?: boolean;
   /** VAT category of revenue booked here, as in EN 16931: S, Z, E, AE, G or O. */
@@ -75,6 +77,8 @@ export class JournalEntry {
   serviceEnd?: LocalDate;
   /** Whom the entry invoices; its open items name the same debtor. */
   debtor?: Ref<Debtor, "entries">;
+  /** The supplier whose invoice or credit note the entry books. An entry names a debtor or a creditor, not both. */
+  creditor?: Ref<Creditor, "supplierEntries">;
   /** Who caused the entry, when a module books it with its own account at a desk of its own. */
   issuedBy?: Ref<Carrier, "issuedEntries">;
   /** The finalized entry this one takes back, in full; an entry is reversed at most once. */
@@ -162,8 +166,28 @@ export class Issuer extends ModuleConfig {
 }
 
 /**
- * An open item: what a debit line on an account with open items still claims. Created when its entry
- * is finalized; only the module changes it, from its clearings.
+ * A supplier in our books: a part of the person or company itself, as with `Debtor`. One object can be
+ * both.
+ */
+@ns("accounting") @requires(Person, Company) @iconWeight(10)
+export class Creditor {
+  /** The number of the supplier in our books. */
+  @indexed number?: string;
+  /** Name on its invoices, if not the person's first and last name or the company's name. */
+  name?: string;
+  street?: string;
+  postcode?: string;
+  city?: string;
+  /** ISO 3166 code, two capital letters. */
+  country!: string;
+  email?: Formatted<"email">;
+  vatId?: string;
+}
+
+/**
+ * An open item: what a debit line on an account with `openItems` still claims, or what we still owe
+ * for a credit line on an account with `payables`. Created when its entry is finalized; only the
+ * module changes it, from its clearings.
  */
 @ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems"] }) @iconWeight(50)
 export class OpenItem {
@@ -171,14 +195,18 @@ export class OpenItem {
   amount!: Money;
   openAmount!: Money;
   @indexed status!: Enum<"open" | "partial" | "cleared">;
+  /** `payable`: we owe it. Empty on items made before 0.11.0, which are all receivables. */
+  @indexed direction?: Enum<"receivable" | "payable">;
   /** True if the entry behind the item is reversed: `cleared` then does not mean paid. */
   @indexed reversed?: boolean;
   line!: Ref<JournalLine, "openItem", "0..1">;
   debtor?: Ref<Debtor, "openItems">;
+  creditor?: Ref<Creditor, "payables">;
 }
 
 /**
- * A clearing: a credit line (a payment, a credit) that settles an open item, wholly or in part.
+ * A clearing: a line on the other side of the account (a payment, a credit) that settles an open item,
+ * wholly or in part: a credit line for a receivable, a debit line for a payable.
  * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
  * one.
  */

@@ -70,6 +70,8 @@ accounting-accounts--label-name = Name
 accounting-accounts--label-kind = Kind
 accounting-accounts--label-active = Active
 accounting-accounts--label-payment = Payment account
+accounting-accounts--label-openItems = Receivables
+accounting-accounts--label-payables = Payables
 accounting-accounts--label-_none = No value
 
 accounting-mandates--label-_name = Mandates
@@ -82,6 +84,10 @@ accounting-drafts--label-finalizeAction = Finalize
 
 accounting-Debtor-name = Debtor { $number }
 accounting-Debtor-description = Billing data of a person or company
+accounting-Creditor-name = Supplier { $number }
+accounting-Creditor-description = Supplier in our books
+accounting-OpenItem-direction-receivable = Receivable
+accounting-OpenItem-direction-payable = Payable
 accounting-Issuer-name = { $name }
 accounting-Issuer-description = Issuer of invoices
 accounting-OpenItem-name = Open item due { $dueDate }
@@ -166,3 +172,15 @@ accounting-taxRates--label-reason = Reason
 accounting-taxRates--label-correction = Correction
 accounting-taxRates--label-replacedBy = Replaced by
 accounting-taxRates--label-_none = No value
+
+accounting-payables--label-_name = Payables
+accounting-payables--label-dueDate = Due
+accounting-payables--label-amount = Amount
+accounting-payables--label-openAmount = Open
+accounting-payables--label-status = Status
+accounting-payables--label-clearings = Clearings
+accounting-payables--label-date = Date
+accounting-payables--label-reversed = Reversed
+accounting-payables--label-kind = Kind
+accounting-payables--label-_none = No value
+accounting-payables--label-creditor = Supplier

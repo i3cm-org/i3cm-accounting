@@ -4,6 +4,7 @@ mod freeze;
 mod guard;
 mod invoice;
 mod items;
+mod payables;
 mod payments;
 mod reversal;
 mod rooms;
@@ -50,7 +51,7 @@ impl Fake {
         }
         Ok(view)
     }
-    /// Objects of a type; of the filter only a status, `openItems = true` and `_frozen = false` count.
+    /// Objects of a type; of the filter only a status, `openItems = true`, `payables = true` and `_frozen = false` count.
     /// `equals` compares own attributes and answers a plain array, as the kernel does.
     fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
         if let Some(eq) = filter_value["equals"].as_object() {
@@ -71,6 +72,7 @@ impl Fake {
             .into_iter()
             .find(|s| filter.contains(&format!("status = '{s}'")));
         let with_items = filter.contains("openItems = true");
+        let with_payables = filter.contains("payables = true");
         let unfrozen = filter.contains("_frozen = false");
         let payment = filter == "payment = true and active = true";
         let mut ids: Vec<&String> = self
@@ -83,6 +85,10 @@ impl Fake {
             })
             .filter(|(_, v)| {
                 !with_items || part(v, t).is_some_and(|p| p.get("openItems") == Some(&json!(true)))
+            })
+            .filter(|(_, v)| {
+                !with_payables
+                    || part(v, t).is_some_and(|p| p.get("payables") == Some(&json!(true)))
             })
             .filter(|(_, v)| !unfrozen || v["frozen"] != true)
             .filter(|(_, v)| {
@@ -158,7 +164,8 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 12] = [
+const LEDGER_READS: [&str; 13] = [
+    CREDITOR,
     TAX_RATE,
     PAYMENTS_BOOKED,
     ACCOUNT,

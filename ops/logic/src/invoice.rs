@@ -368,6 +368,14 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let it = part(&iview, OPEN_ITEM)
         .ok_or_else(|| not_readable("open item", &item))?
         .clone();
+    if crate::items::is_payable(&it) {
+        return Err(unprocessable(
+            "accounting.not_a_receivable",
+            "the open item is a payable; its invoice comes from the supplier",
+            "Pass an open item of a customer.",
+            json!({ "item": item }),
+        ));
+    }
     let (amount, currency) =
         parse_money(it.get("amount").unwrap_or(&Value::Null)).map_err(|reason| {
             error(

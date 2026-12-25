@@ -70,6 +70,8 @@ accounting-accounts--label-name = Name
 accounting-accounts--label-kind = Art
 accounting-accounts--label-active = Aktiv
 accounting-accounts--label-payment = Zahlungskonto
+accounting-accounts--label-openItems = Forderungen
+accounting-accounts--label-payables = Verbindlichkeiten
 accounting-accounts--label-_none = Ohne Wert
 
 accounting-mandates--label-_name = Mandate
@@ -82,6 +84,10 @@ accounting-drafts--label-finalizeAction = Festschreiben
 
 accounting-Debtor-name = Schuldner { $number }
 accounting-Debtor-description = Rechnungsdaten einer Person oder Firma
+accounting-Creditor-name = Lieferant { $number }
+accounting-Creditor-description = Lieferant in unseren Büchern
+accounting-OpenItem-direction-receivable = Forderung
+accounting-OpenItem-direction-payable = Verbindlichkeit
 accounting-Issuer-name = { $name }
 accounting-Issuer-description = Rechnungssteller
 accounting-OpenItem-name = Offener Posten fällig { $dueDate }
@@ -166,3 +172,15 @@ accounting-taxRates--label-reason = Grund
 accounting-taxRates--label-correction = Berichtigung
 accounting-taxRates--label-replacedBy = Ersetzt durch
 accounting-taxRates--label-_none = Ohne Wert
+
+accounting-payables--label-_name = Verbindlichkeiten
+accounting-payables--label-dueDate = Fällig
+accounting-payables--label-amount = Betrag
+accounting-payables--label-openAmount = Offen
+accounting-payables--label-status = Status
+accounting-payables--label-clearings = Ausgleiche
+accounting-payables--label-date = Datum
+accounting-payables--label-reversed = Storniert
+accounting-payables--label-kind = Art
+accounting-payables--label-_none = Ohne Wert
+accounting-payables--label-creditor = Lieferant

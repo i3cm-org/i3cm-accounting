@@ -34,6 +34,7 @@ pub const ACCOUNT: &str = "accounting:Account";
 pub const OPEN_ITEM: &str = "accounting:OpenItem";
 pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
+pub const CREDITOR: &str = "accounting:Creditor";
 pub const ISSUER: &str = "accounting:Issuer";
 pub const TAX_RATE: &str = "accounting:TaxRate";
 pub const PAYMENTS_BOOKED: &str = "accounting:PaymentsBooked";
@@ -272,6 +273,15 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
             json!({ "entry": entry }),
         ));
     }
+    if first_end(view, "debtor").is_some() && first_end(view, "creditor").is_some() {
+        return Err(error(
+            "accounting.two_parties",
+            422,
+            "the entry names a debtor and a creditor",
+            "Name the customer or the supplier; book two entries for both.",
+            json!({ "entry": entry }),
+        ));
+    }
     check_issuer(host, entry, view)?;
     let lines = amounts(host, entry, view)?;
     if lines.len() < 2 {
@@ -330,16 +340,16 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(json!({}))
 }
 
-/// Hook `before` on linking or unlinking an entry's fiscal year or debtor: a closed year takes no
-/// entry, gives none away and keeps the debtors of its entries, drafts included. An entry `ledger`
-/// cannot read takes and gives no debtor: its year is unknown.
+/// Hook `before` on linking or unlinking an entry's fiscal year, debtor or creditor: a closed year takes no
+/// entry, gives none away and keeps the parties of its entries, drafts included. An entry `ledger`
+/// cannot read takes and gives no party: its year is unknown.
 pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "guardYear")?;
     let (Some(entry), Some(other)) = (param(params, "id"), param(params, "other")) else {
         return Ok(json!({}));
     };
     let ledger = host.ledger()?;
-    let year = if param(params, "end") == Some("debtor") {
+    let year = if matches!(param(params, "end"), Some("debtor" | "creditor")) {
         let Ok(view) = ledger.get(entry) else {
             // a caller who cannot read the entry either gets the kernel's error
             host.get(entry)?;

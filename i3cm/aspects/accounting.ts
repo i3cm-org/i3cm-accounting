@@ -42,7 +42,7 @@ export const accounts = aspect("accounts", {
   entry: { type: "accounting:Account", groupBy: ["kind"] },
   icons: { "accounting:Account": "account.svg" },
   nodes: {
-    "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active", payment: "payment" } },
+    "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active", payment: "payment", openItems: "openItems", payables: "payables" } },
   },
 });
 
@@ -66,6 +66,21 @@ export const openItems = aspect("openItems", {
     "accounting:OpenItem": {
       attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status", reversed: "reversed" },
       tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount", kind: "kind" } } },
+    },
+  },
+});
+
+/** What we still owe, by month due. */
+export const payables = aspect("payables", {
+  entry: { type: "accounting:OpenItem", groupBy: ["dueDate.toString().substring(0, 7)"], where: "@unpaidPayables" },
+  icons: { "accounting:OpenItem": "open-item.svg", "accounting:Clearing": "clearing.svg" },
+  nodes: {
+    "accounting:OpenItem": {
+      attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status", reversed: "reversed" },
+      tabs: {
+        creditor: { path: "creditor" },
+        clearings: { path: "clearings", columns: { date: "date", amount: "amount", kind: "kind" } },
+      },
     },
   },
 });

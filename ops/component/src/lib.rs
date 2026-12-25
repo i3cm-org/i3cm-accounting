@@ -117,6 +117,7 @@ impl Guest for Accounting {
             "holdLine" => accounting_logic::items::hold_line(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
+            "checkAccount" => accounting_logic::items::check_account(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
             "guardTaxRate" => accounting_logic::tax::guard_tax_rate(&host, &params),
             "checkTaxRate" => accounting_logic::tax::check_tax_rate(&host, &params),
