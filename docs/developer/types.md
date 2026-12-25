@@ -12,7 +12,7 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:Account` | `number` (string, unique, indexed, searchable), `name` (string, indexed, searchable), `kind` (`asset`, `liability`, `equity`, `expense`, `revenue`; indexed), `active` (boolean, indexed), `openItems?` (boolean), `vatCategory?` (`S`, `Z`, `E`, `AE`, `G`, `O`), `vatRate?` (Decimal<5,2>, percent), `exemptionReason?` (string) | — |
 | `accounting:FiscalYear` | `year` (Int, unique, indexed), `startDate` (LocalDate), `endDate` (LocalDate), `status` (`open`, `closed`; indexed) | `room` → `base:Room` (`fiscalYear`, 0..1; required, linked by the module) |
 | `accounting:Desk` | `name` (string, indexed, searchable) | `clerk` → `base:Carrier` (`desks`), `room` → `base:Room` (`desk`, 0..1; required, linked by the module) |
-| `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `invoiceState?` (`pending`, `issued`; indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`), `reverses?` → `JournalEntry` (`reversedBy`, 0..1) |
+| `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `invoiceState?` (`pending`, `issued`; indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`), `reverses?` → `JournalEntry` (`reversedBy`, 0..1), `issuedBy?` → `base:Carrier` (`issuedEntries`) |
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `contactName?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
@@ -49,6 +49,9 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   empty), `serviceStart` and `serviceEnd` give the period of the service invoiced, and
   `debtor` says whom the entry invoices; its open items name the same debtor. `reverses` names the
   finalized entry this one takes back in full (see [operations.md](operations.md#reversing)).
+- `issuedBy` names who caused an entry that a module books with its own account; it is required at the
+  desk of such an account ([interfaces.md](interfaces.md#booking-with-the-account-of-a-module)). The module cannot check that the
+  name is right; the versions of the entry show who started the order.
 - `invoiceState` is for modules that prepare entries which need an invoice: `pending` keeps the entry a
   draft until an invoicing module sets number, dates and `issued` and finalizes it. Whoever may change
   the draft may also remove it and book without an invoice. Empty means the entry needs none.

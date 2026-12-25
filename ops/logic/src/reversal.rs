@@ -493,12 +493,7 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         None => open_year(host, date)?,
     };
     // where the entry was booked, not the room of its fiscal year
-    let own_room = view["placements"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|p| p["origin"] == "own")
-        .and_then(|p| p["room"].as_str());
+    let own_room = crate::own_room(&view);
     // who reads the entry but not its room, as the head of accounting, books in the main room
     let main = crate::rooms::module_room(host, crate::rooms::MAIN_ROOM)?;
     let room = param(params, "room").or(own_room).unwrap_or(&main);
@@ -512,6 +507,9 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
     ];
     if let Some(d) = first_end(&view, "debtor") {
         ops.push(json!({ "op": "link", "reference": "accounting:JournalEntry.debtor", "from": new, "to": d }));
+    }
+    if let Some(by) = param(params, "issuedBy") {
+        ops.push(json!({ "op": "link", "reference": "accounting:JournalEntry.issuedBy", "from": new, "to": by }));
     }
     for l in lines_of(host, id, &view)? {
         let r = crate::rooms::local_name("reversing", &l.id);

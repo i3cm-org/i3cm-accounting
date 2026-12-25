@@ -59,6 +59,10 @@ offer them, and you do not assign them by hand):
 - `accounting:advisor-base` at the room `accounting`, to every advisor with a mandate: reads the
   chart of accounts.
 
+`accounting:booking` is for modules that book: the profile of the other module's account includes it. It
+reads accounts, fiscal years, the issuer, debtors, open items and clearings and creates clearings; do not
+assign it to people.
+
 The module's own profiles, each for one of its own accounts:
 
 - `accounting:keeper`, for the account `system`. It reads accounts, fiscal years, desks, mandates,
@@ -69,7 +73,7 @@ The module's own profiles, each for one of its own accounts:
   runs the module's placement rules and its `activate` and `upgrade` hook as this account.
 - `accounting:ledger`, for the account `ledger`. It grants nothing: it reads accounts, fiscal years,
   entries, lines and clearings, creates clearings for reversing entries, may write lines (only to
-  hold them while they are cleared), reads debtors in the root room, reads, creates and writes open
+  hold them while they are cleared), reads desks and their rooms, reads debtors and carriers in the root room, reads, creates and writes open
   items, and freezes journal entries and lines.
 
 No other profile of the module carries `freeze`, `place` or `remove`; do not give them to people.
@@ -103,6 +107,8 @@ no profile by hand.
 - The head of accounting creates one desk (`accounting:Desk`) per clerk, with a name and the clerk's
   account as `clerk`. The module creates the desk's room and assigns `accounting:desk` there to the
   clerk, in the same order.
+- A module that books with its own account gets a desk in the same way, with the module's account as
+  `clerk`. Its entries name in `issuedBy` who caused them.
 - Changing the clerk of a desk moves the assignment to the new clerk; the drafts stay at the desk.
 - Deleting a desk ends the clerk's assignment. The room stays with its entries, and the head of
   accounting reaches them there.

@@ -248,6 +248,10 @@ its debtor. No data changes.
 - An entry can wait for its invoice: with `invoiceState` `pending` it stays a draft
   (`accounting.invoice_pending`) until an invoicing module sets `issued`
   ([decision 0026](docs/decisions/0026-an-entry-can-wait-for-its-invoice.md)).
+- Modules can book with their own account at a desk of their own: new profile `accounting:booking`. Such
+  entries name in `issuedBy` who caused them, or finalizing fails with `accounting.missing_issuer`; this
+  also holds for desks that already belong to such an account
+  ([decision 0027](docs/decisions/0027-modules-book-at-a-desk.md)).
 
 **Changes in 0.8.0.** No data changes.
 

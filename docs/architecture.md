@@ -111,7 +111,7 @@ checks do not depend on what the caller can see and nobody else can create or ch
   for the upgrade.
 - **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
   clearings and the operation `backfillOpenItems` act as it, and `clear` reads as it: it reads accounts, fiscal years,
-  entries, lines and clearings in the room `accounting` and debtors in the root room, creates and
+  entries, lines, clearings, desks and their rooms in the room `accounting` and debtors and carriers in the root room, creates and
   writes open items, creates the clearings of reversing entries, holds credit lines while they are
   cleared (the kernel asks for `write` on lines for that; the module writes none), and freezes finalized entries with
   their lines.
