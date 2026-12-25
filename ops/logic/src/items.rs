@@ -444,9 +444,13 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
             json!({}),
         ));
     };
-    host.get(item).map_err(|_| not_an_item(item))?;
-    host.get(line)
+    // reading an object answers as soon as one of its parts is readable, so ask for the part itself
+    let iview = host.get(item).map_err(|_| not_an_item(item))?;
+    part(&iview, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
+    let lview = host
+        .get(line)
         .map_err(|_| not_readable("credit line", line))?;
+    part(&lview, LINE).ok_or_else(|| not_readable("credit line", line))?;
     let sys = host.ledger()?;
     let sys = sys.as_ref();
     let (total, open, currency, _) = open_of(sys, item)?;

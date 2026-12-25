@@ -51,7 +51,8 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 - A `Debtor` holds the billing data of a person or a company that receives invoices. It requires
   `base:Person` or `base:Company` and is a part of that object itself, so the debtor is the person
   or the company. Because it has two possible hosts, a path, filter or grouping rule at `Debtor`
-  cannot name their attributes (`lastName` of the person, for example).
+  cannot name their attributes (`lastName` of the person, for example). The same holds for types of
+  other modules that require `Debtor`.
   `number` is the debtor's number at the issuer, e.g. a customer or member number;
   `name` is the name on invoices, if it is not the person's first and last name or the
   company's name (e.g. a household); `contactName` is the contact person at the debtor, for the
@@ -78,7 +79,7 @@ object matches, so deleting one leaves the filter and runs the hook. They are no
 or queries.
 
 Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person or company and stands
-behind the person's icon. The views name an icon per type (see [views.md](views.md)).
+behind its icon. The views name an icon per type (see [views.md](views.md)).
 
 Default views (`@defaultView`): how an object shows in the search and in mixed lists, with its icon,
 its name, a short description (`accounting-<Type>--view-description`) and the view it opens in.

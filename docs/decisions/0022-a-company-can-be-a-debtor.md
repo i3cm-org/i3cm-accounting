@@ -30,6 +30,8 @@ company's name typed into the debtor.
   it at a person need no change.
 - With two possible hosts, a path, filter or grouping rule at `accounting:Debtor` cannot name
   attributes of the host, such as `lastName`.
-- The debtor's `name` hides the company's `name` in such rules; the kernel's type check warns
-  (`name.shadows_host`). That is intended: the debtor's name is the one on invoices.
+- The kernel's type check warns that the debtor's `name` hides the company's (`name.shadows_host`).
+  With two possible hosts the warning has no effect: a rule at the debtor reads the debtor's own name.
+- `invoiceData` reads as the caller, so the name of the company or person needs read on it. The
+  module's profiles do not grant that; a debtor with a `name` of its own needs nothing more.
 - An object that is both a person and a company appears under the company's name.

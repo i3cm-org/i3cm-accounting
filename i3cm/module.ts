@@ -19,7 +19,7 @@ export const profiles: ProfileDef[] = [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */
     { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
-    /* debtors are parts of persons, which live in rooms of other modules; the head of accounting keeps them */
+    /* debtors are parts of persons and companies, which live in rooms of other modules; the head of accounting keeps them */
     { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
   /**
    * The clerk's rights at their desk, assigned by the module at the desk's room: entries and their

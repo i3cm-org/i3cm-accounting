@@ -248,7 +248,8 @@ its debtor. No data changes.
 - A debtor can be a company: `accounting:Debtor` attaches to a `base:Company` as well as to a
   `base:Person` ([decision 0022](docs/decisions/0022-a-company-can-be-a-debtor.md)). Without a `name` of
   its own, the debtor appears on invoices under the company's name. A path, filter or grouping rule at
-  `accounting:Debtor` can no longer name attributes of the person, such as `lastName`.
+  `accounting:Debtor` can no longer name attributes of the person, such as `lastName`;
+  the same holds for types of other modules that require `Debtor`.
 - New at the debtor: `contactName`, the contact person; `invoiceData` answers it as `buyer.contact`.
 - `clear` needs read only on the open item and the credit line; a clerk settles an open item with a
   payment of their own desk also when the invoice was booked elsewhere ([decision

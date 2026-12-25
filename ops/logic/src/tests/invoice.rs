@@ -79,6 +79,13 @@ fn a_company_as_debtor() {
     assert_eq!(d["buyer"]["name"], "Example Ltd");
     assert_eq!(d["buyer"]["number"], "C-7");
     assert_eq!(d["buyer"]["contact"], json!({ "name": "Erika Example" }));
+    // both a person and a company: the company's name
+    f.objects.get_mut("p").unwrap()["parts"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "type": PERSON, "attributes": { "lastName": "Example" } }));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["buyer"]["name"], "Example Ltd");
     // the name on the debtor wins, and a blank contact is none
     f.objects.insert(
         "p".into(),

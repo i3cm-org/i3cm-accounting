@@ -17,6 +17,8 @@ fn filter_after(filter: &Value) -> Option<String> {
 struct Fake {
     objects: HashMap<String, Value>,
     hidden: Vec<String>,
+    /// Parts (object, type) the caller cannot read, though they read the rest of the object.
+    hidden_parts: Vec<(String, String)>,
     /// Outside the rooms of the module: the account `ledger` cannot read them.
     outside: Vec<String>,
     may_write: bool,
@@ -30,10 +32,20 @@ impl Fake {
         if !as_system && self.hidden.iter().any(|h| h == id) {
             return Err(error("object.not_found", 404, "not found", "", json!({})));
         }
-        self.objects
+        let mut view = self
+            .objects
             .get(id)
             .cloned()
-            .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))
+            .ok_or_else(|| error("object.not_found", 404, "not found", "", json!({})))?;
+        if !as_system && let Some(parts) = view["parts"].as_array_mut() {
+            parts.retain(|p| {
+                !self
+                    .hidden_parts
+                    .iter()
+                    .any(|(o, t)| o == id && p["type"] == t.as_str())
+            });
+        }
+        Ok(view)
     }
     /// Objects of a type; of the filter only a status, `openItems = true` and `_frozen = false` count.
     /// `equals` compares own attributes and answers a plain array, as the kernel does.

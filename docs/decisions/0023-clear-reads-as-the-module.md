@@ -26,6 +26,11 @@ a fee run or at another desk, although they may read every open item and create 
 ## Consequences
 
 - Clerks settle open items with payments of their own desk, wherever the invoice was booked.
-- An error can tell a caller that the line behind an open item they read lies on another account, is
-  not finalized or has another currency. It never carries data of the entry behind the item.
+- The caller must read the open item and the line themselves, not only a part another module attached
+  to the same object.
+- An error can tell a caller that the line behind an open item they read lies on another account, or
+  that the entry of the credit line is not finalized. It never carries data of the entry behind the
+  item.
+- A caller who reads the line but no clearings can learn how much of the line is used, from the
+  default amount and from `accounting.line_exhausted`.
 - The number of clearings at an item, used for local names, no longer depends on what the caller reads.

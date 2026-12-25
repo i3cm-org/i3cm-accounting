@@ -172,7 +172,8 @@ The line must fit the open item: a credit line, on the account of the item's deb
 line, of a finalized entry, in the currency of the item. The caller needs read on the open item and
 on the credit line, and `create` on `accounting:Clearing`; the clearing is made with the
 caller's rights. What else the check needs (the line and entry behind the open item, the entry of
-the credit line, the other clearings) the operation reads as the module's account `ledger`. So a
+the credit line, the other clearings) the operation reads as the module's account `ledger`; the
+default amount and `accounting.line_exhausted` therefore count clearings the caller cannot read. So a
 clerk settles an open item with a payment booked at their own desk, wherever the invoice was
 booked ([decision 0023](../decisions/0023-clear-reads-as-the-module.md)). The answer names only the
 clearing, its amount and the open item.
@@ -320,7 +321,7 @@ parameters they answer `accounting.hook_only` (400).
 
 The hooks and `backfillOpenItems` act as one of the module's two accounts. `ledger` grants nothing:
 `checkEntry`, `seal`, `openItems`, `syncItem`, `checkClearing`, `checkItem` and `backfillOpenItems`
-act as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
+act as it, and `clear` reads as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
 kernel runs `upgrade` and the placement rules as it. The kernel's type check warns about the three
 hooks with `operation.grants_without_human`, since an operation acting as an account that may grant
 should be started only by a person (`humanOnly`). An operation for hooks cannot be `humanOnly`;
