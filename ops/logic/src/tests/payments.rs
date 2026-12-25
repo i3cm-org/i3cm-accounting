@@ -135,7 +135,7 @@ fn an_account_the_caller_cannot_read_leaves_no_day() {
 fn an_account_stops_being_a_payment_account() {
     let mut f = accounts();
     booked(&mut f, "rev", "2026-12-20");
-    let hook = |k: &str| json!({ "phase": "transaction", "changed": [{ "id": "rev", "kinds": [k], "attached": [PAYMENTS_BOOKED] }] });
+    let hook = |k: &str| json!({ "phase": "transaction", "changed": [{ "id": "rev", "kinds": [k], "attached": if k == "attach" { json!([PAYMENTS_BOOKED]) } else { json!([]) } }] });
     check_payments(&f, &hook("update")).unwrap();
     check_payments(&f, &hook("attach")).unwrap_err();
     // a type of another module attached to the account is none of this hook's business
