@@ -642,3 +642,25 @@ fn reverse_keeps_the_vat_of_the_lines() {
     );
     assert!(lines[0].get("taxCategory").is_none());
 }
+
+#[test]
+fn an_entry_has_one_finalized_reversal() {
+    let mut f = paid();
+    reversing(&mut f, "s", "inv", &INVOICE);
+    add_clearing(&mut f, "c2", "s1", "69.00", Some("reversal"));
+    f.objects.insert(
+        "other".into(),
+        obj(
+            ENTRY,
+            json!({ "status": "draft" }),
+            json!({ "reverses": ["inv"] }),
+        ),
+    );
+    f.objects.get_mut("inv").unwrap()["references"]["reversedBy"] = json!(["other", "s"]);
+    check(&f, "s").unwrap();
+    f.objects.get_mut("other").unwrap()["parts"][0]["attributes"]["status"] = json!("finalized");
+    assert_eq!(
+        error_id(&check(&f, "s").unwrap_err()),
+        "accounting.already_reversed"
+    );
+}

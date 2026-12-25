@@ -29,6 +29,16 @@ fn bad_reversal(reason: &str, params: Value) -> String {
     )
 }
 
+fn already_reversed(id: &str) -> String {
+    error(
+        "accounting.already_reversed",
+        409,
+        "another entry, perhaps still a draft, already reverses this one",
+        "Finalize or delete that draft; a finalized reversal stays.",
+        json!({ "id": id }),
+    )
+}
+
 /// One line of an entry.
 struct Line {
     id: String,
@@ -370,6 +380,12 @@ pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), Str
     let Some((old, oview)) = original(sys, view)? else {
         return Ok(());
     };
+    // the kernel counts `reversedBy` as well; two reversals would leave the customer a credit twice
+    for other in end_of(sys, &oview, &old, "reversedBy")? {
+        if other != entry && part(&sys.get(&other)?, ENTRY).is_some_and(is_finalized) {
+            return Err(already_reversed(&old));
+        }
+    }
     let unsettled = || {
         bad_reversal(
             "what the reversed entry left behind is not settled; name the entry to reverse before finalizing",
@@ -486,13 +502,7 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         ));
     }
     if first_end(&view, "reversedBy").is_some() {
-        return Err(error(
-            "accounting.already_reversed",
-            409,
-            "another entry, perhaps still a draft, already reverses this one",
-            "Finalize or delete that draft; a finalized reversal stays.",
-            json!({ "id": id }),
-        ));
+        return Err(already_reversed(id));
     }
     let year = match param(params, "fiscalYear") {
         Some(y) => y.to_string(),
