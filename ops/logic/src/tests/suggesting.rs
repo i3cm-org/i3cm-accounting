@@ -108,3 +108,42 @@ fn a_search_names_something_to_look_for() {
         );
     }
 }
+
+/// More entries with the number than may be read, none of them with an open item.
+#[test]
+fn a_number_many_entries_have_is_not_read_without_end() {
+    let mut f = two();
+    for n in 0..350 {
+        let mut e = f.objects["pay"].clone();
+        e["parts"][0]["attributes"]["documentNumber"] = json!("2026");
+        f.objects.insert(format!("e{n:03}"), e);
+    }
+    let q = json!({ "text": "RE 2026-17 vom 1. 12. 2026", "direction": "payable" });
+    let out = suggest(&f, &q).unwrap();
+    assert_eq!(
+        (&out["more"], out["items"].as_array().unwrap().len()),
+        (&json!(true), 1)
+    );
+    // a day alone is no document number
+    let out = suggest(
+        &f,
+        &json!({ "text": "re 2026-17, 12", "direction": "payable" }),
+    )
+    .unwrap();
+    assert_eq!(
+        (&out["more"], out["items"].as_array().unwrap().len()),
+        (&json!(false), 1)
+    );
+}
+
+#[test]
+fn nothing_is_looked_up_for_who_reads_no_open_item() {
+    let mut f = two();
+    f.hidden = vec!["oi".into(), "other".into()];
+    f.queries.borrow_mut().clear();
+    assert_eq!(
+        suggest(&f, &json!({ "text": "RE 2026-17" })).unwrap()["items"],
+        json!([])
+    );
+    assert_eq!(*f.queries.borrow(), [OPEN_ITEM]);
+}

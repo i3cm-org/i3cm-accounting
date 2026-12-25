@@ -280,15 +280,16 @@ Whoever reads open items may call it, and gets only items they read.
 
 | Parameter | Finds | Name in `by` |
 |---|---|---|
-| `text` | items whose entry has a document number that stands in the text, exactly as written there or broken by a space; up to three words in a row | `documentNumber` |
+| `text` | items whose entry has a document number that stands in the text as written there, in capitals, or broken by a space; up to three words in a row. The number has a digit, and at least four characters if it is digits alone | `documentNumber` |
 | `iban` | the items of the debtor (or creditor) with this `iban` | `iban` |
-| `amount` `{ "amount", "currency" }` | items of which exactly this much is open | `amount` |
+| `amount` `{ "amount", "currency" }` | items of which exactly this much is open; items made before 0.13.0 only if their line has at most two decimal places | `amount` |
 
 `direction` is `receivable` (default, money coming in) or `payable`. The answer is `{ "items": [{ "item",
 "openAmount", "dueDate", "by" }], "more" }`: a document number weighs more than a bank account, and that more than the
 amount; the earliest due first among equals. `limit` is 20, at most 100. With `more` there are others, or
 too many to look at. An amount many owe, such as a yearly fee, says little on its own. At most 60 texts are looked up as
-document numbers, and at most 200 items for each way to find them.
+document numbers, 300 entries and lines read for them, the latest 200 items of a debtor taken, and 300 items read, the
+likeliest first.
 
 Wrong parameters are refused with `accounting.bad_search` (400).
 
