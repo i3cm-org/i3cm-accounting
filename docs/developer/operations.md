@@ -230,6 +230,45 @@ the operation:
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
 
+## Booking a payment
+
+`POST /v1/modules/accounting/ops/bookPayment` books a payment received or made as one finalized entry and clears the open
+items it pays, all or nothing, with the caller's rights: those of booking at a desk and of clearing.
+
+| Parameter | |
+|---|---|
+| `account`, `date`, `documentNumber` | the payment account (marked with `payment`), the day of the payment, the number of the bank statement |
+| `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }`, all receivables or all payables of one currency; without `amount` all that is open less the discount |
+| `instruction` | instead of `items`: the key of an instruction, with `amount` and `discount` for its item; the instruction goes, also if only a part is paid |
+| `amount` | what the bank booked; may exceed the items, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` it is the amount for the item |
+| `key` | the reference of the bank, unique per payment account (see below) |
+| `discountAccount`, `taxAccounts` | where discounts are booked, and the VAT accounts they lower |
+| `text`, `room`, `fiscalYear`, `issuedBy` | as for any entry; without `room` the caller's only desk, else the room `accounting` |
+
+The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "amount", "discount", "openAmount" }] }`.
+
+- **Discount:** `true` takes the best discount of the item that still holds on `date`, in proportion if a part is settled
+  already; an amount takes that amount, whatever the terms say. It gets a line of its own and a clearing of the kind
+  `discount`. On each of `taxAccounts` the entry of the invoice booked, the discount lowers the VAT by
+  its share, rounded to cents; the rest goes to `discountAccount`. Without `taxAccounts` no VAT is
+  corrected. Which accounts are right is for the tenant's tax advice to say.
+- **Once only:** `key` is kept as `paymentKey` (`<account>:<key>`) on the entry. If the key was booked before, the answer is
+  `{ "payment", "existing": true }` and nothing is booked. Two orders at the same moment: one gets
+  `value.not_unique` or `value.reserved` (409); repeat it, and it finds the payment. A reversed payment keeps its key.
+- **Reversing:** `reverse` on the payment opens its items again, discount included. An invoice paid with a discount is
+  reversed only after its payment (`accounting.discount_taken`); then book the payment again without it.
+- A block does not stop the booking of a payment that happened.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.bad_payment` | 422 | the account, the amounts or the items do not fit together |
+| `accounting.overcleared` | 409 | an item is to be settled by more than is open |
+| `accounting.no_discount` | 422 | `discount: true`, but no discount holds on this day |
+| `accounting.payment_key_used` | 409 | the key belongs to a payment with another amount, or to a reversed one (`params.payment`) |
+| `accounting.not_instructed` | 409 | no payment is instructed with the key |
+| `accounting.not_allowed` | 422 | the caller may not book in the room |
+| `accounting.discount_taken` | 409 | on reversing an invoice paid with a discount (`params.payment`) |
+
 ## Reversing
 
 `POST /v1/modules/accounting/ops/reverse` with `{ "id": "<finalized entry>", "postingDate": "<date>",
@@ -362,7 +401,7 @@ payments could no longer clear them. Use a second account.
 finalizes it: a module that books for people takes it off with its own account. So whoever stops an invoice
 somebody else drafted uses `blockPayment` after finalizing; `paymentBlock` would give the block to the author of the draft. `discounts` on the entry lists the cash discounts as
 `{ "until": "<day>", "amount": "<decimal>" }`, amounts to deduct; the item takes them over. The module
-does not deduct them itself.
+does not deduct them itself; `bookPayment` does with `discount: true`.
 
 | Operation | Who | Does |
 |---|---|---|

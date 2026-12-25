@@ -5,7 +5,7 @@ accounts, fiscal years, desks, journal entries with their lines, tax advisors' m
 clearings, and the data of e-invoices for open items. Its code runs inside the kernel as a
 WebAssembly component.
 
-This documentation describes version 0.11.0. This version needs kernel 0.13.0 or later (also its
+This documentation describes version 0.12.0. This version needs kernel 0.13.0 or later (also its
 pre-releases): it uses hooks of phase `transaction`,
 assignments as objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles,
 rights without a room in profiles, pages per level, the module configuration type

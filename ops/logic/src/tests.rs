@@ -1,5 +1,6 @@
 use super::*;
 
+mod booking;
 mod freeze;
 mod guard;
 mod invoice;

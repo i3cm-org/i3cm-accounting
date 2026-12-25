@@ -349,7 +349,12 @@ pub fn open_of(r: &dyn Host, item: &str) -> Result<(i128, i128, String, &'static
 }
 
 /// What the clearings between one open item and one credit line settle together.
-fn pair_net(r: &dyn Host, item: &str, line: &str, currency: &str) -> Result<i128, String> {
+pub(crate) fn pair_net(
+    r: &dyn Host,
+    item: &str,
+    line: &str,
+    currency: &str,
+) -> Result<i128, String> {
     let view = r.get(item).map_err(|_| not_an_item(item))?;
     let mut net = 0i128;
     for c in end_of(r, &view, item, "clearings")? {

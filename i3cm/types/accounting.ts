@@ -83,6 +83,8 @@ export class JournalEntry {
   paymentBlock?: string;
   /** Cash discounts of the supplier: paid until the day (`YYYY-MM-DD`), the amount may be deducted. */
   discounts?: Struct<{ until: string; amount: string }>[];
+  /** Of a payment: its key, so that it is not booked twice; `bookPayment` puts the account in front. */
+  @unique @indexed paymentKey?: string;
   /** Who caused the entry, when a module books it with its own account at a desk of its own. */
   issuedBy?: Ref<Carrier, "issuedEntries">;
   /** The finalized entry this one takes back, in full; an entry is reversed at most once. */
@@ -220,8 +222,8 @@ export class OpenItem {
 export class Clearing {
   amount!: Money;
   @indexed date?: LocalDate;
-  /** `reversal`: made by the module for a reversing entry; empty for payments and credits. */
-  @indexed kind?: Enum<"reversal">;
+  /** `reversal`: made by the module for a reversing entry; `discount`: a cash discount; empty for payments and credits. */
+  @indexed kind?: Enum<"reversal" | "discount">;
   item!: Ref<OpenItem, "clearings">;
   by!: Ref<JournalLine, "clearings">;
 }

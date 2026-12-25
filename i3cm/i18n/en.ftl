@@ -116,6 +116,7 @@ accounting-openItems--label-date = Date
 accounting-openItems--label-reversed = Reversed
 accounting-openItems--label-kind = Kind
 accounting-Clearing-kind-reversal = Reversal
+accounting-Clearing-kind-discount = Cash discount
 accounting-openItems--label-_none = No value
 
 accounting-desks--label-_name = Desks
