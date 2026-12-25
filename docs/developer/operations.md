@@ -98,7 +98,7 @@ was only frozen is checked for its status alone (see above):
 | `accounting.year_closed` | 409 | the entry's fiscal year is `closed`; this holds for drafts too |
 | `accounting.not_checkable` | 409 | the account `ledger` cannot read the entry (`params.id`) |
 | `accounting.invoice_pending` | 409 | a finalized entry still waits for its invoice (`invoiceState` is `pending`) |
-| `accounting.missing_issuer` | 422 | a finalized entry was booked at the desk of a module's account (`base:AgentAccount`) and does not name in `issuedBy` who caused it |
+| `accounting.missing_issuer` | 422 | a finalized entry was booked at the desk of a module's account (`base:AgentAccount`, `base:DroneAccount`) and does not name in `issuedBy` who caused it |
 | `accounting.unbalanced` | 422 | a finalized entry has fewer than two lines, or debit and credit differ in a currency; `params.difference` gives debit minus credit per currency |
 | `accounting.bad_line` | 422 | a line of a finalized entry has no side (`debit` or `credit`), no amount or no currency, or its amount is not a plain decimal number (e.g. `abc`, `1e3`), has more than 12 decimal places or more than 24 integer digits; `params.reason` says which |
 

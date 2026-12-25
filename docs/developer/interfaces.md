@@ -42,7 +42,7 @@ A module can book with its own account, so that whoever issues an invoice there 
    `issuedBy` finalizing fails with `accounting.missing_issuer`.
 
 The account reads and changes the entries of its own desk and no others; it reads every open item, and
-clears them with its own entries. Modules that book with rights of their own, without a desk, work as before.
+clears them with its own entries. Drafts that wait for their invoice at other desks are out of its reach. Modules that book with rights of their own, without a desk, work as before.
 
 Type names, attribute names, reference ends, filter, profile and operation names, error ids and the
 answer of `invoiceData` are what other modules use. Until version 1.0 they may still change.

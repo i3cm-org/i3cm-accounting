@@ -108,7 +108,8 @@ no profile by hand.
   account as `clerk`. The module creates the desk's room and assigns `accounting:desk` there to the
   clerk, in the same order.
 - A module that books with its own account gets a desk in the same way, with the module's account as
-  `clerk`. Its entries name in `issuedBy` who caused them.
+  `clerk`. Its entries name in `issuedBy` who caused them. An account named there, and its person,
+  cannot be deleted once the entry is finalized (`object.frozen`); deactivate the account instead.
 - Changing the clerk of a desk moves the assignment to the new clerk; the drafts stay at the desk.
 - Deleting a desk ends the clerk's assignment. The room stays with its entries, and the head of
   accounting reaches them there.

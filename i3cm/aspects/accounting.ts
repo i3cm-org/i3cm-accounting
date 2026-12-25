@@ -13,7 +13,7 @@ const entryIcons = {
 const entryNode = {
   attributes: { documentNumber: "documentNumber", documentDate: "documentDate", postingDate: "postingDate",
     text: "text", status: "status", invoiceState: "invoiceState", lineCount: "lines.count()" },
-  tabs: { lines: { path: "lines", columns: { side: "side", amount: "amount" } } },
+  tabs: { lines: { path: "lines", columns: { side: "side", amount: "amount" } }, issuedBy: { path: "issuedBy" } },
   files: { "{_content.filename}": "_content" },
 };
 

@@ -42,6 +42,7 @@ accounting-journal--label-text = Text
 accounting-journal--label-invoiceState = Rechnung
 accounting-journal--label-lineCount = Zeilen
 accounting-journal--label-lines = Zeilen
+accounting-journal--label-issuedBy = Ausgelöst von
 accounting-journal--label-side = Seite
 accounting-journal--label-amount = Betrag
 
@@ -54,6 +55,7 @@ accounting-drafts--label-status = Status
 accounting-drafts--label-invoiceState = Rechnung
 accounting-drafts--label-lineCount = Zeilen
 accounting-drafts--label-lines = Zeilen
+accounting-drafts--label-issuedBy = Ausgelöst von
 accounting-drafts--label-side = Seite
 accounting-drafts--label-amount = Betrag
 accounting-drafts--label-_none = Ohne Wert

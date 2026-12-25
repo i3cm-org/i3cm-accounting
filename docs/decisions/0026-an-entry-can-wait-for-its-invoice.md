@@ -25,4 +25,7 @@ they are booked. Any draft could be finalized directly, and the invoice was then
 ## Consequences
 
 - Existing entries have no value and behave as before.
+- Whoever issues needs write on the draft. A module that books at a desk of its own reaches only the drafts there
+  ([0027](0027-modules-book-at-a-desk.md)): it issues what it prepared itself. To issue drafts another module or a
+  clerk prepared, it needs rights at their desks as well, or prepares the entries itself from their data.
 - The value is frozen with the entry. The module does not check that an `issued` entry has an invoice.

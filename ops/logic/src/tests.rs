@@ -468,6 +468,7 @@ fn a_module_that_books_names_who_caused_the_entry() {
     };
     let e = with("finalized", "base:AgentAccount", false).unwrap_err();
     assert_eq!(error_id(&e), "accounting.missing_issuer");
+    with("finalized", "base:DroneAccount", false).unwrap_err();
     with("draft", "base:AgentAccount", false).unwrap();
     with("finalized", "base:AgentAccount", true).unwrap();
     with("finalized", "base:PersonAccount", false).unwrap();
