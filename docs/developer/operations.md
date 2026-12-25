@@ -304,9 +304,9 @@ change (`guardTaxRate`):
 | `accounting.bad_date` | 400 | `date` is not a day as `YYYY-MM-DD` |
 | `accounting.bad_tax_class` | 422 | unknown class, or the reason does not fit it |
 | `accounting.no_tax_rate` | 404 | no row is in force on the day |
-| `accounting.tax_rate_ambiguous` | 409 | two rows start on the same day; possible if they were created at the same moment |
+| `accounting.tax_rate_ambiguous` | 409 | two rows start on the same day; possible if they were created at the same moment. Before that day delete one; after it replace one with a row for the next day |
 | `accounting.bad_tax_rate` | 422 | category and rate of a row do not fit its class |
-| `accounting.tax_rate_exists` | 409 | another row of the class and reason starts on the same day (`params.other`) |
+| `accounting.tax_rate_exists` | 409 | another row of the class and reason starts on the same day (`params.other`), also if deleting a row brings the one it replaced back beside it |
 | `accounting.tax_rate_in_force` | 409 | a row is changed, deleted, or made to replace another after its first day, or changed or deleted after it replaced one in force |
 | `accounting.no_correction` | 422 | a row replaces another without saying why |
 
@@ -325,7 +325,9 @@ is so, per payment account (an `Account` with `payment`):
   It reads with the caller's rights (`accounting:reader`) and does not judge how old the day may be.
 
 "Today" is the day in the tenant's time zone. The versions of the account show who confirmed. The hook
-`checkPayments` applies the same rules to direct writes.
+`checkPayments` refuses a day to come in direct writes too, and attaching a day to an account without
+`payment`. An account that is hidden, or lies outside the rooms of the module, is not counted: the module does
+not see it.
 
 | Error | Status | When |
 |---|---|---|

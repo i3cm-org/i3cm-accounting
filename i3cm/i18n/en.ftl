@@ -147,9 +147,16 @@ accounting-payments--label-_name = Payments
 accounting-payments--label-number = Number
 accounting-payments--label-name = Name
 accounting-payments--label-active = Active
-accounting-payments--label-through = Booked through
 accounting-payments--label-confirmPaymentsAction = All payments are booked up to today
 accounting-payments--label-_none = No value
+
+accounting-paymentDays--label-_name = Payments booked through
+accounting-paymentDays--label-number = Number
+accounting-paymentDays--label-name = Name
+accounting-paymentDays--label-active = Active
+accounting-paymentDays--label-through = Booked through
+accounting-paymentDays--label-confirmPaymentsAction = All payments are booked up to today
+accounting-paymentDays--label-_none = No value
 
 accounting-taxRates--label-_name = Tax rates
 accounting-taxRates--label-validFrom = Valid from

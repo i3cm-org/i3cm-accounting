@@ -7,7 +7,8 @@ Source: `i3cm/aspects/accounting.ts` and `i3cm/ui/accounting.html`. Labels are i
 | `journal` ("Journal") | fiscal years with year, status and number of entries; below each its entries in a folder |
 | `drafts` ("Drafts") | entries matching `@draft`, grouped by month of posting |
 | `accounts` ("Chart of accounts") | accounts grouped by kind, with number, name, kind, active flag and whether it is a payment account |
-| `payments` ("Payments") | payment accounts with the day up to which payments are booked, and the button that sets it to today for all of them |
+| `payments` ("Payments") | payment accounts, and the button that says all payments are booked up to today |
+| `paymentDays` ("Payments booked through") | the day of each payment account that has one, with the same button |
 | `taxRates` ("Tax rates") | tax rates by class, with the row that replaced them |
 | `mandates` ("Mandates") | mandates with start and end date; advisor and fiscal years in tabs |
 | `openItems` ("Open items") | open items matching `@unpaid`, grouped by month due, with due date, amount, open amount and status; their clearings (date, amount) in a tab |
@@ -53,7 +54,7 @@ them and puts them into the package under `ui/accounting/icons/`).
 | `journal` | `FiscalYear` `fiscal-year.svg`, `JournalEntry` `journal-entry.svg`, `JournalLine` `journal-line.svg` |
 | `drafts` | `JournalEntry`, `JournalLine` as in `journal` |
 | `accounts` | `Account` `account.svg` |
-| `payments` | `Account` `account.svg` |
+| `payments`, `paymentDays` | `Account` and its `PaymentsBooked` `account.svg` |
 | `taxRates` | `TaxRate` `tax-rate.svg` |
 | `mandates` | `Mandate` `mandate.svg`, `FiscalYear` `fiscal-year.svg` |
 | `openItems` | `OpenItem` `open-item.svg`, `Clearing` `clearing.svg` |

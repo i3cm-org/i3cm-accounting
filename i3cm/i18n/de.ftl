@@ -147,9 +147,16 @@ accounting-payments--label-_name = Zahlungen
 accounting-payments--label-number = Nummer
 accounting-payments--label-name = Name
 accounting-payments--label-active = Aktiv
-accounting-payments--label-through = Verbucht bis
 accounting-payments--label-confirmPaymentsAction = Alle Zahlungen sind bis heute verbucht
 accounting-payments--label-_none = Ohne Wert
+
+accounting-paymentDays--label-_name = Zahlungen verbucht bis
+accounting-paymentDays--label-number = Nummer
+accounting-paymentDays--label-name = Name
+accounting-paymentDays--label-active = Aktiv
+accounting-paymentDays--label-through = Verbucht bis
+accounting-paymentDays--label-confirmPaymentsAction = Alle Zahlungen sind bis heute verbucht
+accounting-paymentDays--label-_none = Ohne Wert
 
 accounting-taxRates--label-_name = Steuersätze
 accounting-taxRates--label-validFrom = Gültig ab

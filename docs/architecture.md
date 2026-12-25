@@ -6,7 +6,7 @@
 |---|---|---|
 | Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own accounts, placement rules, named filters, operations, hooks, pages |
 | Types | `i3cm/types/accounting.ts` | with their default views and icon weights: accounts, fiscal years, desks, journal entries and lines, mandates, debtors, the issuer, open items, clearings, tax rates, payments booked |
-| Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `desks`, `payments`, `taxRates`, each with the icons of the types it shows |
+| Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `desks`, `payments`, `paymentDays`, `taxRates`, each with the icons of the types it shows |
 | Texts | `i3cm/i18n/{de,en}.ftl` | labels in German and English (error texts come from the code) |
 | UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize"; the pages `access` and `setup` |
 | Icons | `i3cm/ui/icons/` | one SVG per type |

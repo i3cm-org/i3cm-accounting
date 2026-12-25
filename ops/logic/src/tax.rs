@@ -106,7 +106,48 @@ pub fn guard_tax_rate(host: &dyn Host, params: &Value) -> Result<Value, String> 
             None => break,
         }
     }
+    if param(params, "on") == Some("delete") {
+        check_comes_back(ledger.as_ref(), id)?;
+    }
     Ok(json!({}))
+}
+
+/// Deleting a row lets the one it replaced count again: not beside another of the same day.
+fn check_comes_back(ledger: &dyn Host, id: &str) -> Result<(), String> {
+    let Some(old) = first_end(&ledger.get(id)?, "replaces") else {
+        return Ok(());
+    };
+    let view = ledger.get(&old)?;
+    let Some(r) = part(&view, TAX_RATE) else {
+        return Ok(());
+    };
+    match other_of_day(ledger, &old, r)?.filter(|other| other != id) {
+        Some(other) => Err(exists(&old, &other, text(r, "validFrom"))),
+        None => Ok(()),
+    }
+}
+
+/// Another row that counts for the class, reason and first day of `r`.
+fn other_of_day(
+    ledger: &dyn Host,
+    id: &str,
+    r: &Map<String, Value>,
+) -> Result<Option<String>, String> {
+    let rows = rows(ledger, kind(r))?;
+    Ok(rows
+        .into_iter()
+        .find(|(o, other)| o != id && text(other, "validFrom") == text(r, "validFrom"))
+        .map(|(o, _)| o))
+}
+
+fn exists(id: &str, other: &str, from: &str) -> String {
+    error(
+        "accounting.tax_rate_exists",
+        409,
+        "there is already a tax rate for this class, reason and day",
+        "Change the other one, or replace it by naming it in `replaces`.",
+        json!({ "id": id, "other": other, "validFrom": from }),
+    )
 }
 
 /// Transaction hook on tax rates, on the end state: class, reason, category and rate fit, at most one
@@ -163,17 +204,9 @@ pub fn check_tax_rate(host: &dyn Host, params: &Value) -> Result<Value, String> 
             }
         }
         if first_end(&view, "replacedBy").is_none()
-            && let Some((other, _)) = rows(ledger, (class, reason))?
-                .iter()
-                .find(|(o, r)| o != id && text(r, "validFrom") == from)
+            && let Some(other) = other_of_day(ledger, id, r)?
         {
-            return Err(error(
-                "accounting.tax_rate_exists",
-                409,
-                "there is already a tax rate for this class, reason and day",
-                "Change the other one, or replace it by naming it in `replaces`.",
-                json!({ "id": id, "other": other, "validFrom": from }),
-            ));
+            return Err(exists(id, &other, from));
         }
     }
     Ok(json!({}))
@@ -226,7 +259,7 @@ pub fn tax_rate(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "accounting.tax_rate_ambiguous",
             409,
             "two tax rates start on the same day",
-            "The head of accounting replaces one of them.",
+            "The head of accounting deletes one of them before that day, or replaces one with a tax rate that starts the day after.",
             what,
         )),
     }

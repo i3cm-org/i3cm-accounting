@@ -26,6 +26,11 @@
     <base-action op="accounting/confirmPayments" params='{}'><span data-label="confirmPaymentsAction">All payments are booked up to today</span></base-action>
   </div>
 </template>
+<template data-aspect="paymentDays" data-type="accounting:PaymentsBooked">
+  <div class="accounting-account">
+    <base-action op="accounting/confirmPayments" params='{}'><span data-label="confirmPaymentsAction">All payments are booked up to today</span></base-action>
+  </div>
+</template>
 <template data-page="accounting" data-name="access" data-title="Mandates and desks" data-title-key="accounting-page-access">
   <!-- TODO: show the views `mandates` and `desks` inside the page once the frame offers a way to
        embed a view in a page; until then the page points to them. -->

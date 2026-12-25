@@ -118,5 +118,5 @@ Only types with a default view are found by the search.
 | `Clearing` | `clearing.svg` | none: no view starts at clearings |
 | `TaxRate` | `tax-rate.svg` | `taxRates` |
 
-`Debtor`, `Issuer` and `PaymentsBooked` have no default view, since no view of the module shows them; they are not
+`Debtor`, `Issuer` and `PaymentsBooked` have no default view of their own; they are not
 found by the search unless the caller asks for all types.

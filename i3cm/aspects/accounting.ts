@@ -88,7 +88,16 @@ export const payments = aspect("payments", {
   icons: { "accounting:Account": "account.svg" },
   nodes: {
     "accounting:Account": { attributes: { number: "number", name: "name", active: "active" } },
-    "accounting:PaymentsBooked": { attributes: { through: "through" } },
+  },
+});
+
+/** Up to which day the payments of each payment account are booked. An account nobody confirmed yet is missing here;
+ *  it is in `payments`. The day is a type of its own, which a view of accounts cannot show. */
+export const paymentDays = aspect("paymentDays", {
+  entry: { type: "accounting:PaymentsBooked", where: "payment = true" },
+  icons: { "accounting:PaymentsBooked": "account.svg", "accounting:Account": "account.svg" },
+  nodes: {
+    "accounting:PaymentsBooked": { attributes: { number: "number", name: "name", through: "through", active: "active" } },
   },
 });
 

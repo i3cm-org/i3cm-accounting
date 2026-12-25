@@ -277,3 +277,24 @@ fn a_coming_row_that_replaced_one_in_force_is_fixed_at_once() {
         );
     }
 }
+
+#[test]
+fn a_replaced_row_does_not_come_back_beside_another() {
+    let mut f = rates();
+    f.objects.insert(
+        "v".into(),
+        row("standard", Value::Null, "21", "S", "2027-02-01"),
+    );
+    link(&mut f, "v", "s27", "wrong day");
+    let delete =
+        |f: &Fake| guard_tax_rate(f, &json!({ "phase": "before", "on": "delete", "id": "v" }));
+    delete(&f).unwrap();
+    f.objects.insert(
+        "x".into(),
+        row("standard", Value::Null, "20", "S", "2027-01-01"),
+    );
+    assert_eq!(
+        error_id(&delete(&f).unwrap_err()),
+        "accounting.tax_rate_exists"
+    );
+}
