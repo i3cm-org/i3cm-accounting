@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 use crate::cached::Cached;
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
-    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, changed, end_of, error, first_end,
-    is_finalized, param, part,
+    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, PAYMENT_INSTRUCTED, changed, end_of, error,
+    first_end, is_finalized, param, part,
 };
 
 pub(crate) fn bad_clearing(reason: &str, params: Value) -> String {
@@ -101,9 +101,14 @@ pub(crate) fn is_payable(item: &Map<String, Value>) -> bool {
     item.get("direction").and_then(Value::as_str) == Some("payable")
 }
 
-/// The open items a finalized entry is missing on one of `accounts`, created as the carrier. Returns
-/// how many.
-fn open_items_for(sys: &dyn Host, entry: &str, accounts: &ItemAccounts) -> Result<usize, String> {
+/// The open items a finalized entry is missing on one of `accounts`, created as the carrier. A
+/// payment block of the entry belongs to `by`, who finalizes it. Returns how many.
+fn open_items_for(
+    sys: &dyn Host,
+    entry: &str,
+    accounts: &ItemAccounts,
+    by: &str,
+) -> Result<usize, String> {
     let Ok(view) = sys.get(entry) else {
         return Ok(0);
     };
@@ -160,10 +165,12 @@ fn open_items_for(sys: &dyn Host, entry: &str, accounts: &ItemAccounts) -> Resul
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);
         // a name from the line: two entries finalized in one order each run this hook
         let r = crate::rooms::local_name("item", &line);
-        ops.push(
-            json!({ "op": "create", "ref": r, "room": room, "types": { OPEN_ITEM: {
-            "dueDate": due, "amount": amount, "openAmount": amount, "status": "open", "direction": direction } } }),
-        );
+        let mut types = json!({ OPEN_ITEM: { "dueDate": due, "amount": amount, "openAmount": amount,
+            "status": "open", "direction": direction } });
+        if direction == "payable" {
+            crate::paying::from_entry(sys, e, by, &mut types)?;
+        }
+        ops.push(json!({ "op": "create", "ref": r, "room": room, "types": types }));
         ops.push(
             json!({ "op": "link", "reference": "accounting:OpenItem.line", "from": r, "to": line }),
         );
@@ -193,7 +200,12 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     {
         return Ok(json!({ "created": 0 }));
     }
-    let created = open_items_for(sys.as_ref(), entry, &ItemAccounts::read(sys.as_ref())?)?;
+    let created = open_items_for(
+        sys.as_ref(),
+        entry,
+        &ItemAccounts::read(sys.as_ref())?,
+        &host.me(),
+    )?;
     // the reversing entry may have been finalized first, in the same order
     if created > 0
         && let Some(rev) = crate::reversal::reversed_by(sys.as_ref(), &sys.get(entry)?)?
@@ -250,7 +262,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
         if first_end(&view, "reverses").is_some() {
             continue;
         }
-        let made = open_items_for(sys.as_ref(), id, &with_items)?;
+        let made = open_items_for(sys.as_ref(), id, &with_items, &host.me())?;
         created += made;
         // the entry was reversed before it had open items: settle them now
         if made > 0
@@ -368,10 +380,13 @@ pub fn sync_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     {
         return Ok(json!({ "id": item, "status": status }));
     }
-    sys.order(
-        &json!([{ "op": "update", "id": item, "types": { OPEN_ITEM: {
-        "openAmount": money(open, &currency), "status": status } } }]),
-    )?;
+    let mut ops = vec![json!({ "op": "update", "id": item, "types": { OPEN_ITEM: {
+        "openAmount": money(open, &currency), "status": status } } })];
+    // what is settled is not paid again
+    if open == 0 && part(&view, PAYMENT_INSTRUCTED).is_some() {
+        ops.push(json!({ "op": "detach", "id": item, "type": PAYMENT_INSTRUCTED }));
+    }
+    sys.order(&Value::Array(ops))?;
     Ok(json!({ "id": item, "status": status }))
 }
 

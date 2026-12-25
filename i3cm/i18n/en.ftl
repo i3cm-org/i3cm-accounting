@@ -184,3 +184,23 @@ accounting-payables--label-reversed = Reversed
 accounting-payables--label-kind = Kind
 accounting-payables--label-_none = No value
 accounting-payables--label-creditor = Supplier
+
+accounting-PaymentBlock-name = Blocked for payment
+accounting-PaymentBlock-description = Not to be paid yet
+accounting-PaymentReleased-name = Released for payment { $date }
+accounting-PaymentReleased-description = Released for payment
+accounting-PaymentInstructed-name = Payment instructed { $date }
+accounting-PaymentInstructed-description = Payment instructed
+
+accounting-blockedPayments--label-_name = Blocked payments
+accounting-blockedPayments--label-dueDate = Due
+accounting-blockedPayments--label-openAmount = Open
+accounting-blockedPayments--label-blocks = Reasons
+accounting-blockedPayments--label-_none = No value
+
+accounting-instructedPayments--label-_name = Instructed payments
+accounting-instructedPayments--label-date = Day
+accounting-instructedPayments--label-amount = Amount
+accounting-instructedPayments--label-key = Key
+accounting-instructedPayments--label-openAmount = Open
+accounting-instructedPayments--label-_none = No value

@@ -4,11 +4,11 @@ use crate::guard::guard_delete;
 use crate::invoice::invoice_data;
 use crate::items::{check_account, check_clearing, check_item, clear, open_items};
 
-fn eur(a: &str) -> Value {
+pub(super) fn eur(a: &str) -> Value {
     json!({ "amount": a, "currency": "EUR" })
 }
 
-fn entry(f: &mut Fake, id: &str, refs: Value, lines: &[(&str, &str, &str, &str)]) {
+pub(super) fn entry(f: &mut Fake, id: &str, refs: Value, lines: &[(&str, &str, &str, &str)]) {
     let mut refs = refs;
     refs["fiscalYear"] = json!(["y"]);
     refs["lines"] = json!(lines.iter().map(|l| l.0).collect::<Vec<_>>());
@@ -24,7 +24,7 @@ fn entry(f: &mut Fake, id: &str, refs: Value, lines: &[(&str, &str, &str, &str)]
 }
 
 /// A supplier's invoice `inv` (debit expense 119, credit payables) and a payment `pay` of 50.
-fn books() -> Fake {
+pub(super) fn books() -> Fake {
     let mut f = Fake {
         may_write: true,
         ..Default::default()
@@ -70,7 +70,7 @@ fn books() -> Fake {
 }
 
 /// The same with the open item `oi` of the invoice.
-fn owed(open: &str, status: &str, clearings: &[(&str, &str, &str)]) -> Fake {
+pub(super) fn owed(open: &str, status: &str, clearings: &[(&str, &str, &str)]) -> Fake {
     let mut f = books();
     let ids: Vec<&str> = clearings.iter().map(|c| c.0).collect();
     let item = json!({ "dueDate": "2026-12-31", "amount": eur("119.00"), "openAmount": eur(open), "status": status, "direction": "payable" });
@@ -97,7 +97,7 @@ fn owed(open: &str, status: &str, clearings: &[(&str, &str, &str)]) -> Fake {
     f
 }
 
-fn enter(f: &Fake, id: &str) -> Result<Value, String> {
+pub(super) fn enter(f: &Fake, id: &str) -> Result<Value, String> {
     open_items(
         f,
         &json!({ "phase": "after", "on": "enter", "filter": "@finalized", "id": id }),

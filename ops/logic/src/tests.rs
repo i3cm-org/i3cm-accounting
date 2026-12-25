@@ -5,6 +5,7 @@ mod guard;
 mod invoice;
 mod items;
 mod payables;
+mod paying;
 mod payments;
 mod reversal;
 mod rooms;
@@ -152,6 +153,9 @@ impl Host for FakeSystem<'_> {
             json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
         )
     }
+    fn me(&self) -> String {
+        "system".into()
+    }
     fn today(&self) -> Result<String, String> {
         Ok("2026-12-25".into())
     }
@@ -164,7 +168,10 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 13] = [
+const LEDGER_READS: [&str; 16] = [
+    PAYMENT_BLOCK,
+    PAYMENT_RELEASED,
+    PAYMENT_INSTRUCTED,
     CREDITOR,
     TAX_RATE,
     PAYMENTS_BOOKED,
@@ -192,7 +199,8 @@ fn denied(what: &str) -> String {
 
 /// The fake acting as the carrier `ledger`: it holds only the rights of the profile `ledger`, so a
 /// hook that needs more fails its test. Reads objects carrying one of `LEDGER_READS`; writes only
-/// open items (create, update, links from an open item) and new clearings, and freezes only entries and lines.
+/// open items (create, update, links from an open item) with their blocks and releases, and new clearings;
+/// takes instructions off; freezes only entries and lines.
 struct FakeLedger<'a>(&'a Fake);
 
 impl FakeLedger<'_> {
@@ -206,12 +214,24 @@ impl FakeLedger<'_> {
     fn allowed(&self, op: &Value) -> bool {
         let id = op["id"].as_str().unwrap_or_default();
         match op["op"].as_str().unwrap_or_default() {
-            "create" => op["types"]
-                .as_object()
-                .is_some_and(|t| t.keys().all(|k| k == OPEN_ITEM || k == CLEARING)),
+            "create" => op["types"].as_object().is_some_and(|t| {
+                t.keys()
+                    .all(|k| [OPEN_ITEM, CLEARING, PAYMENT_BLOCK].contains(&k.as_str()))
+            }),
+            "attach" => [PAYMENT_BLOCK, PAYMENT_RELEASED]
+                .iter()
+                .any(|t| op["type"] == *t),
+            "detach" => [PAYMENT_BLOCK, PAYMENT_RELEASED, PAYMENT_INSTRUCTED]
+                .iter()
+                .any(|t| op["type"] == *t),
             "update" => self.carries(id, &[OPEN_ITEM]),
             "link" => op["reference"].as_str().is_some_and(|r| {
-                r.starts_with("accounting:OpenItem.") || r.starts_with("accounting:Clearing.")
+                ["OpenItem.", "Clearing.", "PaymentReleased."]
+                    .iter()
+                    .any(|t| {
+                        r.strip_prefix("accounting:")
+                            .is_some_and(|r| r.starts_with(t))
+                    })
             }),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
             "hold" => self.carries(id, &[LINE, OPEN_ITEM]),
@@ -264,6 +284,9 @@ impl Host for FakeLedger<'_> {
     fn rooms(&self) -> Result<Value, String> {
         FakeSystem(self.0).rooms()
     }
+    fn me(&self) -> String {
+        "ledger".into()
+    }
     fn today(&self) -> Result<String, String> {
         Ok("2026-12-25".into())
     }
@@ -310,6 +333,9 @@ impl Host for Fake {
         Ok(
             json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
         )
+    }
+    fn me(&self) -> String {
+        "caller".into()
     }
     fn today(&self) -> Result<String, String> {
         Ok("2026-12-25".into())

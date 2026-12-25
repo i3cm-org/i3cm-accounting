@@ -1,0 +1,432 @@
+//! Paying what we owe: blocks on payables, their release, and instructions. Blocks and releases are
+//! written only as `ledger`, by the operations here, since each block belongs to the account that set
+//! it. An instruction is a type its holder of `create` attaches; the hook `check` keeps it right however
+//! it was attached.
+
+use serde_json::{Map, Value, json};
+
+use crate::items::{hook_only, is_payable, open_of};
+use crate::money::{self, parse_money};
+use crate::payments::{bad_date, is_day};
+use crate::{
+    ACCOUNT, Host, LINE, OPEN_ITEM, PAYMENT_BLOCK, PAYMENT_INSTRUCTED, PAYMENT_RELEASED, changed,
+    end_of, error, first_end, param, part,
+};
+
+fn missing(what: &str) -> String {
+    error(
+        "accounting.missing_param",
+        400,
+        &format!("the operation needs `{what}`"),
+        "See the documentation of the operation.",
+        json!({ "param": what }),
+    )
+}
+
+fn not_an_item(id: &str) -> String {
+    error(
+        "accounting.not_an_item",
+        404,
+        "the object is not an open item",
+        "Pass the ID of an accounting:OpenItem.",
+        json!({ "id": id }),
+    )
+}
+
+fn not_payable(item: &str, reason: &str) -> String {
+    error(
+        "accounting.not_payable",
+        422,
+        &format!("the open item is not to be paid: {reason}"),
+        "Pass an open item with the direction `payable` that is not settled.",
+        json!({ "item": item }),
+    )
+}
+
+fn instructed(item: &str) -> String {
+    error(
+        "accounting.payment_instructed",
+        409,
+        "the payment of the open item is already instructed",
+        "Withdraw the instruction first, if the bank has not carried it out.",
+        json!({ "item": item }),
+    )
+}
+
+fn blocked(item: &str, blocks: usize) -> String {
+    error(
+        "accounting.payment_blocked",
+        409,
+        "the open item is blocked for payment",
+        "Each block is released by who set it, or by the head of accounting.",
+        json!({ "item": item, "blocks": blocks }),
+    )
+}
+
+fn not_allowed(item: &str) -> String {
+    error(
+        "accounting.not_allowed",
+        422,
+        "you may not do this with payments",
+        "Ask the head of accounting.",
+        json!({ "item": item }),
+    )
+}
+
+/// The open item the caller names and reads, held and read again as `ledger`: a payable not settled.
+fn held(host: &dyn Host, sys: &dyn Host, params: &Value) -> Result<(String, Value), String> {
+    let item = param(params, "item").ok_or_else(|| missing("item"))?;
+    let seen = host.get(item).map_err(|_| not_an_item(item))?;
+    part(&seen, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
+    sys.order(&json!([{ "op": "hold", "id": item }]))?;
+    let view = sys.get(item)?;
+    let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
+    if !is_payable(i) {
+        return Err(not_payable(item, "a customer owes it to us"));
+    }
+    Ok((item.to_string(), view))
+}
+
+fn is_settled(view: &Value) -> bool {
+    part(view, OPEN_ITEM).is_some_and(|i| i.get("status") == Some(&json!("cleared")))
+}
+
+fn blocks_of(view: &Value) -> Vec<Value> {
+    part(view, PAYMENT_BLOCK)
+        .and_then(|b| b.get("blocks")?.as_array().cloned())
+        .unwrap_or_default()
+}
+
+fn text<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
+    param(params, key).filter(|s| !s.trim().is_empty())
+}
+
+/// Operation `blockPayment` (`{item, reason}`): the payable is not paid until the caller takes the block
+/// off. For who may create `PaymentBlock` there. An account has one block at an item; a second call changes
+/// its reason.
+pub fn block(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    let reason = text(params, "reason").ok_or_else(|| missing("reason"))?;
+    let sys = host.ledger()?;
+    let (item, view) = held(host, sys.as_ref(), params)?;
+    if !host.may(&item, &format!("create@{PAYMENT_BLOCK}"))? {
+        return Err(not_allowed(&item));
+    }
+    if is_settled(&view) {
+        return Err(not_payable(&item, "it is settled"));
+    }
+    if part(&view, PAYMENT_INSTRUCTED).is_some() {
+        return Err(instructed(&item));
+    }
+    let me = host.me();
+    let mut blocks = blocks_of(&view);
+    blocks.retain(|b| b["by"] != me.as_str());
+    blocks.push(json!({ "by": me, "reason": reason, "since": host.today()? }));
+    let mut ops = vec![match part(&view, PAYMENT_BLOCK) {
+        Some(_) => {
+            json!({ "op": "update", "id": item, "types": { PAYMENT_BLOCK: { "blocks": blocks } } })
+        }
+        None => {
+            json!({ "op": "attach", "id": item, "type": PAYMENT_BLOCK, "values": { "blocks": blocks } })
+        }
+    }];
+    if part(&view, PAYMENT_RELEASED).is_some() {
+        ops.push(json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }));
+    }
+    sys.order(&Value::Array(ops))?;
+    Ok(json!({ "item": item, "blocks": blocks.len() }))
+}
+
+/// Operation `releasePayment` (`{item, by?, reason?, releasedBy?}`): take a block off, the caller's own, or
+/// with `by` that of another account; this only the head of accounting does (who may write the account
+/// of the item), and says why. With the last block the item is free: `PaymentReleased` names the caller, or
+/// `releasedBy`, an account the caller reads.
+pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    let sys = host.ledger()?;
+    let (item, view) = held(host, sys.as_ref(), params)?;
+    let me = host.me();
+    let owner = param(params, "by").unwrap_or(&me);
+    let reason = text(params, "reason");
+    if owner != me {
+        let line = first_end(&view, "line").ok_or_else(|| not_an_item(&item))?;
+        let account = first_end(&sys.get(&line)?, "account").ok_or_else(|| not_an_item(&item))?;
+        if !host.may(&account, &format!("write@{ACCOUNT}"))? {
+            return Err(not_allowed(&item));
+        }
+        if reason.is_none() {
+            return Err(missing("reason"));
+        }
+    }
+    let mut blocks = blocks_of(&view);
+    let before = blocks.len();
+    blocks.retain(|b| b["by"] != owner);
+    if blocks.len() == before {
+        return Err(error(
+            "accounting.no_block",
+            409,
+            "the account has no block at the open item",
+            "Without `by` your own block is taken off; `blocks` of the item names the accounts.",
+            json!({ "item": item, "by": owner }),
+        ));
+    }
+    if !blocks.is_empty() {
+        sys.order(&json!([{ "op": "update", "id": item, "types": { PAYMENT_BLOCK: { "blocks": blocks } } }]))?;
+        return Ok(json!({ "item": item, "blocks": blocks.len() }));
+    }
+    let who = match param(params, "releasedBy") {
+        Some(w) => {
+            host.get(w)?;
+            w
+        }
+        None => &me,
+    };
+    let mut values = json!({ "date": host.today()? });
+    if let Some(r) = reason {
+        values["reason"] = json!(r);
+    }
+    sys.order(&json!([
+        { "op": "detach", "id": item, "type": PAYMENT_BLOCK },
+        { "op": "attach", "id": item, "type": PAYMENT_RELEASED, "values": values },
+        { "op": "link", "reference": "accounting:PaymentReleased.by", "from": item, "to": who },
+    ]))?;
+    Ok(json!({ "item": item, "blocks": 0 }))
+}
+
+/// Operation `instructPayment` (`{item, key, amount?, date?}`): the payment is on its way; without an amount
+/// all that is open, without a date today. Attached as the caller, who needs `create` on the type.
+pub fn instruct(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    let key = text(params, "key").ok_or_else(|| missing("key"))?;
+    let date = match param(params, "date") {
+        Some(d) if is_day(d) => d.to_string(),
+        Some(d) => return Err(bad_date(d)),
+        None => host.today()?,
+    };
+    let sys = host.ledger()?;
+    let (item, view) = held(host, sys.as_ref(), params)?;
+    if part(&view, PAYMENT_INSTRUCTED).is_some() {
+        return Err(instructed(&item));
+    }
+    let (_, open, currency, _) = open_of(sys.as_ref(), &item)?;
+    let amount = match params.get("amount").filter(|v| !v.is_null()) {
+        Some(v) => money::parse_value(v).map_err(|r| bad_amount(&item, &r.to_string(), open))?,
+        None => open,
+    };
+    let amount = money::money(amount, &currency);
+    payable_now(sys.as_ref(), &item, &view, Some(&amount))?;
+    host.order(
+        &json!([{ "op": "attach", "id": item, "type": PAYMENT_INSTRUCTED,
+        "values": { "date": date, "amount": amount, "key": key } }]),
+    )?;
+    Ok(json!({ "item": item, "key": key, "amount": amount, "date": date }))
+}
+
+/// Operation `withdrawPayment` (`{item, key}`): the instruction does not hold any more. Detached as the
+/// caller, who needs `delete` on the type.
+pub fn withdraw(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    let key = text(params, "key").ok_or_else(|| missing("key"))?;
+    let sys = host.ledger()?;
+    let (item, view) = held(host, sys.as_ref(), params)?;
+    if part(&view, PAYMENT_INSTRUCTED).and_then(|p| p.get("key")?.as_str()) != Some(key) {
+        return Err(error(
+            "accounting.not_instructed",
+            409,
+            "the open item has no instruction with this key",
+            "It was withdrawn before, or the item is settled.",
+            json!({ "item": item, "key": key }),
+        ));
+    }
+    host.order(&json!([{ "op": "detach", "id": item, "type": PAYMENT_INSTRUCTED }]))?;
+    Ok(json!({ "item": item, "key": key }))
+}
+
+fn bad_amount(item: &str, reason: &str, open: i128) -> String {
+    error(
+        "accounting.bad_instruction",
+        422,
+        &format!("the amount cannot be instructed: {reason}"),
+        "Instruct at most what is open, in the currency of the open item.",
+        json!({ "item": item, "open": money::format_decimal(open) }),
+    )
+}
+
+/// Is the item payable and free of blocks, and `amount`, if given, at most what is open?
+fn payable_now(
+    sys: &dyn Host,
+    item: &str,
+    view: &Value,
+    amount: Option<&Value>,
+) -> Result<(), String> {
+    if !part(view, OPEN_ITEM).is_some_and(is_payable) {
+        return Err(not_payable(item, "a customer owes it to us"));
+    }
+    let blocks = blocks_of(view);
+    if part(view, PAYMENT_BLOCK).is_some() {
+        return Err(blocked(item, blocks.len()));
+    }
+    let Some(amount) = amount else {
+        return Ok(());
+    };
+    let (_, open, currency, _) = open_of(sys, item)?;
+    if open == 0 {
+        return Err(not_payable(item, "it is settled"));
+    }
+    match parse_money(amount) {
+        Ok((v, c)) if c == currency && v > 0 && v <= open => Ok(()),
+        Ok(_) => Err(bad_amount(
+            item,
+            "more than is open, not positive, or another currency",
+            open,
+        )),
+        Err(r) => Err(bad_amount(item, &r.to_string(), open)),
+    }
+}
+
+/// Hook `before` on a block being attached: it names the account that sets it, so nobody blocks in the
+/// name of another one, who then could not take it off.
+pub fn guard_block(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    hook_only(params, "guardBlock")?;
+    let me = host.me();
+    if me == host.ledger()?.me() {
+        return Ok(json!({}));
+    }
+    let blocks = &params["op"]["types"][PAYMENT_BLOCK]["blocks"];
+    let own = blocks
+        .as_array()
+        .is_some_and(|b| b.len() == 1 && b[0]["by"] == me.as_str());
+    if own {
+        return Ok(json!({}));
+    }
+    Err(error(
+        "accounting.bad_block",
+        422,
+        "a block names the account that sets it",
+        "Use the operation `blockPayment`.",
+        json!({}),
+    ))
+}
+
+/// Transaction hook on blocks and instructions, on the end state and as `ledger`: both only at
+/// payables and never together, a new instruction at most over what is open, and its key only once.
+pub fn check(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    hook_only(params, "checkPaying")?;
+    let sys = host.ledger()?;
+    let sys = sys.as_ref();
+    for (id, kinds) in changed(params) {
+        let view = sys.get(id)?;
+        if part(&view, PAYMENT_BLOCK).is_some() && !part(&view, OPEN_ITEM).is_some_and(is_payable) {
+            return Err(not_payable(id, "a customer owes it to us"));
+        }
+        let Some(p) = part(&view, PAYMENT_INSTRUCTED) else {
+            continue;
+        };
+        // later clearings lower what is open: the amount counts only when instructed
+        let new = kinds.iter().any(|k| matches!(*k, "create" | "attach"));
+        let null = Value::Null;
+        payable_now(
+            sys,
+            id,
+            &view,
+            new.then(|| p.get("amount").unwrap_or(&null)),
+        )?;
+        let key = p.get("key").cloned().unwrap_or_default();
+        let same = sys.query(PAYMENT_INSTRUCTED, &json!({ "equals": { "key": key } }))?;
+        if let Some(other) = same
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|o| o["id"].as_str().or(o.as_str()))
+            .find(|o| *o != id)
+        {
+            return Err(error(
+                "accounting.key_in_use",
+                409,
+                "another payment is instructed with the same key",
+                "Give every instruction a key of its own.",
+                json!({ "item": id, "other": other, "key": key }),
+            ));
+        }
+    }
+    Ok(json!({}))
+}
+
+/// Refuse to reverse an invoice whose payment is on its way.
+pub(crate) fn not_instructed(sys: &dyn Host, item: &str) -> Result<(), String> {
+    match part(&sys.get(item)?, PAYMENT_INSTRUCTED) {
+        Some(_) => Err(instructed(item)),
+        None => Ok(()),
+    }
+}
+
+/// What a payable takes over from its entry: the block, which belongs to `by`, and the discounts.
+pub(crate) fn from_entry(
+    sys: &dyn Host,
+    e: &Map<String, Value>,
+    by: &str,
+    types: &mut Value,
+) -> Result<(), String> {
+    if let Some(reason) = e.get("paymentBlock").and_then(Value::as_str) {
+        types[PAYMENT_BLOCK] =
+            json!({ "blocks": [{ "by": by, "reason": reason, "since": sys.today()? }] });
+    }
+    if let Some(d) = e.get("discounts").filter(|d| !d.is_null()) {
+        types[OPEN_ITEM]["discounts"] = d.clone();
+    }
+    Ok(())
+}
+
+/// A finalized entry with a block or discounts has a payable they are meant for: a credit line on an
+/// account with `payables`. Discounts are days and amounts below that of the one payable.
+pub(crate) fn check_entry(
+    sys: &dyn Host,
+    entry: &str,
+    view: &Value,
+    e: &Map<String, Value>,
+) -> Result<(), String> {
+    let block = e.get("paymentBlock").and_then(Value::as_str);
+    let none = vec![];
+    let discounts = e
+        .get("discounts")
+        .and_then(Value::as_array)
+        .unwrap_or(&none);
+    if block.is_none() && discounts.is_empty() {
+        return Ok(());
+    }
+    let refuse = |reason: &str| {
+        error(
+            "accounting.bad_terms",
+            422,
+            &format!("the terms of payment do not fit the entry: {reason}"),
+            "`paymentBlock` and `discounts` belong to a supplier's invoice; a discount is a day and an amount below that of the invoice.",
+            json!({ "entry": entry }),
+        )
+    };
+    let mut owed = vec![];
+    for line in end_of(sys, view, entry, "lines")? {
+        let lview = sys.get(&line)?;
+        let Some(l) = part(&lview, LINE).filter(|l| l.get("side") == Some(&json!("credit"))) else {
+            continue;
+        };
+        if let Some(account) = first_end(&lview, "account")
+            && part(&sys.get(&account)?, ACCOUNT).and_then(|a| a.get("payables"))
+                == Some(&json!(true))
+        {
+            owed.push(parse_money(l.get("amount").unwrap_or(&Value::Null)).map_or(0, |(v, _)| v));
+        }
+    }
+    if owed.is_empty() || first_end(view, "reverses").is_some() {
+        return Err(refuse("it owes nothing"));
+    }
+    if discounts.is_empty() {
+        return Ok(());
+    }
+    let [amount] = owed[..] else {
+        return Err(refuse("discounts need exactly one payable"));
+    };
+    for d in discounts {
+        let day = d["until"].as_str().is_some_and(is_day);
+        let fits = money::parse_value(&d["amount"]).is_ok_and(|v| v > 0 && v < amount);
+        if !day || !fits {
+            return Err(refuse("a discount has no valid day or amount"));
+        }
+    }
+    Ok(())
+}

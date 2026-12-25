@@ -47,6 +47,9 @@ impl Host for Cached<'_> {
     fn rooms(&self) -> Result<Value, String> {
         self.host.rooms()
     }
+    fn me(&self) -> String {
+        self.host.me()
+    }
     fn today(&self) -> Result<String, String> {
         self.host.today()
     }

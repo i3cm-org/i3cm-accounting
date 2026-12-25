@@ -184,3 +184,23 @@ accounting-payables--label-reversed = Storniert
 accounting-payables--label-kind = Art
 accounting-payables--label-_none = Ohne Wert
 accounting-payables--label-creditor = Lieferant
+
+accounting-PaymentBlock-name = Zur Zahlung gesperrt
+accounting-PaymentBlock-description = Noch nicht zahlen
+accounting-PaymentReleased-name = Zur Zahlung frei { $date }
+accounting-PaymentReleased-description = Zur Zahlung frei
+accounting-PaymentInstructed-name = Zahlung angewiesen { $date }
+accounting-PaymentInstructed-description = Zahlung angewiesen
+
+accounting-blockedPayments--label-_name = Gesperrte Zahlungen
+accounting-blockedPayments--label-dueDate = Fällig
+accounting-blockedPayments--label-openAmount = Offen
+accounting-blockedPayments--label-blocks = Gründe
+accounting-blockedPayments--label-_none = Ohne Wert
+
+accounting-instructedPayments--label-_name = Angewiesene Zahlungen
+accounting-instructedPayments--label-date = Tag
+accounting-instructedPayments--label-amount = Betrag
+accounting-instructedPayments--label-key = Kennung
+accounting-instructedPayments--label-openAmount = Offen
+accounting-instructedPayments--label-_none = Ohne Wert

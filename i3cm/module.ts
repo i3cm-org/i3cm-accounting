@@ -17,7 +17,7 @@ export const profiles: ProfileDef[] = [
    */
   { name: "clerk", assign: "person", includes: ["accounting:reader"], rights: [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */
-    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing", "accounting:PaymentBlock", "accounting:PaymentReleased", "accounting:PaymentInstructed"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     /* confirms up to when the payments are booked */
     { sign: "+", art: ["create", "write"], types: ["accounting:PaymentsBooked"], room: "accounting" },
@@ -39,9 +39,18 @@ export const profiles: ProfileDef[] = [
   { name: "booking", assign: "account",
     selfService: "the account of a module that books reads accounts, years, debtors and open items and settles open items with its own entries",
     includes: ["accounting:reader"], rights: [
-    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing", "accounting:PaymentBlock", "accounting:PaymentReleased", "accounting:PaymentInstructed"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["read"], types: ["accounting:Debtor", "accounting:Creditor"], room: "root" } ] },
+  /**
+   * For modules that pay, included in the profile of the module's own account: block payables, take the
+   * own block off, instruct payments and withdraw instructions. Reads what `booking` reads.
+   */
+  { name: "paying", assign: "account",
+    selfService: "the account of a module that pays blocks payables, instructs their payment and withdraws instructions",
+    includes: ["accounting:booking"], rights: [
+    { sign: "+", art: ["create"], types: ["accounting:PaymentBlock"], room: "accounting" },
+    { sign: "+", art: ["create", "delete"], types: ["accounting:PaymentInstructed"], room: "accounting" } ] },
   /**
    * Head of accounting: chart of accounts, fiscal years, desks and mandates; reads all entries in
    * every desk and year room and changes drafts; reads the earlier versions of entries, lines, open
@@ -52,6 +61,9 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["history"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:OpenItem", "accounting:Clearing", "accounting:TaxRate", "accounting:PaymentsBooked"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:Debtor", "accounting:Creditor"], room: "root" },
+    /* blocks payables, and withdraws an instruction nobody can carry out any more */
+    { sign: "+", art: ["create"], types: ["accounting:PaymentBlock"], room: "accounting" },
+    { sign: "+", art: ["delete"], types: ["accounting:PaymentInstructed"], room: "accounting" },
     /* the clerk of a desk and the advisor of a mandate are carriers; linking them needs read on the carrier */
     { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
   /**
@@ -104,6 +116,9 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:OpenItem"], room: "accounting" },
+    { sign: "+", art: ["read", "create", "write", "delete"], types: ["accounting:PaymentBlock", "accounting:PaymentReleased"], room: "accounting" },
+    /* an instruction goes when its item is cleared */
+    { sign: "+", art: ["read", "delete"], types: ["accounting:PaymentInstructed"], room: "accounting" },
     { sign: "+", art: ["read"], types: ["accounting:Debtor", "accounting:Creditor"], room: "root" },
     /* whether the desk an entry was booked at belongs to a module's account */
     { sign: "+", art: ["read"], types: ["accounting:Desk", "base:Room"], room: "accounting" },
@@ -174,6 +189,12 @@ export const operations: OperationDef[] = [
   { name: "checkClearing", impersonates: ["ledger"], hookOnly: true },
   { name: "checkItem", impersonates: ["ledger"], hookOnly: true },
   { name: "checkAccount", impersonates: ["ledger"], hookOnly: true },
+  { name: "blockPayment", impersonates: ["ledger"] },
+  { name: "releasePayment", impersonates: ["ledger"] },
+  { name: "instructPayment", impersonates: ["ledger"] },
+  { name: "withdrawPayment", impersonates: ["ledger"] },
+  { name: "guardBlock", impersonates: ["ledger"], hookOnly: true },
+  { name: "checkPaying", impersonates: ["ledger"], hookOnly: true },
   { name: "backfillOpenItems", impersonates: ["ledger"] },
   { name: "guardDelete", impersonates: ["ledger"], hookOnly: true },
   { name: "guardYear", impersonates: ["ledger"], hookOnly: true },
@@ -184,6 +205,10 @@ export const hooks: HookDef[] = [
   { type: "accounting:Clearing", phase: "transaction", on: "create", op: "checkClearing" },
   { type: "accounting:OpenItem", phase: "transaction", on: ["create", "update", "link", "unlink"], op: "checkItem" },
   { type: "accounting:Account", phase: "transaction", on: ["create", "update"], op: "checkAccount" },
+  { type: "accounting:PaymentInstructed", phase: "transaction", on: ["create", "update", "attach"], op: "checkPaying" },
+  { type: "accounting:PaymentBlock", phase: "transaction", on: ["create", "update", "attach"], op: "checkPaying" },
+  /* a block belongs to who sets it */
+  { type: "accounting:PaymentBlock", on: "create", phase: "before", op: "guardBlock" },
   { type: "accounting:TaxRate", phase: "transaction", on: ["create", "update", "attach", "link", "unlink"], op: "checkTaxRate" },
   { type: "accounting:PaymentsBooked", phase: "transaction", on: ["create", "update", "attach"], op: "checkPayments" },
   /* from its first day on a tax rate stays as it is */

@@ -85,6 +85,24 @@ export const payables = aspect("payables", {
   },
 });
 
+/** Payables that must not be paid yet. */
+export const blockedPayments = aspect("blockedPayments", {
+  entry: { type: "accounting:PaymentBlock" },
+  icons: { "accounting:PaymentBlock": "open-item.svg", "accounting:OpenItem": "open-item.svg" },
+  nodes: {
+    "accounting:PaymentBlock": { attributes: { dueDate: "dueDate", openAmount: "openAmount", blocks: "blocks.reason" } },
+  },
+});
+
+/** Payables whose payment is instructed and not booked yet, by day. */
+export const instructedPayments = aspect("instructedPayments", {
+  entry: { type: "accounting:PaymentInstructed", groupBy: ["date"] },
+  icons: { "accounting:PaymentInstructed": "open-item.svg", "accounting:OpenItem": "open-item.svg" },
+  nodes: {
+    "accounting:PaymentInstructed": { attributes: { date: "date", amount: "amount", key: "key", openAmount: "openAmount" } },
+  },
+});
+
 /** Desks: where each clerk books. */
 export const desks = aspect("desks", {
   entry: { type: "accounting:Desk" },

@@ -1,4 +1,4 @@
-import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
+import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted, Struct } from "@i3cm/lib";
 import { Carrier, Company, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
@@ -79,6 +79,10 @@ export class JournalEntry {
   debtor?: Ref<Debtor, "entries">;
   /** The supplier whose invoice or credit note the entry books. An entry names a debtor or a creditor, not both. */
   creditor?: Ref<Creditor, "supplierEntries">;
+  /** Why the payable of this entry must not be paid yet: its open item starts with a `PaymentBlock`. */
+  paymentBlock?: string;
+  /** Cash discounts of the supplier: paid until the day (`YYYY-MM-DD`), the amount may be deducted. */
+  discounts?: Struct<{ until: string; amount: string }>[];
   /** Who caused the entry, when a module books it with its own account at a desk of its own. */
   issuedBy?: Ref<Carrier, "issuedEntries">;
   /** The finalized entry this one takes back, in full; an entry is reversed at most once. */
@@ -202,6 +206,8 @@ export class OpenItem {
   line!: Ref<JournalLine, "openItem", "0..1">;
   debtor?: Ref<Debtor, "openItems">;
   creditor?: Ref<Creditor, "payables">;
+  /** Of a payable: the cash discounts of its entry. */
+  discounts?: Struct<{ until: string; amount: string }>[];
 }
 
 /**
@@ -218,6 +224,36 @@ export class Clearing {
   @indexed kind?: Enum<"reversal">;
   item!: Ref<OpenItem, "clearings">;
   by!: Ref<JournalLine, "clearings">;
+}
+
+/**
+ * A payable that must not be paid yet. A part of the open item, written only by the module. Each block
+ * belongs to the account that set it (`by`); the item is blocked as long as one is left.
+ */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentBlock {
+  blocks!: Struct<{ by: string; reason: string; since: string }>[];
+}
+
+/** Who took the last block off a payable, and when. Written only by the module. */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentReleased {
+  @indexed date!: LocalDate;
+  /** Why, if somebody else's block was taken off. */
+  reason?: string;
+  by?: Ref<Carrier, "releasedPayments">;
+}
+
+/**
+ * The payment of a payable is instructed: it is not instructed again and not blocked. Goes when the item
+ * is cleared or the instruction is withdrawn. The item is paid only once the payment is booked.
+ */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentInstructed {
+  @indexed date!: LocalDate;
+  amount!: Money;
+  /** The key of the instruction, by which the bank's answer is matched; no two payables have the same. */
+  @indexed key!: string;
 }
 
 /**

@@ -375,6 +375,7 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
     // then the items of the reversed entry itself
     for (l, n) in &pairs {
         if let Some(item) = &l.item {
+            crate::paying::not_instructed(sys, item)?;
             c.settle(sys, &room, item, n, &date)?;
             if !is_marked(sys, item)? {
                 c.ops.push(json!({ "op": "update", "id": item, "types": { OPEN_ITEM: { "reversed": true } } }));

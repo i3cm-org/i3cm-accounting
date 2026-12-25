@@ -18,6 +18,7 @@ pub mod guard;
 pub mod invoice;
 pub mod items;
 pub mod money;
+pub mod paying;
 pub mod payments;
 pub mod reversal;
 pub mod rooms;
@@ -32,6 +33,9 @@ pub const LINE: &str = "accounting:JournalLine";
 pub const YEAR: &str = "accounting:FiscalYear";
 pub const ACCOUNT: &str = "accounting:Account";
 pub const OPEN_ITEM: &str = "accounting:OpenItem";
+pub const PAYMENT_BLOCK: &str = "accounting:PaymentBlock";
+pub const PAYMENT_RELEASED: &str = "accounting:PaymentReleased";
+pub const PAYMENT_INSTRUCTED: &str = "accounting:PaymentInstructed";
 pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
 pub const CREDITOR: &str = "accounting:Creditor";
@@ -60,6 +64,8 @@ pub trait Host {
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String>;
     /// The rooms of this module in the tenant as `{name: id}`.
     fn rooms(&self) -> Result<Value, String>;
+    /// The account the handle acts as.
+    fn me(&self) -> String;
     /// Today in the tenant's time zone, as `YYYY-MM-DD`.
     fn today(&self) -> Result<String, String>;
     /// A handle on the open order acting as the module's carrier `system` (profile `keeper`): it
@@ -282,6 +288,7 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
             json!({ "entry": entry }),
         ));
     }
+    paying::check_entry(host, entry, view, e)?;
     check_issuer(host, entry, view)?;
     let lines = amounts(host, entry, view)?;
     if lines.len() < 2 {
