@@ -78,12 +78,15 @@ fn checked_sum(a: i128, b: i128) -> Result<i128, String> {
 struct ItemAccounts {
     receivables: Vec<String>,
     payables: Vec<String>,
+    /// Bank accounts and cash boxes.
+    payment: Vec<String>,
 }
 
 impl ItemAccounts {
     fn read(sys: &dyn Host) -> Result<Self, String> {
         Ok(Self {
             payables: crate::freeze::all(sys, ACCOUNT, "payables = true")?,
+            payment: crate::freeze::all(sys, ACCOUNT, "payment = true")?,
             ..Self::receivables(sys)?
         })
     }
@@ -99,6 +102,20 @@ impl ItemAccounts {
 /// Is the open item something we owe?
 pub(crate) fn is_payable(item: &Map<String, Value>) -> bool {
     item.get("direction").and_then(Value::as_str) == Some("payable")
+}
+
+/// Does one of the lines book money coming in? Then a supplier pays back, or a payment came back: we
+/// owe nothing new, and a module that pays must not find it.
+fn receives(sys: &dyn Host, lines: &[String], payment: &[String]) -> Result<bool, String> {
+    for line in lines {
+        let view = sys.get(line)?;
+        if part(&view, LINE).is_some_and(|l| l.get("side") == Some(&json!("debit")))
+            && first_end(&view, "account").is_some_and(|a| payment.contains(&a))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The open items a finalized entry is missing on one of `accounts`, created as the carrier. A
@@ -128,7 +145,9 @@ fn open_items_for(
         .unwrap_or(Value::Null);
     let room = crate::rooms::module_room(sys, crate::rooms::MAIN_ROOM)?;
     let mut ops = vec![];
-    for line in end_of(sys, &view, entry, "lines")? {
+    let lines = end_of(sys, &view, entry, "lines")?;
+    let received = !accounts.payables.is_empty() && receives(sys, &lines, &accounts.payment)?;
+    for line in lines {
         let lview = sys.get(&line)?;
         let Some(l) = part(&lview, LINE) else {
             continue;
@@ -159,7 +178,7 @@ fn open_items_for(
         let Some(account) = first_end(&lview, "account") else {
             continue;
         };
-        if !with_items.contains(&account) {
+        if !with_items.contains(&account) || (direction == "payable" && received) {
             continue;
         }
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);

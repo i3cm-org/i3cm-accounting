@@ -221,6 +221,18 @@ pub(crate) fn own_room(view: &Value) -> Option<&str> {
         .and_then(|p| p["room"].as_str())
 }
 
+/// Is the carrier the account of a module or an agent, not of a person?
+pub(crate) fn is_agent(carrier: &Value) -> bool {
+    carrier["types"].as_array().is_some_and(|t| {
+        t.iter().any(|t| {
+            matches!(
+                t["type"].as_str(),
+                Some("base:AgentAccount" | "base:DroneAccount")
+            )
+        })
+    })
+}
+
 /// An entry booked at the desk of a module's account names who caused it (`issuedBy`): the entry
 /// itself shows only the account. A desk of a person or a group needs no such name. The kernel names
 /// the types an object carries, not their supertypes.
@@ -236,15 +248,7 @@ fn check_issuer(ledger: &dyn Host, entry: &str, view: &Value) -> Result<(), Stri
             continue;
         };
         let clerk = ledger.get(&clerk)?;
-        let agent = clerk["types"].as_array().is_some_and(|t| {
-            t.iter().any(|t| {
-                matches!(
-                    t["type"].as_str(),
-                    Some("base:AgentAccount" | "base:DroneAccount")
-                )
-            })
-        });
-        if agent {
+        if is_agent(&clerk) {
             return Err(error(
                 "accounting.missing_issuer",
                 422,

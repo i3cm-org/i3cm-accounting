@@ -306,11 +306,13 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
     // hold the lines, then the items they cleared or belong to, before reading what is open: an
     // order that clears or reverses the other side at the same time waits, and then sees this one
     // a line that is no open item may have settled some, on either side: a payment received, or one made
-    let settling: Vec<&Line> = pairs
-        .iter()
-        .map(|(l, _)| l)
-        .filter(|l| l.item.is_none())
-        .collect();
+    // (also one that became an item later, when its account was switched to the other direction)
+    let mut settling: Vec<&Line> = vec![];
+    for (l, _) in &pairs {
+        if l.item.is_none() || !cleared_by(sys, l)?.is_empty() {
+            settling.push(l);
+        }
+    }
     hold(sys, settling.iter().map(|l| l.id.clone()))?;
     let mut items: BTreeSet<String> = pairs.iter().filter_map(|(l, _)| l.item.clone()).collect();
     for l in &settling {
@@ -345,7 +347,7 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
         ..Default::default()
     };
     // first what the reversed lines had cleared: those items claim it again
-    for (l, _) in pairs.iter().filter(|(l, _)| l.item.is_none()) {
+    for (l, _) in &pairs {
         for (item, net) in cleared_by(sys, l)?.into_iter().filter(|(_, n)| *n > 0) {
             let open = match c.open.get(&item) {
                 Some(o) => *o,
@@ -411,7 +413,7 @@ pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), Str
         if n.item.is_some() {
             return Err(unsettled());
         }
-        if l.item.is_none() && cleared_by(sys, &l)?.values().any(|net| *net > 0) {
+        if cleared_by(sys, &l)?.values().any(|net| *net > 0) {
             return Err(unsettled());
         }
         // the credit line is new: only this order could have used it for something else

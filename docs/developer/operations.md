@@ -125,12 +125,13 @@ Drafts are not checked for balance. Amounts are summed exactly as decimal number
 
 `openItems` runs when an entry enters the filter `@finalized`, that is, when it is
 finalized. For every debit line of the entry with an amount above zero, on an account
-with `openItems` set, that has no open item yet, it creates one open item in the room
+with `openItems` set (for credit lines on `payables` see [Payables](#payables)), that has no open item yet, it creates one open item in the room
 `accounting`, as the module's account `ledger`:
 
 - `amount` and `openAmount` are the amount of the line, `status` is `open`;
 - `dueDate` is the entry's `dueDate`, or its document date if the due date is empty;
-- `line` points to the debit line, `debtor` to the debtor of the entry, if it has one.
+- `line` points to the debit line, `debtor` to the debtor of the entry, if it has one;
+- `direction` is `receivable`.
 
 Credit lines, debit lines of zero or less, lines on other accounts and drafts make no
 open items.
@@ -347,6 +348,14 @@ A credit line on an account with `payables` becomes an open item with the direct
 finalized, for the `creditor` of the entry. It is cleared and reversed like a receivable, with the sides
 swapped. An entry names a debtor or a creditor, not both.
 
+**Money coming in makes no payable:** a credit line makes no open item if its entry has a debit line on an account with
+`payment`. The supplier pays back, or a payment of ours came back. In the second case the invoice is owed
+again: take the clearing back with the negative amount (see [Clearing](#clearing)). Mark the bank accounts with
+`payment`, or modules that pay would find such lines as payables.
+
+**Do not switch an account between `openItems` and `payables`.** Its older items stay what they are, and later
+payments could no longer clear them. Use a second account.
+
 `paymentBlock` on the entry, a reason, makes the item start blocked. `discounts` on the entry lists the cash discounts as
 `{ "until": "<day>", "amount": "<decimal>" }`, amounts to deduct; the item takes them over. The module
 does not deduct them itself.
@@ -354,7 +363,7 @@ does not deduct them itself.
 | Operation | Who | Does |
 |---|---|---|
 | `blockPayment` `{ "item", "reason" }` | `create` on `PaymentBlock`: `accounting:paying`, `accounting:chief` | adds the caller's block, or changes its reason |
-| `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy` |
+| `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy`, which only a module's account may give |
 | `instructPayment` `{ "item", "key", "amount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open |
 | `withdrawPayment` `{ "item", "key" }` | `delete` on `PaymentInstructed`: `accounting:paying`, `accounting:chief` | takes the instruction back |
 
@@ -362,7 +371,12 @@ The owner of a block is the account that acts in the order. A module that blocks
 account. All four take part in the caller's order and in explicit transactions.
 
 An item is paid only once the payment is booked and cleared. When nothing is left open, the instruction goes by
-itself. If a payment leaves something open, withdraw the instruction before the rest is instructed.
+itself. If a payment leaves something open, withdraw the instruction before the rest is instructed. A block stays
+when an item is cleared, in case the clearing is taken back; the view of blocked payments leaves such items out.
+
+A key is unique among the instructions in force. It is free again once the instruction is gone, so never use one
+twice: a late answer of the bank would meet the wrong item. An instruction may also be attached directly, with the
+same rights and checks.
 
 | Error | Status | When |
 |---|---|---|
@@ -370,7 +384,7 @@ itself. If a payment leaves something open, withdraw the instruction before the 
 | `accounting.payment_instructed` | 409 | the payment is already instructed; also when its invoice is to be reversed or the item blocked |
 | `accounting.not_payable` | 422 | the item is a receivable, or settled |
 | `accounting.bad_instruction` | 422 | the amount is not positive, more than is open, or in another currency |
-| `accounting.key_in_use` | 409 | another item is instructed with the same key |
+| `value.not_unique` (kernel) | 409 | another item is instructed with the same key |
 | `accounting.not_instructed` | 409 | the item has no instruction with this key |
 | `accounting.no_block` | 409 | the account has no block at the item |
 | `accounting.not_allowed` | 422 | the caller may not block, or not take off this block |

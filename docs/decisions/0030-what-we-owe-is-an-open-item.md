@@ -20,7 +20,9 @@ receivables became open items.
 4. An instruction is a part of the open item with day, amount and key. There is one at most, never beside a block, and
    it goes when the item is cleared. An invoice whose payment is instructed is not reversed.
 5. A block stops the instruction, not the booking of a payment that happened.
-6. `@unpaid` keeps its meaning and lists receivables only; `@unpaidPayables` lists the others.
+6. Money coming in makes no payable: a credit line in an entry that debits a payment account is a refund or a payment
+   that came back.
+7. `@unpaid` keeps its meaning and lists receivables only; `@unpaidPayables` lists the others.
 
 ## Alternatives considered
 
@@ -36,4 +38,6 @@ receivables became open items.
   checks at the end of the order are the same.
 - What was owed before is not made up: book it as an opening entry.
 - A payment that leaves something open keeps its instruction until it is withdrawn.
-- Turning `payables` on or off changes nothing for entries already finalized.
+- Turning `payables` on or off changes nothing for entries already finalized. An account is not switched between
+  receivables and payables.
+- A refund of a supplier whose bank account is not marked with `payment` still looks like something we owe.

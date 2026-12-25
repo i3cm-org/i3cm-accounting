@@ -252,8 +252,8 @@ export class PaymentReleased {
 export class PaymentInstructed {
   @indexed date!: LocalDate;
   amount!: Money;
-  /** The key of the instruction, by which the bank's answer is matched; no two payables have the same. */
-  @indexed key!: string;
+  /** The key of the instruction, by which the bank's answer is matched; no two instructions have the same. */
+  @unique @indexed key!: string;
 }
 
 /**

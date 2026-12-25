@@ -45,9 +45,14 @@ fn fails(r: Result<Value, String>, id: &str) {
 }
 
 fn end(f: &Fake, kind: &str) -> Result<Value, String> {
+    let attached = if kind == "attach" {
+        json!([PAYMENT_INSTRUCTED])
+    } else {
+        json!([])
+    };
     check(
         f,
-        &json!({ "phase": "transaction", "changed": [{ "id": "oi", "kinds": [kind] }] }),
+        &json!({ "phase": "transaction", "changed": [{ "id": "oi", "kinds": [kind], "attached": attached }] }),
     )
 }
 
@@ -239,10 +244,9 @@ fn the_end_state_holds_for_direct_writes_too() {
     let mut f = instructed("119.00");
     attach(&mut f, PAYMENT_BLOCK, json!({ "blocks": [] }));
     fails(end(&f, "attach"), "accounting.payment_blocked");
-    let mut f = instructed("119.00");
-    let twin = f.objects["oi"].clone();
-    f.objects.insert("oj".into(), twin);
-    fails(end(&f, "attach"), "accounting.key_in_use");
+    // another type attached to the item is no new instruction
+    let f = instructed("200.00");
+    check(&f, &json!({ "phase": "transaction", "changed": [{ "id": "oi", "kinds": ["attach"], "attached": ["x:Y"] }] })).unwrap();
 }
 
 #[test]
@@ -287,4 +291,73 @@ fn an_instruction_goes_when_the_item_is_settled_and_keeps_its_invoice() {
         written(&f)[1],
         json!({ "op": "detach", "id": "oi", "type": PAYMENT_INSTRUCTED })
     );
+}
+
+#[test]
+fn money_coming_in_is_not_owed() {
+    let mut f = books();
+    f.objects.get_mut("bank").unwrap()["parts"][0]["attributes"]["payment"] = json!(true);
+    entry(
+        &mut f,
+        "refund",
+        json!({ "creditor": ["k"] }),
+        &[
+            ("r1", "debit", "20.00", "bank"),
+            ("r2", "credit", "20.00", "owed"),
+        ],
+    );
+    assert_eq!(enter(&f, "refund").unwrap()["created"], 0);
+    assert_eq!(enter(&f, "inv").unwrap()["created"], 1);
+    f.objects.get_mut("refund").unwrap()["parts"][0]["attributes"]["paymentBlock"] = json!("x");
+    let r = check_entry(
+        &f,
+        &json!({ "phase": "transaction", "changed": [{ "id": "refund", "kinds": ["update"] }] }),
+    );
+    fails(r, "accounting.bad_terms");
+}
+
+#[test]
+fn a_release_replaces_an_earlier_one_and_only_a_module_names_somebody() {
+    let mut f = blocked_by(&["caller"]);
+    attach(&mut f, PAYMENT_RELEASED, json!({ "date": "2026-12-20" }));
+    for id in ["caller", "ann"] {
+        f.objects.insert(id.into(), json!({ "types": [{ "type": "base:UserAccount" }], "parts": [{ "type": "base:Carrier", "attributes": {} }], "references": {} }));
+    }
+    fails(
+        release(&f, &json!({ "item": "oi", "releasedBy": "ann" })),
+        "accounting.not_allowed",
+    );
+    f.objects.get_mut("caller").unwrap()["types"][0]["type"] = json!("base:AgentAccount");
+    release(&f, &json!({ "item": "oi", "releasedBy": "ann" })).unwrap();
+    let ops = written(&f);
+    assert_eq!(
+        ops[1],
+        json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
+    );
+    assert_eq!(
+        (&ops[2]["op"], &ops[3]["to"]),
+        (&json!("attach"), &json!("ann"))
+    );
+}
+
+#[test]
+fn reversing_a_payment_whose_line_became_an_item_later_opens_the_invoice() {
+    let mut f = owed("69.00", "partial", &[("c", "p1", "50.00")]);
+    f.objects.insert("late".into(), json!({ "parts": [{ "type": OPEN_ITEM, "attributes": { "amount": eur("50.00"), "openAmount": eur("50.00"), "status": "open", "dueDate": "2026-12-31" } }], "references": { "line": ["p1"] } }));
+    f.objects.get_mut("p1").unwrap()["references"]["openItem"] = json!(["late"]);
+    entry(
+        &mut f,
+        "s",
+        json!({ "reverses": ["pay"] }),
+        &[
+            ("s1", "credit", "50.00", "owed"),
+            ("s2", "debit", "50.00", "bank"),
+        ],
+    );
+    f.objects.get_mut("pay").unwrap()["references"]["reversedBy"] = json!(["s"]);
+    enter(&f, "s").unwrap();
+    let back = written(&f)
+        .iter()
+        .any(|o| o["types"][CLEARING]["amount"] == eur("-50.00"));
+    assert!(back, "the clearing of the invoice is taken back");
 }

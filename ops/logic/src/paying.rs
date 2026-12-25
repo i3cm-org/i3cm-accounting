@@ -139,7 +139,7 @@ pub fn block(host: &dyn Host, params: &Value) -> Result<Value, String> {
 /// Operation `releasePayment` (`{item, by?, reason?, releasedBy?}`): take a block off, the caller's own, or
 /// with `by` that of another account; this only the head of accounting does (who may write the account
 /// of the item), and says why. With the last block the item is free: `PaymentReleased` names the caller, or
-/// `releasedBy`, an account the caller reads.
+/// `releasedBy`, an account the caller reads; only a module's account names another one.
 pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let sys = host.ledger()?;
     let (item, view) = held(host, sys.as_ref(), params)?;
@@ -173,21 +173,29 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
         return Ok(json!({ "item": item, "blocks": blocks.len() }));
     }
     let who = match param(params, "releasedBy") {
-        Some(w) => {
+        // a module's account acts for people; a person answers for the release
+        Some(w) if w != me => {
+            if !sys.get(&me).is_ok_and(|v| crate::is_agent(&v)) {
+                return Err(not_allowed(&item));
+            }
             host.get(w)?;
             w
         }
+        Some(w) => w,
         None => &me,
     };
     let mut values = json!({ "date": host.today()? });
     if let Some(r) = reason {
         values["reason"] = json!(r);
     }
-    sys.order(&json!([
-        { "op": "detach", "id": item, "type": PAYMENT_BLOCK },
-        { "op": "attach", "id": item, "type": PAYMENT_RELEASED, "values": values },
-        { "op": "link", "reference": "accounting:PaymentReleased.by", "from": item, "to": who },
-    ]))?;
+    let mut ops = vec![json!({ "op": "detach", "id": item, "type": PAYMENT_BLOCK })];
+    // an earlier release stays if the block was attached directly
+    if part(&view, PAYMENT_RELEASED).is_some() {
+        ops.push(json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }));
+    }
+    ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_RELEASED, "values": values }));
+    ops.push(json!({ "op": "link", "reference": "accounting:PaymentReleased.by", "from": item, "to": who }));
+    sys.order(&Value::Array(ops))?;
     Ok(json!({ "item": item, "blocks": 0 }))
 }
 
@@ -304,13 +312,27 @@ pub fn guard_block(host: &dyn Host, params: &Value) -> Result<Value, String> {
     ))
 }
 
+/// Did the order attach the type `t` to the object?
+fn attached(params: &Value, id: &str, t: &str) -> bool {
+    params["changed"].as_array().into_iter().flatten().any(|c| {
+        c["id"] == id
+            && (c["kinds"]
+                .as_array()
+                .is_some_and(|k| k.contains(&json!("create")))
+                || c["attached"]
+                    .as_array()
+                    .is_some_and(|a| a.contains(&json!(t))))
+    })
+}
+
 /// Transaction hook on blocks and instructions, on the end state and as `ledger`: both only at
-/// payables and never together, a new instruction at most over what is open, and its key only once.
+/// payables and never together, and a new instruction at most over what is open. The kernel keeps the key
+/// unique.
 pub fn check(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkPaying")?;
     let sys = host.ledger()?;
     let sys = sys.as_ref();
-    for (id, kinds) in changed(params) {
+    for (id, _) in changed(params) {
         let view = sys.get(id)?;
         if part(&view, PAYMENT_BLOCK).is_some() && !part(&view, OPEN_ITEM).is_some_and(is_payable) {
             return Err(not_payable(id, "a customer owes it to us"));
@@ -318,8 +340,9 @@ pub fn check(host: &dyn Host, params: &Value) -> Result<Value, String> {
         let Some(p) = part(&view, PAYMENT_INSTRUCTED) else {
             continue;
         };
-        // later clearings lower what is open: the amount counts only when instructed
-        let new = kinds.iter().any(|k| matches!(*k, "create" | "attach"));
+        // later clearings lower what is open: the amount counts only when instructed, not when another
+        // type is attached to the item
+        let new = attached(params, id, PAYMENT_INSTRUCTED);
         let null = Value::Null;
         payable_now(
             sys,
@@ -327,23 +350,6 @@ pub fn check(host: &dyn Host, params: &Value) -> Result<Value, String> {
             &view,
             new.then(|| p.get("amount").unwrap_or(&null)),
         )?;
-        let key = p.get("key").cloned().unwrap_or_default();
-        let same = sys.query(PAYMENT_INSTRUCTED, &json!({ "equals": { "key": key } }))?;
-        if let Some(other) = same
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|o| o["id"].as_str().or(o.as_str()))
-            .find(|o| *o != id)
-        {
-            return Err(error(
-                "accounting.key_in_use",
-                409,
-                "another payment is instructed with the same key",
-                "Give every instruction a key of its own.",
-                json!({ "item": id, "other": other, "key": key }),
-            ));
-        }
     }
     Ok(json!({}))
 }
@@ -400,19 +406,22 @@ pub(crate) fn check_entry(
         )
     };
     let mut owed = vec![];
+    let mut received = false;
     for line in end_of(sys, view, entry, "lines")? {
         let lview = sys.get(&line)?;
-        let Some(l) = part(&lview, LINE).filter(|l| l.get("side") == Some(&json!("credit"))) else {
+        let (Some(l), Some(account)) = (part(&lview, LINE), first_end(&lview, "account")) else {
             continue;
         };
-        if let Some(account) = first_end(&lview, "account")
-            && part(&sys.get(&account)?, ACCOUNT).and_then(|a| a.get("payables"))
-                == Some(&json!(true))
-        {
-            owed.push(parse_money(l.get("amount").unwrap_or(&Value::Null)).map_or(0, |(v, _)| v));
+        let aview = sys.get(&account)?;
+        let set = |k: &str| part(&aview, ACCOUNT).and_then(|a| a.get(k)) == Some(&json!(true));
+        match l.get("side").and_then(Value::as_str) {
+            Some("debit") => received |= set("payment"),
+            Some("credit") if set("payables") => owed
+                .push(parse_money(l.get("amount").unwrap_or(&Value::Null)).map_or(0, |(v, _)| v)),
+            _ => {}
         }
     }
-    if owed.is_empty() || first_end(view, "reverses").is_some() {
+    if owed.is_empty() || received || first_end(view, "reverses").is_some() {
         return Err(refuse("it owes nothing"));
     }
     if discounts.is_empty() {

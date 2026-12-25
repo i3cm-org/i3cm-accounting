@@ -75,7 +75,8 @@ impl Fake {
         let with_items = filter.contains("openItems = true");
         let with_payables = filter.contains("payables = true");
         let unfrozen = filter.contains("_frozen = false");
-        let payment = filter == "payment = true and active = true";
+        let payment = filter.contains("payment = true");
+        let active = filter.contains("active = true");
         let mut ids: Vec<&String> = self
             .objects
             .iter()
@@ -93,11 +94,8 @@ impl Fake {
             })
             .filter(|(_, v)| !unfrozen || v["frozen"] != true)
             .filter(|(_, v)| {
-                !payment
-                    || part(v, t).is_some_and(|p| {
-                        p.get("payment") == Some(&json!(true))
-                            && p.get("active") == Some(&json!(true))
-                    })
+                let on = |k: &str| part(v, t).is_some_and(|p| p.get(k) == Some(&json!(true)));
+                (!payment || on("payment")) && (!active || on("active"))
             })
             .map(|(id, _)| id)
             .collect();

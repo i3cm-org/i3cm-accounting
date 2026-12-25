@@ -87,7 +87,7 @@ export const payables = aspect("payables", {
 
 /** Payables that must not be paid yet. */
 export const blockedPayments = aspect("blockedPayments", {
-  entry: { type: "accounting:PaymentBlock" },
+  entry: { type: "accounting:PaymentBlock", where: "status != 'cleared'" },
   icons: { "accounting:PaymentBlock": "open-item.svg", "accounting:OpenItem": "open-item.svg" },
   nodes: {
     "accounting:PaymentBlock": { attributes: { dueDate: "dueDate", openAmount: "openAmount", blocks: "blocks.reason" } },
