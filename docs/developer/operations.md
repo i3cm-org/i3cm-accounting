@@ -72,6 +72,8 @@ for every identity, administrators included, and reads as the module's account `
 | `Account` | only without journal lines; set `active` to false instead |
 | `FiscalYear` | only without entries, drafts included |
 
+A tax rate is not deleted from its first day on (see [Tax rates](#tax-rates)).
+
 | Error | Status | When |
 |---|---|---|
 | `accounting.not_deletable` | 409 | one of the objects above is to be deleted although it must stay (`params.id`, `params.type`) |
@@ -100,7 +102,7 @@ was only frozen is checked for its status alone (see above):
 | `accounting.invoice_pending` | 409 | a finalized entry still waits for its invoice (`invoiceState` is `pending`) |
 | `accounting.missing_issuer` | 422 | a finalized entry was booked at the desk of a module's account (`base:AgentAccount`, `base:DroneAccount`) and does not name in `issuedBy` who caused it |
 | `accounting.unbalanced` | 422 | a finalized entry has fewer than two lines, or debit and credit differ in a currency; `params.difference` gives debit minus credit per currency |
-| `accounting.bad_line` | 422 | a line of a finalized entry has no side (`debit` or `credit`), no amount or no currency, or its amount is not a plain decimal number (e.g. `abc`, `1e3`), has more than 12 decimal places or more than 24 integer digits; `params.reason` says which |
+| `accounting.bad_line` | 422 | a line of a finalized entry has no side (`debit` or `credit`), no amount or no currency, or its amount is not a plain decimal number (e.g. `abc`, `1e3`), has more than 12 decimal places or more than 24 integer digits, or its `taxCategory` and `taxRate` do not fit; `params.reason` says which |
 
 `guardYear` runs before an entry is linked to or unlinked from its fiscal year or its debtor and
 refuses with `accounting.year_closed` if the year is closed, so no draft moves into or out of a closed
@@ -230,7 +232,7 @@ the operation:
 reversing entry and finalizes it, with the caller's rights. It answers
 `{ "id", "reversal", "status": "finalized" }`; `reversal` is the ID of the new entry.
 
-- The new entry has the lines of the reversed one with debit and credit swapped, names the same debtor,
+- The new entry has the lines of the reversed one with debit and credit swapped and the same VAT, names the same debtor,
   carries `reason` as `text`, and names the reversed entry in `reverses`.
 - `documentDate` is the posting date if it is not given. `fiscalYear` is the open fiscal year that covers
   the posting date; an entry of a closed year is reversed in an open one.
@@ -275,6 +277,59 @@ takes a reversal back, and a new clearing with the credit line of a reversed ent
 | `accounting.already_reversed` | 409 | another entry, perhaps a draft, already names this one in `reverses`; the head of accounting can delete such a draft |
 | `accounting.no_open_year` | 422 | not exactly one open fiscal year the caller reads covers the posting date |
 | `accounting.bad_reversal` | 422 | an entry with `reverses` does not take the other one back in full: other lines, amounts, accounts or debtor; the other entry is a draft, a reversal or the entry itself; or what the other entry left behind is not settled at the end of the order; `description` says which |
+
+## Tax rates
+
+`POST /v1/modules/accounting/ops/taxRate` with `{ "taxClass": "standard" | "reduced" | "none", "reason"?:
+"exempt" | "outside", "date": "<day>" }` answers the row in force on the day:
+`{ "id", "taxClass", "reason", "rate", "category", "validFrom" }`, `rate` as text, e.g. `"19.00"`. `date` is the day of
+the supply, or the last day of its period. It reads with the caller's rights (`accounting:reader`).
+
+The row with the latest `validFrom` that is not after the day holds. The module brings no rates; the head of
+accounting enters them. The module checks the rows at the end of an order (`checkTaxRate`) and before a
+change (`guardTaxRate`):
+
+- `standard` and `reduced` take category `S` with a rate above 0, or `Z`; `none` needs a `reason`: `exempt` takes `E` or
+  `G`, `outside` takes `O`. All but `S` have rate 0. Reverse charge (`AE`) depends on the customer, not on
+  the class: it is given on the journal line.
+- Per class, reason and day at most one row counts.
+- From its first day on a row is neither changed nor deleted. A wrong one is replaced: create a new row, link it
+  to the wrong one in `replaces` in the same order, and say why in `correction`. The wrong one no longer counts.
+  Finalized entries keep the rate on their lines.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.missing_param` | 400 | `taxClass` or `date` is not given |
+| `accounting.bad_date` | 400 | `date` is not a day as `YYYY-MM-DD` |
+| `accounting.bad_tax_class` | 422 | unknown class, or the reason does not fit it |
+| `accounting.no_tax_rate` | 404 | no row is in force on the day |
+| `accounting.tax_rate_ambiguous` | 409 | two rows start on the same day; possible if they were created at the same moment |
+| `accounting.bad_tax_rate` | 422 | category and rate of a row do not fit its class |
+| `accounting.tax_rate_exists` | 409 | another row of the class and reason starts on the same day (`params.other`) |
+| `accounting.tax_rate_in_force` | 409 | a row is changed, deleted, or made to replace another after its first day |
+| `accounting.no_correction` | 422 | a row replaces another without saying why |
+
+## Payments booked
+
+Reminders are right only if all payments received are booked. Two operations keep the day up to which this
+is so, per payment account (an `Account` with `payment`):
+
+- `confirmPayments` with `{ "date"?: "<day>", "account"?: "<account>" }` sets the day, today if not given, at
+  every payment account in use (`active`), or at one. It writes with the caller's rights: `accounting:clerk`.
+  An earlier day than before is allowed, to correct a mistake. It answers `{ "through", "accounts": [ids] }`.
+- `paymentsBooked` answers `{ "through", "accounts": [{ "id", "through" }] }`. The first `through` is the oldest day of all
+  payment accounts in use. It is `null` as long as one of them has none, or there is no payment account.
+  It reads with the caller's rights (`accounting:reader`) and does not judge how old the day may be.
+
+"Today" is the day in the tenant's time zone. The versions of the account show who confirmed. The hook
+`checkPayments` applies the same rules to direct writes.
+
+| Error | Status | When |
+|---|---|---|
+| `accounting.bad_date` | 400 | `date` is not a day as `YYYY-MM-DD` |
+| `accounting.date_in_future` | 422 | the day is to come |
+| `accounting.not_a_payment_account` | 422 | the account has no `payment`, or is not in use |
+| `accounting.no_payment_account` | 422 | no account in use has `payment` |
 
 ## Rooms of fiscal years and desks
 
@@ -387,7 +442,7 @@ parameters they answer `accounting.hook_only` (400).
 
 The hooks and `backfillOpenItems` act as one of the module's two accounts. `ledger` grants nothing:
 `checkEntry`, `seal`, `openItems`, `syncItem`, `holdLine`, `checkClearing`, `checkItem` and `backfillOpenItems`
-act as it, and `clear` reads as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
+act as it, and `clear`, `guardTaxRate`, `checkTaxRate` and `checkPayments` read as it. `system` may grant: only `yearRoom`, `syncDesk` and `syncMandate` act as it, and the
 kernel runs `upgrade` and the placement rules as it. The kernel's type check warns about the three
 hooks with `operation.grants_without_human`, since an operation acting as an account that may grant
 should be started only by a person (`humanOnly`). An operation for hooks cannot be `humanOnly`;

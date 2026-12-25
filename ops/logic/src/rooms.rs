@@ -72,7 +72,7 @@ pub(crate) fn all_of(host: &dyn Host, t: &str) -> Result<Vec<String>, String> {
 
 /// All objects of a type the identity reads that match a filter expression (none: all), page by
 /// page.
-fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
+pub(crate) fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
     let mut out = vec![];
     let mut after: Option<String> = None;
     loop {

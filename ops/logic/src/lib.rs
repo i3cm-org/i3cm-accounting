@@ -18,8 +18,10 @@ pub mod guard;
 pub mod invoice;
 pub mod items;
 pub mod money;
+pub mod payments;
 pub mod reversal;
 pub mod rooms;
+pub mod tax;
 
 use serde_json::{Map, Value, json};
 
@@ -33,6 +35,8 @@ pub const OPEN_ITEM: &str = "accounting:OpenItem";
 pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
 pub const ISSUER: &str = "accounting:Issuer";
+pub const TAX_RATE: &str = "accounting:TaxRate";
+pub const PAYMENTS_BOOKED: &str = "accounting:PaymentsBooked";
 pub const PERSON: &str = "base:Person";
 pub const COMPANY: &str = "base:Company";
 
@@ -55,6 +59,8 @@ pub trait Host {
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String>;
     /// The rooms of this module in the tenant as `{name: id}`.
     fn rooms(&self) -> Result<Value, String>;
+    /// Today in the tenant's time zone, as `YYYY-MM-DD`.
+    fn today(&self) -> Result<String, String>;
     /// A handle on the open order acting as the module's carrier `system` (profile `keeper`): it
     /// creates the rooms of desks and fiscal years and keeps the module's assignments.
     fn system(&self) -> Result<Box<dyn Host + '_>, String>;
@@ -154,6 +160,15 @@ pub(crate) fn amounts(host: &dyn Host, entry: &str, view: &Value) -> Result<Vec<
                 json!({ "line": line, "reason": reason }),
             )
         })?;
+        if let Some(reason) = tax::line_fault(l) {
+            return Err(error(
+                "accounting.bad_line",
+                422,
+                "tax category and rate of a line do not fit",
+                "Give `taxCategory` and `taxRate` as the tax rate in force says, or neither.",
+                json!({ "line": line, "reason": reason }),
+            ));
+        }
         out.push(amount);
     }
     Ok(out)

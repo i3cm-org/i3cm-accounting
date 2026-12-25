@@ -59,6 +59,9 @@ offer them, and you do not assign them by hand):
 - `accounting:advisor-base` at the room `accounting`, to every advisor with a mandate: reads the
   chart of accounts.
 
+`accounting:reader` also reads the tax rates and the days up to which payments are booked, `accounting:clerk`
+confirms these days, and `accounting:chief` keeps the tax rates and marks the payment accounts.
+
 `accounting:booking` is for modules that book: the profile of the other module's account includes it. It
 reads accounts, fiscal years, the issuer, debtors, open items and clearings and creates clearings; do not
 assign it to people.
@@ -166,6 +169,8 @@ through `includes`. For this module:
    `accounting:Debtor` to the persons and companies that receive invoices (`country` is required).
    Without a `name` at the debtor, whoever calls `invoiceData` needs read on the person or company
    (`base:Person`, `base:Company`), which the module's profiles do not grant.
+   Set `payment` on the bank accounts and the cash box, and enter the VAT rates in the view "Tax rates" if a module
+   asks for them.
 5. Create a desk (`accounting:Desk`) for each clerk, with the clerk's account as `clerk`.
 6. For a tax advisor: create a mandate with the advisor's account and the fiscal years it covers.
    The advisor then reads these years and their finalized entries, and the chart of accounts.

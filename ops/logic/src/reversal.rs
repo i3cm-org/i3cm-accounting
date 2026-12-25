@@ -37,6 +37,8 @@ struct Line {
     value: i128,
     currency: String,
     item: Option<String>,
+    /// `taxCategory`, `taxRate` and `exemptionReason`, as far as the line has them.
+    tax: Vec<(&'static str, Value)>,
 }
 
 fn lines_of(r: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Line>, String> {
@@ -59,6 +61,10 @@ fn lines_of(r: &dyn Host, entry: &str, view: &Value) -> Result<Vec<Line>, String
             value,
             currency,
             item: first_end(&lview, "openItem"),
+            tax: ["taxCategory", "taxRate", "exemptionReason"]
+                .into_iter()
+                .filter_map(|k| Some((k, l.get(k).filter(|v| !v.is_null())?.clone())))
+                .collect(),
             id,
         });
     }
@@ -514,10 +520,11 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
     for l in lines_of(host, id, &view)? {
         let r = crate::rooms::local_name("reversing", &l.id);
         let side = if l.debit { "credit" } else { "debit" };
-        ops.push(
-            json!({ "op": "create", "ref": r, "room": room, "types": { LINE: {
-            "side": side, "amount": money(l.value, &l.currency) } } }),
-        );
+        let mut attrs = json!({ "side": side, "amount": money(l.value, &l.currency) });
+        for (key, value) in l.tax {
+            attrs[key] = value;
+        }
+        ops.push(json!({ "op": "create", "ref": r, "room": room, "types": { LINE: attrs } }));
         ops.push(json!({ "op": "link", "reference": "accounting:JournalLine.entry", "from": r, "to": new }));
         if let Some(a) = l.account {
             ops.push(json!({ "op": "link", "reference": "accounting:JournalLine.account", "from": r, "to": a }));

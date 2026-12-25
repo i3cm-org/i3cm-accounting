@@ -527,3 +527,22 @@ fn booked_vat_of_two_rates_needs_an_account_each() {
         "accounting.invoice_mismatch"
     );
 }
+
+#[test]
+fn the_vat_of_a_line_holds_before_the_account() {
+    let set = |f: &mut Fake, tax: Value| {
+        let a = attrs(f, "i2");
+        a.extend(tax.as_object().unwrap().clone());
+    };
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("vatRate".into(), json!("7"));
+    set(&mut f, json!({ "taxCategory": "S", "taxRate": "19" }));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["lines"][0]["vatRate"], "19.00");
+    // a category of its own needs a reason of its own: the account's is for the account's category
+    let mut f = billed();
+    attrs(&mut f, "rev").insert("exemptionReason".into(), json!("for another category"));
+    set(&mut f, json!({ "taxCategory": "AE" }));
+    let e = invoice_data(&f, &json!({ "id": "oi" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.no_exemption_reason");
+}

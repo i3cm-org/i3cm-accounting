@@ -13,7 +13,7 @@ const entryIcons = {
 const entryNode = {
   attributes: { documentNumber: "documentNumber", documentDate: "documentDate", postingDate: "postingDate",
     text: "text", status: "status", invoiceState: "invoiceState", lineCount: "lines.count()" },
-  tabs: { lines: { path: "lines", columns: { side: "side", amount: "amount" } }, issuedBy: { path: "issuedBy" } },
+  tabs: { lines: { path: "lines", columns: { side: "side", amount: "amount", taxCategory: "taxCategory", taxRate: "taxRate" } }, issuedBy: { path: "issuedBy" } },
   files: { "{_content.filename}": "_content" },
 };
 
@@ -42,7 +42,7 @@ export const accounts = aspect("accounts", {
   entry: { type: "accounting:Account", groupBy: ["kind"] },
   icons: { "accounting:Account": "account.svg" },
   nodes: {
-    "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active" } },
+    "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active", payment: "payment" } },
   },
 });
 
@@ -78,6 +78,28 @@ export const desks = aspect("desks", {
     "accounting:Desk": {
       attributes: { name: "name" },
       tabs: { clerk: { path: "clerk" } },
+    },
+  },
+});
+
+/** Bank accounts and cash boxes, with the button that says payments are booked up to today. */
+export const payments = aspect("payments", {
+  entry: { type: "accounting:Account", where: "@paymentAccounts" },
+  icons: { "accounting:Account": "account.svg" },
+  nodes: {
+    "accounting:Account": { attributes: { number: "number", name: "name", active: "active" } },
+    "accounting:PaymentsBooked": { attributes: { through: "through" } },
+  },
+});
+
+/** Tax rates by class; rows replaced by another are shown with it. */
+export const taxRates = aspect("taxRates", {
+  entry: { type: "accounting:TaxRate", groupBy: ["taxClass"] },
+  icons: { "accounting:TaxRate": "tax-rate.svg" },
+  nodes: {
+    "accounting:TaxRate": {
+      attributes: { validFrom: "validFrom", rate: "rate", category: "category", reason: "reason", correction: "correction" },
+      tabs: { replacedBy: { path: "replacedBy" } },
     },
   },
 });

@@ -1,15 +1,15 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.9.0", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.10.0", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
 export const rooms: string[] = ["accounting", "accounting/desks", "accounting/years"];
 export const profiles: ProfileDef[] = [
-  /** Reads the chart of accounts and the fiscal years. */
+  /** Reads the chart of accounts, the fiscal years, the tax rates and up to when payments are booked. */
   { name: "reader", assign: "person", rights: [
     /* the issuer is the module's configuration: a right names both types, `colorScheme` belongs to `base:ModuleConfig` */
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer", "base:ModuleConfig"], room: "accounting" } ] },
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Issuer", "base:ModuleConfig", "accounting:TaxRate", "accounting:PaymentsBooked"], room: "accounting" } ] },
   /**
    * The base profile of a clerk, assigned without a room so each right acts at the room it names:
    * accounts, fiscal years, debtors, open items and clearings. Entries are booked at a desk: a
@@ -19,6 +19,8 @@ export const profiles: ProfileDef[] = [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */
     { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
+    /* confirms up to when the payments are booked */
+    { sign: "+", art: ["create", "write"], types: ["accounting:PaymentsBooked"], room: "accounting" },
     /* debtors are parts of persons and companies, which live in rooms of other modules; the head of accounting keeps them */
     { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
   /**
@@ -46,9 +48,9 @@ export const profiles: ProfileDef[] = [
    * items and clearings.
    */
   { name: "chief", assign: "person", includes: ["accounting:clerk"], rights: [
-    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Desk", "accounting:Mandate", "accounting:Issuer", "base:ModuleConfig"], room: "accounting" },
+    { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:Desk", "accounting:Mandate", "accounting:Issuer", "base:ModuleConfig", "accounting:TaxRate"], room: "accounting" },
     { sign: "+", art: ["read", "write", "create", "delete"], types: ["accounting:JournalEntry", "accounting:JournalLine"], room: "accounting" },
-    { sign: "+", art: ["history"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["history"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:OpenItem", "accounting:Clearing", "accounting:TaxRate", "accounting:PaymentsBooked"], room: "accounting" },
     { sign: "+", art: ["read", "create", "write"], types: ["accounting:Debtor"], room: "root" },
     /* the clerk of a desk and the advisor of a mandate are carriers; linking them needs read on the carrier */
     { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
@@ -94,7 +96,7 @@ export const profiles: ProfileDef[] = [
   { name: "ledger", assign: "account",
     selfService: "the module's account writes open items from finalized entries and their clearings, clears what a reversing entry settles, and freezes finalized entries",
     rights: [
-    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
+    { sign: "+", art: ["read"], types: ["accounting:Account", "accounting:FiscalYear", "accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing", "accounting:TaxRate", "accounting:PaymentsBooked"], room: "accounting" },
     /* only to hold a line while it is cleared: the kernel asks for write to hold an object. A used line is
        finalized and frozen, so nothing can be written there; the module never writes a draft's line */
     { sign: "+", art: ["write"], types: ["accounting:JournalLine"], room: "accounting" },
@@ -133,6 +135,7 @@ export const placements = [
 export const filters: Record<string, FilterDef> = {
   draft: { type: "accounting:JournalEntry", where: "status = 'draft'" },
   finalized: { type: "accounting:JournalEntry", where: "status = 'finalized'" },
+  paymentAccounts: { type: "accounting:Account", where: "payment = true" },
   unpaid: { type: "accounting:OpenItem", where: "status != 'cleared'" },
   /* every desk, mandate and fiscal year: deleting one leaves the filter, which a hook sees with the old state */
   anyDesk: { type: "accounting:Desk", where: "name.exists()" },
@@ -155,6 +158,12 @@ export const operations: OperationDef[] = [
   { name: "reverse" },
   { name: "clear", impersonates: ["ledger"] },
   { name: "invoiceData", dataSource: true },
+  { name: "taxRate" },
+  { name: "guardTaxRate", impersonates: ["ledger"], hookOnly: true },
+  { name: "checkTaxRate", impersonates: ["ledger"], hookOnly: true },
+  { name: "confirmPayments" },
+  { name: "paymentsBooked" },
+  { name: "checkPayments", impersonates: ["ledger"], hookOnly: true },
   { name: "openItems", impersonates: ["ledger"], hookOnly: true },
   { name: "syncItem", impersonates: ["ledger"], hookOnly: true },
   { name: "holdLine", impersonates: ["ledger"], hookOnly: true },
@@ -169,6 +178,12 @@ export const hooks: HookDef[] = [
   { type: "accounting:JournalEntry", phase: "transaction", on: ["create", "update", "content", "part", "freeze"], op: "checkEntry" },
   { type: "accounting:Clearing", phase: "transaction", on: "create", op: "checkClearing" },
   { type: "accounting:OpenItem", phase: "transaction", on: ["create", "update", "link", "unlink"], op: "checkItem" },
+  { type: "accounting:TaxRate", phase: "transaction", on: ["create", "update", "link"], op: "checkTaxRate" },
+  { type: "accounting:PaymentsBooked", phase: "transaction", on: ["create", "update", "attach"], op: "checkPayments" },
+  /* from its first day on a tax rate stays as it is */
+  { type: "accounting:TaxRate", on: "update", phase: "before", op: "guardTaxRate" },
+  { type: "accounting:TaxRate", on: "delete", phase: "before", op: "guardTaxRate" },
+  { type: "accounting:TaxRate", on: "unlink", end: "replaces", phase: "before", op: "guardTaxRate" },
   /* a link alone is no change of the entry for `checkEntry` */
   { type: "accounting:JournalEntry", on: "link", end: "fiscalYear", phase: "before", op: "guardYear" },
   { type: "accounting:JournalEntry", on: "unlink", end: "fiscalYear", phase: "before", op: "guardYear" },

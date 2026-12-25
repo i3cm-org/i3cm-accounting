@@ -47,6 +47,9 @@ impl Host for Cached<'_> {
     fn rooms(&self) -> Result<Value, String> {
         self.host.rooms()
     }
+    fn today(&self) -> Result<String, String> {
+        self.host.today()
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         self.host.system()
     }

@@ -243,6 +243,16 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.10.0.** No data changes.
+
+- Tax rates by class and day: new type `TaxRate`, view "Tax rates", operation `taxRate`. The head of accounting enters
+  the rates; none are included. A journal line can carry its own VAT (`taxCategory`, `taxRate`,
+  `exemptionReason`), which `invoiceData` takes before that of the revenue account
+  ([decision 0028](docs/decisions/0028-tax-rates-by-class-and-day.md)).
+- Payments booked up to a day: accounts marked with `payment` (bank, cash box), operation `confirmPayments` with a
+  button in the view "Payments", and `paymentsBooked` for modules that write reminders
+  ([decision 0029](docs/decisions/0029-payments-booked-up-to-a-day.md)).
+
 **Changes in 0.9.0.** No data changes.
 
 - An entry can wait for its invoice: with `invoiceState` `pending` it stays a draft

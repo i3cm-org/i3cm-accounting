@@ -4,8 +4,10 @@ mod freeze;
 mod guard;
 mod invoice;
 mod items;
+mod payments;
 mod reversal;
 mod rooms;
+mod tax;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -70,6 +72,7 @@ impl Fake {
             .find(|s| filter.contains(&format!("status = '{s}'")));
         let with_items = filter.contains("openItems = true");
         let unfrozen = filter.contains("_frozen = false");
+        let payment = filter == "payment = true and active = true";
         let mut ids: Vec<&String> = self
             .objects
             .iter()
@@ -82,6 +85,13 @@ impl Fake {
                 !with_items || part(v, t).is_some_and(|p| p.get("openItems") == Some(&json!(true)))
             })
             .filter(|(_, v)| !unfrozen || v["frozen"] != true)
+            .filter(|(_, v)| {
+                !payment
+                    || part(v, t).is_some_and(|p| {
+                        p.get("payment") == Some(&json!(true))
+                            && p.get("active") == Some(&json!(true))
+                    })
+            })
             .map(|(id, _)| id)
             .collect();
         ids.sort();
@@ -136,6 +146,9 @@ impl Host for FakeSystem<'_> {
             json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
         )
     }
+    fn today(&self) -> Result<String, String> {
+        Ok("2026-12-25".into())
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self.0)))
     }
@@ -145,7 +158,9 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 10] = [
+const LEDGER_READS: [&str; 12] = [
+    TAX_RATE,
+    PAYMENTS_BOOKED,
     ACCOUNT,
     YEAR,
     ENTRY,
@@ -242,6 +257,9 @@ impl Host for FakeLedger<'_> {
     fn rooms(&self) -> Result<Value, String> {
         FakeSystem(self.0).rooms()
     }
+    fn today(&self) -> Result<String, String> {
+        Ok("2026-12-25".into())
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self.0)))
     }
@@ -285,6 +303,9 @@ impl Host for Fake {
         Ok(
             json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
         )
+    }
+    fn today(&self) -> Result<String, String> {
+        Ok("2026-12-25".into())
     }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(FakeSystem(self)))

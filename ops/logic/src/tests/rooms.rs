@@ -357,6 +357,9 @@ impl Host for Hand<'_> {
             json!({ "accounting": R_MAIN, "accounting/desks": R_DESKS, "accounting/years": R_YEARS }),
         )
     }
+    fn today(&self) -> Result<String, String> {
+        Ok("2026-12-25".into())
+    }
     fn system(&self) -> Result<Box<dyn Host + '_>, String> {
         Ok(Box::new(Hand {
             world: self.world,

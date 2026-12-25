@@ -609,3 +609,27 @@ fn the_kept_credit_is_held_and_taken_in_the_currency_of_the_item() {
     );
     assert_eq!(held(&f), ["p2", "s1", "s8", "oi"]);
 }
+
+#[test]
+fn reverse_keeps_the_vat_of_the_lines() {
+    let mut f = with_year();
+    let line = f.objects.get_mut("i2").unwrap()["parts"][0]["attributes"]
+        .as_object_mut()
+        .unwrap();
+    line.insert("taxCategory".into(), json!("S"));
+    line.insert("taxRate".into(), json!("19"));
+    call(&f, json!({})).unwrap();
+    let orders = f.orders.borrow();
+    let lines: Vec<&Value> = orders[0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| &o["types"][LINE])
+        .filter(|l| l.is_object())
+        .collect();
+    assert_eq!(
+        (&lines[1]["taxCategory"], &lines[1]["taxRate"]),
+        (&json!("S"), &json!("19"))
+    );
+    assert!(lines[0].get("taxCategory").is_none());
+}
