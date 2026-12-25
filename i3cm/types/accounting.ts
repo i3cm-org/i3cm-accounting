@@ -160,6 +160,8 @@ export class OpenItem {
   amount!: Money;
   openAmount!: Money;
   @indexed status!: Enum<"open" | "partial" | "cleared">;
+  /** True if the entry behind the item is reversed: `cleared` then does not mean paid. */
+  @indexed reversed?: boolean;
   line!: Ref<JournalLine, "openItem", "0..1">;
   debtor?: Ref<Debtor, "openItems">;
 }

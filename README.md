@@ -246,8 +246,8 @@ its debtor. No data changes.
 **Changes in 0.8.0.** No data changes.
 
 - A reversing entry names the entry it takes back (`JournalEntry.reverses`). Finalizing it settles the
-  open items in the same order; the clearings carry the kind `reversal`, so a reversed invoice no longer
-  looks paid. What was paid on it stays as credit. The operation `reverse` writes such an entry
+  open items in the same order; the clearings carry the kind `reversal`, and the open
+  item is marked `reversed`, which tells a reversed invoice from a paid one. What was paid on it stays as credit. The operation `reverse` writes such an entry
   ([decision 0024](docs/decisions/0024-a-reversing-entry-names-what-it-reverses.md)).
 - `invoiceData` sends VAT as booked, in `totals.taxes`, if it differs by a cent from the computed VAT, as
   with prices that include VAT ([decision

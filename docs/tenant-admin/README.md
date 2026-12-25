@@ -74,6 +74,9 @@ The module's own profiles, each for one of its own accounts:
 No other profile of the module carries `freeze`, `place` or `remove`; do not give them to people.
 Freezing an entry that is not finalized is refused (`accounting.not_finalized`).
 
+Whoever may finalize entries at a desk may also reverse the finalized entries they read; the module then
+settles the open items itself, without the right to create clearings.
+
 A clerk clears any open item with a payment booked at their own desk; for a payment they cannot
 read, `clear` answers `accounting.not_readable`. The head of accounting clears across desks.
 

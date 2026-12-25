@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use crate::items::{bad_clearing, clearing_of, open_of, too_large};
 use crate::money::{money, parse_money};
 use crate::{
-    CLEARING, ENTRY, Host, LINE, YEAR, end_of, error, first_end, is_finalized, param, part,
+    CLEARING, ENTRY, Host, LINE, OPEN_ITEM, YEAR, end_of, error, first_end, is_finalized, param,
+    part,
 };
 
 /// The value of `Clearing.kind` for clearings made by a reversing entry.
@@ -156,8 +157,33 @@ fn left_of(r: &dyn Host, line: &Line) -> Result<i128, String> {
     Ok(line.value - used)
 }
 
+/// Is the open item marked as reversed?
+fn is_marked(r: &dyn Host, item: &str) -> Result<bool, String> {
+    Ok(part(&r.get(item)?, OPEN_ITEM)
+        .and_then(|i| i.get("reversed"))
+        .and_then(Value::as_bool)
+        == Some(true))
+}
+
+/// The account of the line behind an open item.
+fn item_account(r: &dyn Host, item: &str) -> Result<Option<String>, String> {
+    match first_end(&r.get(item)?, "line") {
+        Some(line) => Ok(first_end(&r.get(&line)?, "account")),
+        None => Ok(None),
+    }
+}
+
+/// Does the entry of `line` reverse the entry behind `item`?
+pub(crate) fn takes_back(r: &dyn Host, item: &str, line: &str) -> Result<bool, String> {
+    let Some(by) = first_end(&r.get(line)?, "entry") else {
+        return Ok(false);
+    };
+    let of_item = entry_of_item(r, item)?.map(|(e, _)| e);
+    Ok(of_item.is_some() && first_end(&r.get(&by)?, "reverses") == of_item)
+}
+
 /// The entry behind an open item, with its view.
-fn entry_of_item(r: &dyn Host, item: &str) -> Result<Option<(String, String, Value)>, String> {
+fn entry_of_item(r: &dyn Host, item: &str) -> Result<Option<(String, Value)>, String> {
     let Some(line) = first_end(&r.get(item)?, "line") else {
         return Ok(None);
     };
@@ -165,13 +191,15 @@ fn entry_of_item(r: &dyn Host, item: &str) -> Result<Option<(String, String, Val
         return Ok(None);
     };
     let view = r.get(&entry)?;
-    Ok(Some((line, entry, view)))
+    Ok(Some((entry, view)))
 }
 
 /// Clearings to be made, with what they leave open and unused, so several can follow one another
 /// in one order.
 #[derive(Default)]
 struct Clearings {
+    /// The reversing entry; part of the local names, since one order may settle several.
+    entry: String,
     ops: Vec<Value>,
     open: BTreeMap<String, i128>,
     left: BTreeMap<String, i128>,
@@ -188,7 +216,10 @@ impl Clearings {
         currency: &str,
         date: &Value,
     ) {
-        let r = crate::rooms::local_name("reversal", &format!("{item}:{line}:{}", self.made));
+        let r = crate::rooms::local_name(
+            "reversal",
+            &format!("{}:{item}:{line}:{}", self.entry, self.made),
+        );
         self.made += 1;
         let mut values = json!({ "amount": money(amount, currency), "kind": REVERSAL });
         if date.is_string() {
@@ -239,7 +270,10 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
         .and_then(|e| e.get("postingDate").cloned())
         .unwrap_or(Value::Null);
     let room = crate::rooms::module_room(sys, crate::rooms::MAIN_ROOM)?;
-    let mut c = Clearings::default();
+    let mut c = Clearings {
+        entry: entry.to_string(),
+        ..Default::default()
+    };
     // first what the reversed credit lines had cleared: those items claim it again
     for (l, _) in pairs.iter().filter(|(l, _)| !l.debit) {
         for (item, net) in cleared_by(sys, l)?.into_iter().filter(|(_, n)| *n > 0) {
@@ -253,23 +287,27 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
     }
     // an item that claims again although its own entry was reversed before: the credit kept there
     for item in c.open.keys().cloned().collect::<Vec<_>>() {
-        let Some((iline, ientry, iview)) = entry_of_item(sys, &item)? else {
+        let Some((ientry, iview)) = entry_of_item(sys, &item)? else {
             continue;
         };
+        let account = item_account(sys, &item)?;
         let Some(rev) = reversed_by(sys, &iview)?.filter(|r| r != entry) else {
             continue;
         };
-        let by = self::pairs(sys, &rev, &sys.get(&rev)?, &ientry, &iview)?
-            .into_iter()
-            .find(|(l, _)| l.id == iline);
-        if let Some((_, by)) = by {
-            c.settle(sys, &room, &item, &by, &date)?;
+        // any credit line of that reversal on the account, so equal lines need no fixed order
+        for (l, by) in self::pairs(sys, &rev, &sys.get(&rev)?, &ientry, &iview)? {
+            if l.debit && l.account == account {
+                c.settle(sys, &room, &item, &by, &date)?;
+            }
         }
     }
     // then the items of the reversed entry itself
     for (l, n) in pairs.iter().filter(|(l, _)| l.debit) {
         if let Some(item) = &l.item {
             c.settle(sys, &room, item, n, &date)?;
+            if !is_marked(sys, item)? {
+                c.ops.push(json!({ "op": "update", "id": item, "types": { OPEN_ITEM: { "reversed": true } } }));
+            }
         }
     }
     if !c.ops.is_empty() {
@@ -298,9 +336,9 @@ pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), Str
         if !l.debit && cleared_by(sys, &l)?.values().any(|net| *net > 0) {
             return Err(unsettled());
         }
+        // the credit line is new: only this order could have used it for something else
         if let Some(item) = &l.item
             && open_of(sys, item)?.1 > 0
-            && left_of(sys, &n)? > 0
         {
             return Err(unsettled());
         }
@@ -322,10 +360,8 @@ pub(crate) fn check_clearing(
     let Some(by) = first_end(&r.get(line)?, "entry") else {
         return Ok(());
     };
-    let bview = r.get(&by)?;
-    let of_item = entry_of_item(r, item)?.map(|(_, e, _)| e);
-    let own = of_item.is_some() && first_end(&bview, "reverses") == of_item;
-    let reversed = reversed_by(r, &bview)?.is_some();
+    let own = takes_back(r, item, line)?;
+    let reversed = reversed_by(r, &r.get(&by)?)?.is_some();
     if amount > 0 && reversed {
         return Err(refuse("the entry of the line is reversed"));
     }
@@ -415,7 +451,15 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         Some(y) => y.to_string(),
         None => open_year(host, date)?,
     };
+    // where the entry was booked, not the room of its fiscal year
+    let own_room = view["placements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["origin"] == "own")
+        .and_then(|p| p["room"].as_str());
     let room = param(params, "room")
+        .or(own_room)
         .or_else(|| view["room"].as_str())
         .ok_or_else(|| missing("room"))?;
     let new = crate::rooms::local_name("reversing", id);

@@ -16,7 +16,8 @@ against the open item, and the item then looked paid.
 2. When the reversing entry is finalized, the module settles what the reversed one left behind, in
    the same order. What its open items still claim is cleared with the credit line of the reversing
    entry. What its credit lines had cleared is taken back, so those items claim it again.
-3. These clearings carry the kind `reversal`; no other clearing can carry it.
+3. These clearings carry the kind `reversal`; no other clearing can carry it. The open items of the
+   reversed entry are marked `reversed`.
 4. What was already paid on a reversed invoice is not moved. It stays as the unused rest of the credit
    line of the reversing entry and can be cleared against other items of the customer.
 5. A debit line of a reversing entry makes no open item, and the credit line of a reversed entry
@@ -36,6 +37,10 @@ against the open item, and the item then looked paid.
 ## Consequences
 
 - The account `ledger` creates clearings, for reversing entries only.
-- Reversing entries finalized before 0.8.0 name nothing and stay as they are.
+- Reversing entries finalized before 0.8.0 name nothing and stay as they are. The module does not know
+  that those entries were reversed, so it would let someone reverse them again.
+- If the credit of a reversed invoice is used up and its payment is reversed afterwards, the item of that
+  invoice claims again: the customer owes the amount. The item stays marked `reversed`.
+- A draft that names an entry in `reverses` keeps others from reversing it until the draft is deleted.
 - Amounts written off or deducted by hand with a clearing count as paid when the invoice is
   reversed: the module cannot tell them from payments yet.

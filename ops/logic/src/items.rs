@@ -3,6 +3,8 @@
 //! module's carrier writes open items, so nobody can invent one or change what it still claims. The
 //! hooks read as the carrier too, so what the caller cannot see is never silently left out.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 
 use crate::money::{self, CENT, money, parse_money};
@@ -153,7 +155,14 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     {
         return Ok(json!({ "created": 0 }));
     }
-    Ok(json!({ "created": open_items_for(sys.as_ref(), entry, &item_accounts(sys.as_ref())?)? }))
+    let created = open_items_for(sys.as_ref(), entry, &item_accounts(sys.as_ref())?)?;
+    // the reversing entry may have been finalized first, in the same order
+    if created > 0
+        && let Some(rev) = crate::reversal::reversed_by(sys.as_ref(), &sys.get(entry)?)?
+    {
+        crate::reversal::settle(sys.as_ref(), &rev, &sys.get(&rev)?)?;
+    }
+    Ok(json!({ "created": created }))
 }
 
 /// Operation `backfillOpenItems` (`{after?, limit?}`): open items for entries finalized before the
@@ -410,13 +419,15 @@ fn pair_reversed(item: &str, line: &str) -> String {
 pub fn check_clearing(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkClearing")?;
     let sys = host.ledger()?;
+    // the use of a line is one sum on the end state, however many of its clearings are new
+    let mut lines = BTreeSet::new();
     for (id, _) in changed(params) {
-        clearing_fits(sys.as_ref(), id)?;
+        clearing_fits(sys.as_ref(), id, &mut lines)?;
     }
     Ok(json!({}))
 }
 
-fn clearing_fits(sys: &dyn Host, id: &str) -> Result<(), String> {
+fn clearing_fits(sys: &dyn Host, id: &str, lines: &mut BTreeSet<String>) -> Result<(), String> {
     let view = sys.get(id).map_err(|_| not_readable("clearing", id))?;
     if part(&view, CLEARING).is_none() {
         return Ok(());
@@ -428,9 +439,11 @@ fn clearing_fits(sys: &dyn Host, id: &str) -> Result<(), String> {
         ));
     };
     check_fit(sys, &item, &line)?;
-    let (amount, used) = line_use(sys, &line)?;
-    if used > amount || used < 0 {
-        return Err(line_exhausted(&line, amount, used));
+    if lines.insert(line.clone()) {
+        let (amount, used) = line_use(sys, &line)?;
+        if used > amount || used < 0 {
+            return Err(line_exhausted(&line, amount, used));
+        }
     }
     let (total, _, currency, _) = open_of(sys, &item)?;
     if pair_net(sys, &item, &line, &currency)? < 0 {
@@ -520,6 +533,10 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(date) = param(params, "date") {
         values["date"] = json!(date);
     }
+    // the credit kept on a reversing entry, back on the item it reversed
+    if crate::reversal::takes_back(sys, item, line)? {
+        values["kind"] = json!(crate::reversal::REVERSAL);
+    }
     // a name from item, line and the number of the item's clearings so far: the local names of an
     // order are shared with what else it calls, and one order may clear the same pair twice (a
     // part and the rest, or a reversal); the clearing made first is already at the item then.
@@ -569,6 +586,11 @@ fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
     }
     if first_end(&view, "debtor") != first_end(&eview, "debtor") {
         return Err(fixed("its debtor differs from the debtor of its entry"));
+    }
+    let reversed = crate::reversal::reversed_by(sys, &eview)?.is_some();
+    let marked = part(&view, OPEN_ITEM).and_then(|i| i.get("reversed"));
+    if (marked == Some(&json!(true))) != reversed {
+        return Err(fixed("`reversed` says whether its entry is reversed"));
     }
     // the amounts follow the line and the clearings, so a hand-written change by any identity is refused
     let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;

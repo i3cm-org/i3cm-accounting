@@ -1,6 +1,6 @@
 use super::items::{obj, with_item};
 use super::*;
-use crate::items::{check_clearing, open_items};
+use crate::items::{check_clearing, check_item, clear, open_items};
 use crate::reversal::reverse;
 
 fn eur(a: &str) -> Value {
@@ -99,7 +99,7 @@ fn made(f: &Fake) -> Vec<(String, String, String, String)> {
             .to_string()
     };
     ops.iter()
-        .filter(|o| o["op"] == "create")
+        .filter(|o| o["op"] == "create" && !o["types"][CLEARING].is_null())
         .map(|o| {
             let c = &o["types"][CLEARING];
             assert_eq!(c["date"], "2026-12-20");
@@ -381,4 +381,123 @@ fn reverse_refuses_what_it_cannot_reverse() {
     let e = call(&f, json!({})).unwrap_err();
     assert_eq!(error_id(&e), "accounting.already_reversed");
     assert!(f.orders.borrow().is_empty());
+}
+
+fn updates(f: &Fake) -> Vec<Value> {
+    let orders = f.system_orders.borrow();
+    orders
+        .iter()
+        .flat_map(|o| o.as_array().unwrap().clone())
+        .filter(|o| o["op"] == "update")
+        .collect()
+}
+
+#[test]
+fn the_item_of_a_reversed_entry_is_marked() {
+    let mut f = with_item(&[], "119.00", "open");
+    reversing(&mut f, "s", "inv", &INVOICE);
+    enter(&f, "s").unwrap();
+    assert_eq!(
+        updates(&f),
+        [json!({ "op": "update", "id": "oi", "types": { OPEN_ITEM: { "reversed": true } } })]
+    );
+    // the mark follows the entry: neither missing nor set by hand
+    let p = json!({ "phase": "transaction", "changed": [{ "id": "oi", "kinds": ["update"] }] });
+    assert!(check_item(&f, &p).unwrap_err().contains("reversed"));
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["reversed"] = json!(true);
+    check_item(&f, &p).unwrap();
+    let mut f = with_item(&[], "119.00", "open");
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["reversed"] = json!(true);
+    assert!(check_item(&f, &p).is_err());
+    // reversing a payment marks nothing: the invoice still stands
+    let mut f = paid();
+    reversing(&mut f, "s", "pay", &PAYMENT);
+    enter(&f, "s").unwrap();
+    assert!(updates(&f).is_empty());
+}
+
+#[test]
+fn a_reversal_whose_credit_went_elsewhere_in_the_same_order_is_refused() {
+    let mut f = with_item(&[], "119.00", "open");
+    reversing(&mut f, "s", "inv", &INVOICE);
+    f.objects.insert(
+        "x".into(),
+        obj(
+            CLEARING,
+            json!({ "amount": eur("119.00") }),
+            json!({ "item": ["other"], "by": ["s1"] }),
+        ),
+    );
+    f.objects.get_mut("s1").unwrap()["references"]["clearings"] = json!(["x"]);
+    assert_eq!(
+        error_id(&check(&f, "s").unwrap_err()),
+        "accounting.bad_reversal"
+    );
+}
+
+#[test]
+fn a_payment_moved_away_from_a_reversed_invoice_leaves_an_item_the_credit_clears() {
+    let mut f = with_item(&[], "50.00", "partial");
+    reversing(&mut f, "s", "inv", &INVOICE);
+    add_clearing(&mut f, "c1", "p2", "50.00", None);
+    add_clearing(&mut f, "c2", "s1", "69.00", Some("reversal"));
+    add_clearing(&mut f, "c3", "p2", "-50.00", None);
+    clear(&f, &json!({ "item": "oi", "line": "s1" })).unwrap();
+    let orders = f.orders.borrow();
+    let c = &orders[0][0]["types"][CLEARING];
+    assert_eq!(c["kind"], "reversal");
+    let (v, _) = crate::money::parse_money(&c["amount"]).unwrap();
+    assert_eq!(v, crate::money::parse_money(&eur("50.00")).unwrap().0);
+}
+
+#[test]
+fn two_reversals_in_one_order_name_their_clearings_apart() {
+    let mut f = paid();
+    line_of(&mut f, "q1", "pay2", "debit", "50.00", "bank");
+    line_of(&mut f, "q2", "pay2", "credit", "50.00", "recv");
+    f.objects.insert(
+        "pay2".into(),
+        obj(
+            ENTRY,
+            json!({ "status": "finalized" }),
+            json!({ "fiscalYear": ["y"], "lines": ["q1", "q2"] }),
+        ),
+    );
+    reversing(&mut f, "s", "inv", &INVOICE);
+    add_clearing(&mut f, "c2", "q2", "50.00", None);
+    add_clearing(&mut f, "c3", "s1", "19.00", Some("reversal"));
+    reversing(&mut f, "t", "pay", &PAYMENT);
+    reversing(
+        &mut f,
+        "u",
+        "pay2",
+        &[
+            ("u1", "credit", "50.00", "bank"),
+            ("u2", "debit", "50.00", "recv"),
+        ],
+    );
+    enter(&f, "t").unwrap();
+    enter(&f, "u").unwrap();
+    let orders = f.system_orders.borrow();
+    let mut refs: Vec<String> = orders
+        .iter()
+        .flat_map(|o| o.as_array().unwrap().clone())
+        .filter_map(|o| o["ref"].as_str().map(String::from))
+        .collect();
+    assert_eq!(refs.len(), 4);
+    refs.sort();
+    refs.dedup();
+    assert_eq!(refs.len(), 4);
+}
+
+#[test]
+fn reverse_books_where_the_entry_was_booked() {
+    let mut f = with_year();
+    let e = f.objects.get_mut("inv").unwrap();
+    e["room"] = json!("room-2026");
+    e["placements"] = json!([{ "room": "room-2026", "origin": "rule" }, { "room": "room-desk", "origin": "own" }]);
+    call(&f, json!({})).unwrap();
+    assert_eq!(f.orders.borrow()[0][0]["room"], "room-desk");
+    call(&f, json!({ "room": "room-x" })).unwrap();
+    assert_eq!(f.orders.borrow()[2][0]["room"], "room-x");
 }

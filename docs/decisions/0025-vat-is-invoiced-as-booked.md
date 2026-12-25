@@ -25,4 +25,6 @@ VAT taken out of a price that includes it can differ by a cent from the VAT comp
 
 - Invoice, booking and price tag show the same amount.
 - The templates module must accept `totals.taxes`; an earlier version may refuse such an invoice.
+- The cent holds per rate, so VAT must be taken out once per rate from the sum of the prices. Taken out line
+  by line it can be further apart, and the answer stays `accounting.invoice_mismatch`.
 - Entries whose computed VAT adds up are answered as before, without `totals`.

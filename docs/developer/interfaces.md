@@ -66,7 +66,8 @@ carries `accounting`, which `tpl` leaves alone. Example:
   "lines": [ { "id": "1", "name": "Workshop", "description": "Revenue 19 %", "quantity": "1",
                "unit": "C62", "unitPrice": "100.00", "vatCategory": "S", "vatRate": "19.00" } ],
   "accounting": { "openItem": "<open item>",
-                  "openAmount": { "amount": "119.00", "currency": "EUR" }, "status": "open" } }
+                  "openAmount": { "amount": "119.00", "currency": "EUR" }, "status": "open",
+                  "reversed": false } }
 ```
 
 | Field | Filled from |
@@ -92,7 +93,7 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `lines[].quantity`, `lines[].unit` | always `1` and `C62` (one) |
 | `lines[].unitPrice` | amount of the credit line, the net amount; it must be above zero |
 | `lines[].vatCategory`, `lines[].vatRate` | `vatCategory` and `vatRate` of the revenue account; the rate is `0.00` for every category but `S` |
-| `accounting` | `openItem` (the ID), `openAmount` and `status` of the open item |
+| `accounting` | `openItem` (the ID), `openAmount`, `status` and `reversed` of the open item. The data of a reversed invoice are answered as before; `reversed` is true then |
 
 The debtor is the debtor of the open item, or else of the entry. Fields of the issuer and the
 debtor that are empty or blank are left out. Amounts and rates are sent as text, e.g. `"100.00"`. The

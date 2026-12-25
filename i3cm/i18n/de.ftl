@@ -96,6 +96,7 @@ accounting-openItems--label-openAmount = Offen
 accounting-openItems--label-status = Status
 accounting-openItems--label-clearings = Ausgleiche
 accounting-openItems--label-date = Datum
+accounting-openItems--label-reversed = Storniert
 accounting-openItems--label-kind = Art
 accounting-Clearing-kind-reversal = Storno
 accounting-openItems--label-_none = Ohne Wert

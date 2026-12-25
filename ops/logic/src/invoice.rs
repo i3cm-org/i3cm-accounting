@@ -56,19 +56,22 @@ fn booked_taxes(
     }
     let near = |tax: i128| {
         booked
-            .values()
-            .copied()
-            .filter(move |b| (b - tax).abs() <= CENT)
+            .iter()
+            .filter(move |(_, b)| (**b - tax).abs() <= CENT)
             .collect::<Vec<_>>()
     };
     let mut out = vec![];
+    let mut taken = vec![];
     for (rate, tax) in rates.iter().zip(computed) {
         if *rate == 0 {
             out.push(0);
             continue;
         }
         match near(*tax).as_slice() {
-            [one] if one % CENT == 0 => out.push(*one),
+            [(account, one)] if *one % CENT == 0 && !taken.contains(account) => {
+                taken.push(*account);
+                out.push(**one);
+            }
             _ => return None,
         }
     }
@@ -527,7 +530,8 @@ pub fn invoice_data(host: &dyn Host, params: &Value) -> Result<Value, String> {
         "seller": seller(&iss),
         "buyer": buyer,
         "lines": lines,
-        "accounting": { "openItem": item, "openAmount": it.get("openAmount"), "status": it.get("status") },
+        "accounting": { "openItem": item, "openAmount": it.get("openAmount"), "status": it.get("status"),
+                        "reversed": it.get("reversed").and_then(Value::as_bool).unwrap_or(false) },
     });
     if let Some(totals) = totals {
         out["totals"] = totals;

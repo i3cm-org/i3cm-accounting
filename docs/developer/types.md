@@ -17,7 +17,7 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
 | `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `contactName?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
 | `accounting:Issuer` (subtype of `base:ModuleConfig`) | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
-| `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
+| `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed), `reversed?` (boolean, indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed), `kind?` (`reversal`; indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 
 - `JournalEntry` has content: the receipt.
@@ -68,9 +68,10 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   and `accountName` name the account to pay to.
 - An `OpenItem` is what a debit line on an account with open items still claims:
   `amount` is the amount of the line, `openAmount` what is left after its clearings.
+  `reversed` is true if the entry behind it is reversed; `cleared` then does not mean paid.
   Only the module writes open items.
 - A `Clearing` settles an open item (`item`), wholly or in part, with a credit line
-  (`by`), e.g. a payment or a credit. The `kind` `reversal` marks the clearings the module makes for a
+  (`by`), e.g. a payment or a credit. The `kind` `reversal` marks the clearings that belong to a
   reversing entry; every other clearing has none.
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),

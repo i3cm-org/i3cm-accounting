@@ -221,8 +221,11 @@ reversing entry and finalizes it, with the caller's rights. It answers
   carries `reason` as `text`, and names the reversed entry in `reverses`.
 - `documentDate` is the posting date if it is not given. `fiscalYear` is the open fiscal year that covers
   the posting date; an entry of a closed year is reversed in an open one.
-- The new entry lies in the room of the reversed one, or in `room`. The caller needs read on the
-  reversed entry and `create` and `write` on entries in that room.
+- The new entry lies in the room where the reversed one was booked, or in `room`. The caller needs read on
+  the reversed entry, its accounts, its debtor and the fiscal year, and `create` and `write` on entries and
+  lines in that room.
+- An entry reversed before 0.8.0 names nothing, so the module does not refuse to reverse it again. An entry
+  that takes amounts back as negative amounts on the same side is no reversal in this sense.
 
 The operation only saves writing the lines. Every order may write such an entry: the hook `openItems`
 does the rest when an entry with `reverses` is finalized, acting as `ledger`
@@ -232,19 +235,24 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
   reversing entry. What was already paid stays as the unused rest of that line: the customer's credit.
 - What the credit lines of the reversed entry had cleared is taken back, so those items claim it again.
   If the entry of such an item was itself reversed before, the credit kept there settles it.
+  If that credit is used up, the item stays open: the customer owes the amount.
 - The debit lines of the reversing entry make no open items.
+- The open items of the reversed entry are marked `reversed`.
 
-These clearings have the `kind` `reversal`, by which a reversed invoice is told from a paid one. The
+A reversed invoice is told from a paid one by `reversed` on its open item, not by `status`, which is
+`cleared` for both. The clearings have the `kind` `reversal`; the ones that take back a reversed payment
+have it too, so the kind alone does not say that an invoice was reversed. `clear` sets the kind itself where
+it applies: when a payment was moved away from a reversed invoice, the credit kept there clears the item. The
 checks at the end of the order refuse a reversing entry that does not mirror the other one or leaves
 something unsettled. `checkClearing` refuses the kind `reversal` on any other clearing, a clearing that
 takes a reversal back, and a new clearing with the credit line of a reversed entry.
 
 | Error | Status | When |
 |---|---|---|
-| `accounting.missing_param` | 400 | `id`, `postingDate`, `documentNumber` or `reason` is not given; `params.param` says which |
+| `accounting.missing_param` | 400 | `id`, `postingDate`, `documentNumber` or `reason` is not given, or `room` is needed; `params.param` says which |
 | `accounting.not_an_entry` | 404 | `id` is not a journal entry, or cannot be read |
 | `accounting.not_finalized` | 409 | the entry is a draft |
-| `accounting.already_reversed` | 409 | another entry, perhaps a draft, already names this one in `reverses` |
+| `accounting.already_reversed` | 409 | another entry, perhaps a draft, already names this one in `reverses`; the head of accounting can delete such a draft |
 | `accounting.no_open_year` | 422 | not exactly one open fiscal year the caller reads covers the posting date |
 | `accounting.bad_reversal` | 422 | an entry with `reverses` does not take the other one back in full: other lines, amounts, accounts or debtor; the other entry is a draft, a reversal or the entry itself; or `reverses` was linked after the entry was finalized; `description` says which |
 

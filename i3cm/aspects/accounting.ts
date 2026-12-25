@@ -64,7 +64,7 @@ export const openItems = aspect("openItems", {
   icons: { "accounting:OpenItem": "open-item.svg", "accounting:Clearing": "clearing.svg" },
   nodes: {
     "accounting:OpenItem": {
-      attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status" },
+      attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status", reversed: "reversed" },
       tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount", kind: "kind" } } },
     },
   },
