@@ -268,20 +268,24 @@ pub fn withdraw(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let reason = text(params, "reason");
     let sys = host.ledger()?;
     let (item, view) = held(host, sys.as_ref(), params)?;
-    let pays = host.may(&item, &format!("delete@{PAYMENT_INSTRUCTED}"))?;
-    if !pays && !heads(host, sys.as_ref(), &item, &view)? {
-        return Err(not_allowed(&item));
-    }
-    let Some(p) = part(&view, PAYMENT_INSTRUCTED).filter(|p| p.get("key") == Some(&json!(key)))
-    else {
-        return Err(error(
+    let gone = || {
+        error(
             "accounting.not_instructed",
             409,
             "the open item has no instruction with this key",
             "It was withdrawn before, or the item is settled.",
             json!({ "item": item, "key": key }),
-        ));
+        )
     };
+    // before the rights: the kernel answers `may` for a type the item carries
+    let p = part(&view, PAYMENT_INSTRUCTED).ok_or_else(gone)?;
+    let pays = host.may(&item, &format!("delete@{PAYMENT_INSTRUCTED}"))?;
+    if !pays && !heads(host, sys.as_ref(), &item, &view)? {
+        return Err(not_allowed(&item));
+    }
+    if p.get("key") != Some(&json!(key)) {
+        return Err(gone());
+    }
     let me = host.me();
     if reason.is_none() && !(pays && sys.get(&me).is_ok_and(|v| crate::is_agent(&v))) {
         return Err(missing("reason"));
@@ -297,7 +301,13 @@ pub fn withdraw(host: &dyn Host, params: &Value) -> Result<Value, String> {
         let mut list = earlier
             .and_then(|w| w.get("withdrawals")?.as_array().cloned())
             .unwrap_or_default();
-        list.push(json!({ "key": key, "amount": money::format_decimal(parse_money(p.get("amount").unwrap_or(&Value::Null)).map_or(0, |(v, _)| v)), "by": me, "reason": reason, "date": host.today()? }));
+        let mut entry = json!({ "key": key, "by": me, "reason": reason, "date": host.today()? });
+        for k in ["amount", "discount"] {
+            if let Some((v, _)) = p.get(k).and_then(|v| parse_money(v).ok()) {
+                entry[k] = json!(money::format_decimal(v));
+            }
+        }
+        list.push(entry);
         let values = json!({ "withdrawals": list });
         sys.order(&if earlier.is_some() {
             json!([{ "op": "update", "id": item, "types": { PAYMENT_WITHDRAWN: values } }])

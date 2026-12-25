@@ -433,7 +433,7 @@ transaction, clear first and instruct then: the amount is checked against what i
 when an item is cleared, in case the clearing is taken back; the view of blocked payments leaves such items out.
 
 The bank may have a payment already when it is withdrawn; the module cannot know. So a person says why, and each
-reason stays at the item with day, key, amount and account (`PaymentWithdrawn`), also when the payment is instructed
+reason stays at the item with day, key, amount, discount and account (`PaymentWithdrawn`), also when the payment is instructed
 again. A module that hands payments to the bank reads there what was withdrawn without it.
 
 A key is unique among the instructions in force. It is free again once the instruction is gone, so never use one

@@ -66,7 +66,9 @@ confirms these days, and `accounting:chief` keeps the tax rates and marks the pa
 `accounting:booking` is for modules that book: the profile of the other module's account includes it. It
 reads accounts, fiscal years, the issuer, debtors, open items and clearings and creates clearings; do not
 assign it to people. `accounting:paying` (includes `booking`) is for modules that pay: their account also
-blocks payables, takes its own block off, instructs payments and withdraws them.
+blocks payables, takes its own block off, instructs payments and withdraws them. Do not
+assign it to people, and give nobody else `delete` on `PaymentInstructed`: whoever holds it can take an instruction
+off directly, without a reason.
 
 The module's own profiles, each for one of its own accounts:
 

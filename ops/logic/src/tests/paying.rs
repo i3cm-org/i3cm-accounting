@@ -274,7 +274,12 @@ fn a_person_withdraws_an_instruction_only_with_a_reason_that_stays() {
     );
 
     // an earlier one stays; the right to delete does not spare a person the reason
-    let mut f = instructed("119.00");
+    let mut f = owed("119.00", "open", &[]);
+    attach(
+        &mut f,
+        PAYMENT_INSTRUCTED,
+        json!({ "date": "2026-12-20", "amount": eur("116.62"), "discount": eur("2.38"), "key": "K1" }),
+    );
     account(&mut f, "base:UserAccount");
     attach(
         &mut f,
@@ -289,12 +294,15 @@ fn a_person_withdraws_an_instruction_only_with_a_reason_that_stays() {
     assert_eq!(f.orders.borrow()[0][0]["op"], "detach");
     assert_eq!(
         written(&f)[0]["types"][PAYMENT_WITHDRAWN]["withdrawals"],
-        json!([{ "key": "K0" }, entry])
+        json!([{ "key": "K0" }, { "key": "K1", "amount": "116.62", "discount": "2.38", "by": "caller", "reason": "the bank refused it", "date": "2026-12-25" }])
     );
 
-    // neither a module that pays nor the head
+    // neither a module that pays nor the head; without an instruction the rights do not matter
     f.may_write = false;
     fails(withdraw(&f, &why), "accounting.not_allowed");
+    let mut f = owed("119.00", "open", &[]);
+    f.may_write = false;
+    fails(withdraw(&f, &why), "accounting.not_instructed");
 }
 
 #[test]

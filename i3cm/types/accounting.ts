@@ -266,7 +266,7 @@ export class PaymentInstructed {
  */
 @ns("accounting") @requires(OpenItem) @iconWeight(10)
 export class PaymentWithdrawn {
-  withdrawals!: Struct<{ key: string; amount: string; by: string; reason: string; date: string }>[];
+  withdrawals!: Struct<{ key: string; amount: string; discount?: string; by: string; reason: string; date: string }>[];
 }
 
 /**
