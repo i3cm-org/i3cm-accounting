@@ -33,8 +33,10 @@ A module that requires `accounting` may:
 
 A module can book with its own account, so that whoever issues an invoice there needs no rights in accounting:
 
-1. The profile of the module's account includes `accounting:booking`. To link `issuedBy` the account also
-   reads `base:Carrier`; the module declares that itself.
+1. The profile of the module's account includes `accounting:booking`. Two rights are not
+   in it, so that only modules that need them hold them; the module declares them itself, at the room
+   `root`: `read` on `base:Carrier` to name a person in `issuedBy`, and to make a person a debtor `read`,
+   `create` and `write` on `accounting:Debtor` with `read` on `base:Person` (or `base:Company`).
 2. The head of accounting creates a desk with the module's account as `clerk`. The module `accounting`
    assigns `accounting:desk` there, as for a person.
 3. The module creates its entries in the desk's room, names in `issuedBy` the account of the person who
