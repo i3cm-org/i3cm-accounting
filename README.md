@@ -247,7 +247,7 @@ its debtor. No data changes.
   in explicit transactions.
 - **Fixed:** kernel 0.13.0-alpha.3 lets the target of a frozen object be deleted. A debtor a finalized entry names
   stays (`accounting.not_deletable`), or `invoiceData` would lose its data.
-- Upgrade the kernel first, then the module: on an earlier pre-release the kernel does not start with this version.
+- Upgrade the kernel first, then the module: kernel 0.13.0-alpha.1 does not start with this version.
 - Tax rates by class and day: new type `TaxRate`, view "Tax rates", operation `taxRate`. The head of accounting enters
   the rates; none are included. A journal line can carry its own VAT (`taxCategory`, `taxRate`,
   `exemptionReason`), which `invoiceData` takes before that of the revenue account

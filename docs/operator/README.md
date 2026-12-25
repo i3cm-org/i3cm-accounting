@@ -9,7 +9,7 @@
   `base:ModuleConfig` (with the error `config.exists` and `GET /v1/modules/accounting/config`),
   default views and icon weights on types, icons on views and the colour start number. An earlier
   kernel refuses to install the package (`module.kernel_too_old`).
-- **Upgrade the kernel first, then the module.** `module install` takes the package on 0.13.0-alpha.1 and alpha.2
+- **Upgrade the kernel first, then the module.** `module install` takes the package on 0.13.0-alpha.1
   too, but the kernel then does not start (`module code does not fit the kernel`). Run `module check` on the package
   before: it fails there. If it happened, install the earlier version of the module again or upgrade the kernel.
 - No settings, no secrets and no services of its own. Its one configuration object in a tenant is
