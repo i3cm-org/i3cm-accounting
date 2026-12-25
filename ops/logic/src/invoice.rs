@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 
 use crate::money::{self, format_decimal, parse_money, parse_value, round_cents};
 use crate::{
-    ACCOUNT, DEBTOR, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, PERSON, end_of, error, first_end, param,
-    part,
+    ACCOUNT, COMPANY, DEBTOR, ENTRY, Host, ISSUER, LINE, OPEN_ITEM, PERSON, end_of, error,
+    first_end, param, part,
 };
 
 /// Categories that carry no VAT and need a reason.
@@ -163,8 +163,12 @@ fn buyer(host: &dyn Host, debtor: &str) -> Result<Value, String> {
             .collect::<Vec<_>>()
             .join(" ")
     });
+    let company = part(&view, COMPANY)
+        .and_then(|c| text(c, "name"))
+        .map(String::from);
     let name = text(d, "name")
         .map(String::from)
+        .or(company)
         .or(person)
         .filter(|n| !n.is_empty())
         .ok_or_else(|| not_readable("name of the debtor", debtor))?;
@@ -182,6 +186,9 @@ fn buyer(host: &dyn Host, debtor: &str) -> Result<Value, String> {
             ("email", "email"),
         ],
     );
+    if let Some(contact) = text(d, "contactName") {
+        b.insert("contact".into(), json!({ "name": contact }));
+    }
     Ok(Value::Object(b))
 }
 

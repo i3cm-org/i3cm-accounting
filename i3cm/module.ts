@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.6.1", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.7.0", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -19,7 +19,7 @@ export const profiles: ProfileDef[] = [
     /* open items are written only by the module; clerks read them and settle them with clearings, which are frozen when created */
     { sign: "+", art: ["read"], types: ["accounting:OpenItem", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["create"], types: ["accounting:Clearing"], room: "accounting" },
-    /* debtors are parts of persons, which live in rooms of other modules; the head of accounting keeps them */
+    /* debtors are parts of persons and companies, which live in rooms of other modules; the head of accounting keeps them */
     { sign: "+", art: ["read"], types: ["accounting:Debtor"], room: "root" } ] },
   /**
    * The clerk's rights at their desk, assigned by the module at the desk's room: entries and their
@@ -132,7 +132,7 @@ export const operations: OperationDef[] = [
   { name: "yearRoom", impersonates: ["system"], hookOnly: true },
   { name: "syncDesk", impersonates: ["system"], hookOnly: true },
   { name: "syncMandate", impersonates: ["system"], hookOnly: true },
-  { name: "clear" },
+  { name: "clear", impersonates: ["ledger"] },
   { name: "invoiceData", dataSource: true },
   { name: "openItems", impersonates: ["ledger"], hookOnly: true },
   { name: "syncItem", impersonates: ["ledger"], hookOnly: true },

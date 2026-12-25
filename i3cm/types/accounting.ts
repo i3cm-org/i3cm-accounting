@@ -1,5 +1,5 @@
 import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
-import { Carrier, ModuleConfig, Person, Room } from "@i3cm/base";
+import { Carrier, Company, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
 @ns("accounting") @defaultView({ icon: "account.svg", views: ["accounting:accounts"] }) @iconWeight(50)
@@ -99,15 +99,17 @@ export class Mandate {
 }
 
 /**
- * Billing data of a person who receives invoices: a part of the person object itself, so the debtor
- * is the person.
+ * Billing data of a person or a company that receives invoices: a part of that object itself, so the
+ * debtor is the person or the company.
  */
-@ns("accounting") @requires(Person) @iconWeight(10)
+@ns("accounting") @requires(Person, Company) @iconWeight(10)
 export class Debtor {
   /** The debtor's number at the issuer, e.g. a customer or member number. */
   @indexed number?: string;
-  /** Name on invoices, if not the person's first and last name (e.g. a household or a firm). */
+  /** Name on invoices, if not the person's first and last name or the company's name (e.g. a household). */
   name?: string;
+  /** Contact person at the debtor, for the line "Attn." of an invoice. */
+  contactName?: string;
   street?: string;
   postcode?: string;
   city?: string;

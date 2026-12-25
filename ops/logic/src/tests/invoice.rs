@@ -64,6 +64,39 @@ fn invoice_in_the_fixed_form() {
 }
 
 #[test]
+fn a_company_as_debtor() {
+    let mut f = billed();
+    let company = |debtor: Value| {
+        json!({ "room": "room-root", "parts": [
+            { "type": COMPANY, "attributes": { "name": "Example Ltd" } },
+            { "type": DEBTOR, "attributes": debtor } ], "references": {}, "_version": 1 })
+    };
+    f.objects.insert(
+        "p".into(),
+        company(json!({ "number": "C-7", "country": "DE", "contactName": " Erika Example " })),
+    );
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["buyer"]["name"], "Example Ltd");
+    assert_eq!(d["buyer"]["number"], "C-7");
+    assert_eq!(d["buyer"]["contact"], json!({ "name": "Erika Example" }));
+    // both a person and a company: the company's name
+    f.objects.get_mut("p").unwrap()["parts"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "type": PERSON, "attributes": { "lastName": "Example" } }));
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["buyer"]["name"], "Example Ltd");
+    // the name on the debtor wins, and a blank contact is none
+    f.objects.insert(
+        "p".into(),
+        company(json!({ "name": "Example Ltd, Branch", "country": "DE", "contactName": " " })),
+    );
+    let d = invoice_data(&f, &json!({ "id": "oi" })).unwrap();
+    assert_eq!(d["buyer"]["name"], "Example Ltd, Branch");
+    assert!(d["buyer"].get("contact").is_none());
+}
+
+#[test]
 fn an_entry_with_one_item_stands_for_it() {
     let f = billed();
     assert_eq!(

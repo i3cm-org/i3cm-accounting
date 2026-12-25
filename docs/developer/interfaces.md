@@ -16,7 +16,7 @@ A module that requires `accounting` may:
   `accounting:desk`, and besides it needs `accounting:clerk` (assigned without a room) for accounts
   and fiscal years. Finalizing stays with `finalize`, and the checks of
   [operations.md](operations.md) apply as to any entry;
-- add the part `accounting:Debtor` to a person to make it a debtor;
+- add the part `accounting:Debtor` to a person or a company to make it a debtor;
 - include the profiles `accounting:reader` or `accounting:clerk` in its own profiles. A profile that
   includes `accounting:clerk` reaches no journal entry by itself: its holder books at a desk the
   head of accounting creates for them. `accounting:desk`, `accounting:advisor` and
@@ -81,7 +81,8 @@ carries `accounting`, which `tpl` leaves alone. Example:
 | `invoice.exemptionReasons` | per VAT category `E`, `AE`, `G`, `O` among the lines: the `exemptionReason` of the revenue accounts of that category, different reasons joined by `; ` |
 | `seller` | the issuer: `name`, `street`, `postcode`, `city`, `country`, `vatId`, `taxNumber`, `registration`, `email` under the same names, `sellerId` as `id` |
 | `seller.contact` | `contactName`, `contactPhone`, `contactEmail` of the issuer as `name`, `phone`, `email`, if one of them is set |
-| `buyer.name` | `name` of the debtor; if it has none, `firstName` and `lastName` of the debtor's person (`base:Person`), joined by a space |
+| `buyer.name` | `name` of the debtor; if it has none, the `name` of the debtor's company (`base:Company`), or `firstName` and `lastName` of the debtor's person (`base:Person`), joined by a space |
+| `buyer.contact` | `contactName` of the debtor as `name`, if it is set. The templates module does not write it into the XML of an e-invoice; a template can print it |
 | `buyer` (other fields) | the debtor: `street`, `postcode`, `city`, `country`, `vatId`, `number`, `email` |
 | `payment` | only if the issuer has an `iban`: `means` `58`, `iban`, and `bic`, `accountName` if set |
 | `lines` | one per credit line of the entry on an account of the kind `revenue`, in the order of the entry's lines; other lines (the receivable, VAT accounts) are left out |
@@ -109,7 +110,7 @@ answer is `accounting.invoice_mismatch`; `params` give `amount` and `computed`.
 |---|---|---|
 | `accounting.missing_id` | 400 | no `id` given |
 | `accounting.not_an_item` | 404 | the object is neither an open item nor a journal entry, or the entry does not have exactly one open item (`params.openItems` lists them) |
-| `accounting.not_readable` | 404 | the caller cannot read the open item, its line, the entry, an account of a credit line or the debtor, or the debtor has no `name` and the person's first and last name cannot be read or are empty (`name of the debtor`); `params.part` says which |
+| `accounting.not_readable` | 404 | the caller cannot read the open item, its line, the entry, an account of a credit line or the debtor, or the debtor has no `name` and the company's name or the person's first and last name cannot be read (the module's profiles grant no read on `base:Person` or `base:Company`) or are empty (`name of the debtor`); `params.part` says which |
 | `accounting.bad_line` | 422 | the open item or a revenue line has no valid amount, or a revenue line is zero or negative (credit notes are not invoiced) or has more than 6 decimal places |
 | `accounting.no_document_number` | 422 | the entry has no document number, or it spans several lines |
 | `accounting.no_debtor` | 422 | neither the open item nor the entry has a debtor |

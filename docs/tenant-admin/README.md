@@ -74,12 +74,13 @@ The module's own profiles, each for one of its own accounts:
 No other profile of the module carries `freeze`, `place` or `remove`; do not give them to people.
 Freezing an entry that is not finalized is refused (`accounting.not_finalized`).
 
-A clerk clears an open item only when both lines belong to entries of their own desk; otherwise
-`clear` answers `accounting.not_readable`. The head of accounting clears across desks.
+A clerk clears any open item with a payment booked at their own desk; for a payment they cannot
+read, `clear` answers `accounting.not_readable`. The head of accounting clears across desks.
 
 The hooks `openItems`, `syncItem`, `checkClearing` and `checkItem`, and `checkEntry` when an entry
 is frozen, read as the account `ledger`, so their checks do not depend on what the caller can read;
-`openItems` and `syncItem` also write open items as it, and so does the operation
+the operation `clear` reads as it too, once it knows that the caller reads the open item and the
+payment line. `openItems` and `syncItem` also write open items as it, and so does the operation
 `backfillOpenItems`. No other profile of the module may create or write open items. The hook `seal`
 freezes finalized entries as `ledger`. Only `yearRoom`, `syncDesk` and `syncMandate` act as
 `system`: they create rooms and keep the assignments. The module's `activate` and `upgrade` hook
@@ -151,7 +152,9 @@ through `includes`. For this module:
    module creates its room.
 4. If invoices are made: create the one issuer (`accounting:Issuer`, the module's configuration;
    a second one is refused with `config.exists`) and add the part
-   `accounting:Debtor` to the persons who receive invoices (`country` is required).
+   `accounting:Debtor` to the persons and companies that receive invoices (`country` is required).
+   Without a `name` at the debtor, whoever calls `invoiceData` needs read on the person or company
+   (`base:Person`, `base:Company`), which the module's profiles do not grant.
 5. Create a desk (`accounting:Desk`) for each clerk, with the clerk's account as `clerk`.
 6. For a tax advisor: create a mandate with the advisor's account and the fiscal years it covers.
    The advisor then reads these years and their finalized entries, and the chart of accounts.

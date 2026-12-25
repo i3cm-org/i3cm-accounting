@@ -1,6 +1,6 @@
 # 0010 — A debtor is a part of the person
 
-- Status: accepted
+- Status: accepted; extended to companies by [0022](0022-a-company-can-be-a-debtor.md)
 - Date: 2026-11-29
 
 ## Context

@@ -32,6 +32,7 @@ pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
 pub const ISSUER: &str = "accounting:Issuer";
 pub const PERSON: &str = "base:Person";
+pub const COMPANY: &str = "base:Company";
 
 /// What the code needs from the kernel. Every call is checked against the rights of the handle's
 /// identity.

@@ -651,3 +651,55 @@ fn clearing_the_same_pair_twice_in_one_order_names_the_clearings_apart() {
     let second = f.orders.borrow()[1][0]["ref"].clone();
     assert_ne!(first, second);
 }
+
+#[test]
+fn a_clerk_clears_an_item_whose_entry_they_cannot_read() {
+    // the invoice was booked in the room `accounting`, the payment at the clerk's desk
+    let mut f = with_item(&[], "119.00", "open");
+    f.hidden = vec!["inv".into(), "i1".into(), "i2".into(), "i3".into()];
+    let out = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap();
+    assert_eq!(out["amount"], eur("50.00"));
+    assert_eq!(f.orders.borrow().len(), 1, "the clearing is the caller's");
+    assert!(f.system_orders.borrow().is_empty());
+}
+
+#[test]
+fn clear_needs_an_item_and_a_line_the_caller_reads() {
+    let mut f = with_item(&[], "119.00", "open");
+    f.hidden = vec!["p2".into()];
+    let e = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_readable");
+    f.hidden = vec!["oi".into()];
+    let e = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_an_item");
+    assert!(f.orders.borrow().is_empty());
+}
+
+#[test]
+fn clear_counts_clearings_the_caller_cannot_read() {
+    // 20 of the payment of 50 are used, by a clearing the caller does not see
+    let mut f = with_item(&[("c1", "20.00")], "99.00", "partial");
+    f.objects.get_mut("p2").unwrap()["references"]["clearings"] = json!(["c1"]);
+    f.hidden = vec!["inv".into(), "i1".into(), "c1".into()];
+    let out = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap();
+    assert_eq!(out["amount"], eur("30.00"));
+    let orders = f.orders.borrow();
+    assert_eq!(
+        orders[0][0]["ref"],
+        crate::rooms::local_name("clearing", "oi:p2:1")
+    );
+}
+
+#[test]
+fn clear_asks_for_the_item_and_the_line_not_for_a_foreign_part() {
+    let mut f = with_item(&[], "119.00", "open");
+    f.hidden_parts = vec![("oi".into(), OPEN_ITEM.into())];
+    let huge = json!({ "item": "oi", "line": "p2", "amount": "999999" });
+    let e = clear(&f, &huge).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_an_item");
+    assert!(!e.contains("119"), "the open amount stays unknown");
+    // a debit line the caller cannot read is not told apart from any other
+    f.hidden_parts = vec![("p1".into(), LINE.into())];
+    let e = clear(&f, &json!({ "item": "oi", "line": "p1" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_readable");
+}

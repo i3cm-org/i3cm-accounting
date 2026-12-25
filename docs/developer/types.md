@@ -3,7 +3,7 @@
 All types live in the namespace `accounting:`. Source: `i3cm/types/accounting.ts`; the named filters are in `i3cm/module.ts`.
 
 The objects are created in the room `accounting`, except drafts made at a desk, which are created in
-the desk's room, and debtors: a debtor is a part of a person and lives where the person lives.
+the desk's room, and debtors: a debtor is a part of a person or a company and lives where that object lives.
 Fiscal years and desks lie also in their own rooms, and finalized entries also in the room of their
 fiscal year (see [../architecture.md](../architecture.md#rooms)).
 
@@ -15,7 +15,7 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:JournalEntry` | `documentDate` (LocalDate, indexed), `postingDate` (LocalDate, indexed), `documentNumber` (string, indexed, searchable), `text?` (string, searchable), `status` (`draft`, `finalized`; indexed), `dueDate?` (LocalDate, indexed), `serviceStart?` (LocalDate), `serviceEnd?` (LocalDate) | `fiscalYear` → `FiscalYear` (`entries`), `debtor?` → `Debtor` (`entries`) |
 | `accounting:JournalLine` | `side` (`debit`, `credit`), `amount` (Money) | `entry` → `JournalEntry` (`lines`, 1..n), `account` → `Account` (`lines`) |
 | `accounting:Mandate` | `startDate` (LocalDate, indexed), `endDate?` (LocalDate, indexed) | `advisor` → `base:Carrier` (`mandates`), `fiscalYears` → `FiscalYear[]` (`mandates`) |
-| `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
+| `accounting:Debtor` | `number?` (string, indexed), `name?` (string), `contactName?` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `email?` (email), `vatId?` (string) | — |
 | `accounting:Issuer` (subtype of `base:ModuleConfig`) | `name` (string), `street?`, `postcode?`, `city?` (string), `country` (string), `vatId?`, `taxNumber?`, `registration?`, `sellerId?` (string), `email?` (email), `contactName?`, `contactPhone?` (string), `contactEmail?` (email), `iban?` (IBAN), `bic?`, `accountName?`, `paymentTerms?` (string) | — |
 | `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`) |
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
@@ -48,11 +48,15 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 - On a `JournalEntry`, `dueDate` says when its open items are due (the document date if
   empty), `serviceStart` and `serviceEnd` give the period of the service invoiced, and
   `debtor` says whom the entry invoices; its open items name the same debtor.
-- A `Debtor` holds the billing data of a person who receives invoices. It requires
-  `base:Person` and is a part of the person object itself, so the debtor is the person.
+- A `Debtor` holds the billing data of a person or a company that receives invoices. It requires
+  `base:Person` or `base:Company` and is a part of that object itself, so the debtor is the person
+  or the company. Because it has two possible hosts, a path, filter or grouping rule at `Debtor`
+  cannot name their attributes (`lastName` of the person, for example). The same holds for types of
+  other modules that require `Debtor`.
   `number` is the debtor's number at the issuer, e.g. a customer or member number;
-  `name` is the name on invoices, if it is not the person's first and last name (e.g. a
-  household or a firm); `country` is an ISO 3166 code of two capital letters.
+  `name` is the name on invoices, if it is not the person's first and last name or the
+  company's name (e.g. a household); `contactName` is the contact person at the debtor, for the
+  line "Attn." of an invoice; `country` is an ISO 3166 code of two capital letters.
 - The `Issuer` is who issues the invoices. It is a subtype of `base:ModuleConfig`, the module's
   configuration in the tenant, and brings that type's `colorScheme` (the colour scheme chosen for
   the module); a right on the issuer names both types, `accounting:Issuer` and
@@ -74,8 +78,8 @@ hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@an
 object matches, so deleting one leaves the filter and runs the hook. They are not meant for views
 or queries.
 
-Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person and stands
-behind the person's icon. The views name an icon per type (see [views.md](views.md)).
+Icon weight (`@iconWeight`): 50 on every type, 10 on `Debtor`, which is part of a person or company and stands
+behind its icon. The views name an icon per type (see [views.md](views.md)).
 
 Default views (`@defaultView`): how an object shows in the search and in mixed lists, with its icon,
 its name, a short description (`accounting-<Type>--view-description`) and the view it opens in.

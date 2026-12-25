@@ -70,7 +70,7 @@ accounting-mandates--label-year = Year
 accounting-drafts--label-finalizeAction = Finalize
 
 accounting-Debtor-name = Debtor { $number }
-accounting-Debtor-description = Billing data of a person
+accounting-Debtor-description = Billing data of a person or company
 accounting-Issuer-name = { $name }
 accounting-Issuer-description = Issuer of invoices
 accounting-OpenItem-name = Open item due { $dueDate }
