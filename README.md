@@ -242,7 +242,7 @@ its debtor. No data changes.
 
 **Changes in 0.12.1.** No data changes.
 
-- The copy of an entry (`clone` in an order, from kernel 0.13.0-beta.1) is a draft: it is not booked, no issued invoice
+- The copy of an entry (`clone` in an order, from kernel 0.13.0-beta.1) is a draft: it is not booked, no invoice
   and reverses nothing. Clearings cannot be copied (`accounting.not_clonable`).
 
 **Changes in 0.12.0.** No data changes.

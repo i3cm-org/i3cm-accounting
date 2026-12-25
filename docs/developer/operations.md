@@ -275,9 +275,13 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
 ## Copying
 
 An order can copy an entry with its lines (`clone`, from kernel 0.13.0-beta.1). The copy is a draft whatever its source
-is: `status` is `draft`, an `invoiceState` of `issued` is taken off, `paymentKey` stays empty, and it reverses nothing.
-Number, dates and receipt are those of the source; change them before finalizing. A clearing cannot be copied
-(`accounting.not_clonable`, 409); use `clear`.
+is: `status` is `draft`, `invoiceState`, `issuedBy` and `paymentKey` are empty, and it reverses nothing. For another
+invoice set `invoiceState` to `pending` again. Number, dates and receipt are those of the source; change them before
+finalizing. The copy of an entry of a closed year gets today as `documentDate` and `postingDate` and the fiscal year open
+today (`accounting.no_open_year` if there is none).
+
+A clearing cannot be copied (`accounting.not_clonable`, 409); use `clear`. Desks and fiscal years cannot be copied either,
+because each has a room of its own; the kernel refuses it.
 
 ## Reversing
 

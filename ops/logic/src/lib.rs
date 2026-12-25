@@ -385,6 +385,14 @@ pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     };
     match year {
         Some(y) if closed_years(ledger.as_ref())?.contains(&y) => {
+            // a copy taken from a closed year leaves it again
+            if param(params, "end") == Some("fiscalYear")
+                && ledger.get(entry).is_ok_and(|v| {
+                    copying::is_draft_copy(&v) && first_end(&v, "fiscalYear").as_ref() == Some(&y)
+                })
+            {
+                return Ok(json!({}));
+            }
             // the reason only for a caller who can read the entry
             host.get(entry)?;
             Err(year_closed(ledger.as_ref(), entry, &y))

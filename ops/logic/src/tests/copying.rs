@@ -30,29 +30,52 @@ fn with(attrs: &[(&str, &str)], references: Value) -> Fake {
 fn the_copy_of_a_finalized_entry_is_a_draft() {
     let f = with(
         &[("status", "finalized"), ("invoiceState", "issued")],
-        json!({ "reverses": ["o"] }),
+        json!({ "reverses": ["o"], "issuedBy": ["u"] }),
     );
     let ops = copied(&f, json!({ "clonedFrom": "s" }));
     assert_eq!(
         ops[0]["types"][ENTRY],
         json!({ "status": "draft", "invoiceState": null })
     );
+    let ends: Vec<_> = ops[1..].iter().map(|o| (&o["op"], &o["end"])).collect();
     assert_eq!(
-        ops[1],
-        json!({ "op": "unlink", "id": "e", "end": "reverses" })
+        json!(ends),
+        json!([["unlink", "reverses"], ["unlink", "issuedBy"]])
     );
 }
 
 #[test]
-fn other_entries_stay_as_they_are() {
-    let f = with(&[("status", "finalized")], json!({}));
+fn an_entry_that_is_no_copy_stays_as_it_is() {
+    let f = with(&[], json!({}));
     assert!(copied(&f, json!({})).is_empty());
-    let f = with(
-        &[("status", "draft"), ("invoiceState", "pending")],
-        json!({}),
-    );
-    assert!(copied(&f, json!({ "clonedFrom": "s" })).is_empty());
     assert!(draft_copy(&f, &json!({ "id": "e", "clonedFrom": "s" })).is_err());
+}
+
+#[test]
+fn the_copy_of_an_entry_of_a_closed_year_goes_to_the_open_one() {
+    let mut f = with(&[], json!({ "clonedFrom": ["s"] }));
+    f.objects.insert("y".into(), year("closed"));
+    let leave = json!({ "phase": "before", "id": "e", "end": "fiscalYear", "other": "y" });
+    assert!(guard_year(&f, &leave).is_err());
+    let e = draft_copy(
+        &f,
+        &json!({ "phase": "after", "id": "e", "clonedFrom": "s" }),
+    )
+    .unwrap_err();
+    assert_eq!(error_id(&e), "accounting.no_open_year");
+    let mut open = year("open");
+    open["parts"][0]["attributes"]["startDate"] = json!("2026-01-01");
+    open["parts"][0]["attributes"]["endDate"] = json!("2026-12-31");
+    f.objects.insert("y2".into(), open);
+    let ops = copied(&f, json!({ "clonedFrom": "s" }));
+    assert_eq!(ops[0]["types"][ENTRY]["postingDate"], "2026-12-25");
+    assert_eq!(ops[1]["end"], "fiscalYear");
+    assert_eq!(ops[2]["to"], "y2");
+    f.objects.get_mut("e").unwrap()["parts"][0]["attributes"]["status"] = json!("draft");
+    guard_year(&f, &leave).unwrap();
+    // an entry that is no copy stays in its closed year
+    f.objects.get_mut("e").unwrap()["references"]["clonedFrom"] = json!([]);
+    assert!(guard_year(&f, &leave).is_err());
 }
 
 #[test]
