@@ -243,6 +243,12 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.9.0.** No data changes.
+
+- An entry can wait for its invoice: with `invoiceState` `pending` it stays a draft
+  (`accounting.invoice_pending`) until an invoicing module sets `issued`
+  ([decision 0026](docs/decisions/0026-an-entry-can-wait-for-its-invoice.md)).
+
 **Changes in 0.8.0.** No data changes.
 
 - A reversing entry names the entry it takes back (`JournalEntry.reverses`). Finalizing it settles the

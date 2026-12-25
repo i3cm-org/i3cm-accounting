@@ -66,6 +66,8 @@ export class JournalEntry {
   fiscalYear!: Ref<FiscalYear, "entries">;
   /** When the open items of the entry are due; the document date if empty. */
   @indexed dueDate?: LocalDate;
+  /** `pending`: waits for its invoice and is not finalized before; `issued`: the invoice is out. */
+  @indexed invoiceState?: Enum<"pending" | "issued">;
   /** The period of the service invoiced, for invoices. */
   serviceStart?: LocalDate;
   serviceEnd?: LocalDate;

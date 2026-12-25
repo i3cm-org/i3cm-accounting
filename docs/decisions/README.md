@@ -31,3 +31,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0023](0023-clear-reads-as-the-module.md) | `clear` reads as the module | accepted |
 | [0024](0024-a-reversing-entry-names-what-it-reverses.md) | A reversing entry names the entry it reverses | accepted |
 | [0025](0025-vat-is-invoiced-as-booked.md) | VAT is invoiced as booked, up to a cent per rate | accepted |
+| [0026](0026-an-entry-can-wait-for-its-invoice.md) | An entry can wait for its invoice | accepted |

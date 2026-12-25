@@ -421,6 +421,20 @@ fn finalized_entry_needs_two_lines() {
 }
 
 #[test]
+fn an_entry_waiting_for_its_invoice_stays_a_draft() {
+    let with = |status: &str, state: &str| {
+        let mut f = books(status, "open", &BALANCED);
+        f.objects.get_mut("e").unwrap()["parts"][0]["attributes"]["invoiceState"] = json!(state);
+        check_one(&f, "e")
+    };
+    with("draft", "pending").unwrap();
+    with("draft", "issued").unwrap();
+    with("finalized", "issued").unwrap();
+    let e = with("finalized", "pending").unwrap_err();
+    assert_eq!(error_id(&e), "accounting.invoice_pending");
+}
+
+#[test]
 fn unbalanced_draft_passes() {
     check_one(&books("draft", "open", &[("debit", "1", "EUR")]), "e").unwrap();
 }

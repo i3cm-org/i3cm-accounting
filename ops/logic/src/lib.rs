@@ -202,6 +202,15 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
     if !is_finalized(e) {
         return Ok(());
     }
+    if e.get("invoiceState").and_then(Value::as_str) == Some("pending") {
+        return Err(error(
+            "accounting.invoice_pending",
+            409,
+            "the entry waits for its invoice and cannot be finalized yet",
+            "Issue the invoice, which sets `invoiceState` to `issued`; to book without an invoice, remove `invoiceState` from the draft first.",
+            json!({ "entry": entry }),
+        ));
+    }
     let lines = amounts(host, entry, view)?;
     if lines.len() < 2 {
         return Err(error(
