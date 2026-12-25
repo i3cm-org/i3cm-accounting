@@ -18,6 +18,7 @@ pub mod guard;
 pub mod invoice;
 pub mod items;
 pub mod money;
+pub mod paying;
 pub mod payments;
 pub mod reversal;
 pub mod rooms;
@@ -32,8 +33,12 @@ pub const LINE: &str = "accounting:JournalLine";
 pub const YEAR: &str = "accounting:FiscalYear";
 pub const ACCOUNT: &str = "accounting:Account";
 pub const OPEN_ITEM: &str = "accounting:OpenItem";
+pub const PAYMENT_BLOCK: &str = "accounting:PaymentBlock";
+pub const PAYMENT_RELEASED: &str = "accounting:PaymentReleased";
+pub const PAYMENT_INSTRUCTED: &str = "accounting:PaymentInstructed";
 pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
+pub const CREDITOR: &str = "accounting:Creditor";
 pub const ISSUER: &str = "accounting:Issuer";
 pub const TAX_RATE: &str = "accounting:TaxRate";
 pub const PAYMENTS_BOOKED: &str = "accounting:PaymentsBooked";
@@ -59,6 +64,8 @@ pub trait Host {
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String>;
     /// The rooms of this module in the tenant as `{name: id}`.
     fn rooms(&self) -> Result<Value, String>;
+    /// The account the handle acts as.
+    fn me(&self) -> String;
     /// Today in the tenant's time zone, as `YYYY-MM-DD`.
     fn today(&self) -> Result<String, String>;
     /// A handle on the open order acting as the module's carrier `system` (profile `keeper`): it
@@ -214,6 +221,18 @@ pub(crate) fn own_room(view: &Value) -> Option<&str> {
         .and_then(|p| p["room"].as_str())
 }
 
+/// Is the carrier the account of a module or an agent, not of a person?
+pub(crate) fn is_agent(carrier: &Value) -> bool {
+    carrier["types"].as_array().is_some_and(|t| {
+        t.iter().any(|t| {
+            matches!(
+                t["type"].as_str(),
+                Some("base:AgentAccount" | "base:DroneAccount")
+            )
+        })
+    })
+}
+
 /// An entry booked at the desk of a module's account names who caused it (`issuedBy`): the entry
 /// itself shows only the account. A desk of a person or a group needs no such name. The kernel names
 /// the types an object carries, not their supertypes.
@@ -229,15 +248,7 @@ fn check_issuer(ledger: &dyn Host, entry: &str, view: &Value) -> Result<(), Stri
             continue;
         };
         let clerk = ledger.get(&clerk)?;
-        let agent = clerk["types"].as_array().is_some_and(|t| {
-            t.iter().any(|t| {
-                matches!(
-                    t["type"].as_str(),
-                    Some("base:AgentAccount" | "base:DroneAccount")
-                )
-            })
-        });
-        if agent {
+        if is_agent(&clerk) {
             return Err(error(
                 "accounting.missing_issuer",
                 422,
@@ -272,6 +283,16 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
             json!({ "entry": entry }),
         ));
     }
+    if first_end(view, "debtor").is_some() && first_end(view, "creditor").is_some() {
+        return Err(error(
+            "accounting.two_parties",
+            422,
+            "the entry names a debtor and a creditor",
+            "Name the customer or the supplier; book two entries for both.",
+            json!({ "entry": entry }),
+        ));
+    }
+    paying::check_entry(host, entry, view, e)?;
     check_issuer(host, entry, view)?;
     let lines = amounts(host, entry, view)?;
     if lines.len() < 2 {
@@ -330,16 +351,16 @@ pub fn check_entry(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(json!({}))
 }
 
-/// Hook `before` on linking or unlinking an entry's fiscal year or debtor: a closed year takes no
-/// entry, gives none away and keeps the debtors of its entries, drafts included. An entry `ledger`
-/// cannot read takes and gives no debtor: its year is unknown.
+/// Hook `before` on linking or unlinking an entry's fiscal year, debtor or creditor: a closed year takes no
+/// entry, gives none away and keeps the parties of its entries, drafts included. An entry `ledger`
+/// cannot read takes and gives no party: its year is unknown.
 pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     items::hook_only(params, "guardYear")?;
     let (Some(entry), Some(other)) = (param(params, "id"), param(params, "other")) else {
         return Ok(json!({}));
     };
     let ledger = host.ledger()?;
-    let year = if param(params, "end") == Some("debtor") {
+    let year = if matches!(param(params, "end"), Some("debtor" | "creditor")) {
         let Ok(view) = ledger.get(entry) else {
             // a caller who cannot read the entry either gets the kernel's error
             host.get(entry)?;

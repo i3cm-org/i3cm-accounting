@@ -1,17 +1,18 @@
-//! Open items and clearings. A finalized entry's debit lines with a positive amount on accounts with
-//! open items become open items; clearings (credit lines, frozen when created) settle them. Only the
+//! Open items and clearings. A finalized entry's debit lines on accounts with `openItems` (receivables)
+//! and its credit lines on accounts with `payables` become open items, if their amount is positive;
+//! clearings with lines of the other side, frozen when created, settle them. Only the
 //! module's carrier writes open items, so nobody can invent one or change what it still claims. The
 //! hooks read as the carrier too, so what the caller cannot see is never silently left out.
 
 use std::collections::BTreeSet;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::cached::Cached;
 use crate::money::{self, CENT, money, parse_money};
 use crate::{
-    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, changed, end_of, error, first_end,
-    is_finalized, param, part,
+    ACCOUNT, CLEARING, ENTRY, Host, LINE, OPEN_ITEM, PAYMENT_INSTRUCTED, changed, end_of, error,
+    first_end, is_finalized, param, part,
 };
 
 pub(crate) fn bad_clearing(reason: &str, params: Value) -> String {
@@ -19,7 +20,7 @@ pub(crate) fn bad_clearing(reason: &str, params: Value) -> String {
         "accounting.bad_clearing",
         422,
         &format!("the clearing does not fit its open item: {reason}"),
-        "Clear an open item with a credit line of a finalized entry on the same account and in the same currency.",
+        "Clear an open item with a line of a finalized entry on the same account, in the same currency and on the other side: a receivable with a credit line, a payable with a debit line.",
         params,
     )
 }
@@ -72,14 +73,55 @@ fn checked_sum(a: i128, b: i128) -> Result<i128, String> {
     a.checked_add(b).ok_or_else(too_large)
 }
 
-/// The accounts with open items. A query, not `get` per account (see `closed_years`).
-fn item_accounts(sys: &dyn Host) -> Result<Vec<String>, String> {
-    crate::freeze::all(sys, ACCOUNT, "openItems = true")
+/// The accounts whose lines become open items. Queries, not `get` per account (see `closed_years`).
+#[derive(Default)]
+struct ItemAccounts {
+    receivables: Vec<String>,
+    payables: Vec<String>,
+    /// Bank accounts and cash boxes.
+    payment: Vec<String>,
 }
 
-/// The open items a finalized entry is missing on one of `accounts`, created as the carrier. Returns
-/// how many.
-fn open_items_for(sys: &dyn Host, entry: &str, accounts: &[String]) -> Result<usize, String> {
+impl ItemAccounts {
+    fn read(sys: &dyn Host) -> Result<Self, String> {
+        Ok(Self {
+            payables: crate::freeze::all(sys, ACCOUNT, "payables = true")?,
+            payment: crate::freeze::all(sys, ACCOUNT, "payment = true")?,
+            ..Self::receivables(sys)?
+        })
+    }
+
+    fn receivables(sys: &dyn Host) -> Result<Self, String> {
+        Ok(Self {
+            receivables: crate::freeze::all(sys, ACCOUNT, "openItems = true")?,
+            ..Default::default()
+        })
+    }
+}
+
+/// Is the open item something we owe?
+pub(crate) fn is_payable(item: &Map<String, Value>) -> bool {
+    item.get("direction").and_then(Value::as_str) == Some("payable")
+}
+
+/// Does one of the lines book money coming in? Then a supplier may have paid back: what the entry owes
+/// starts blocked, so that a module that pays does not send the money back.
+fn receives(sys: &dyn Host, lines: &[String], payment: &[String]) -> Result<bool, String> {
+    for line in lines {
+        let view = sys.get(line)?;
+        if part(&view, LINE).is_some_and(|l| l.get("side") == Some(&json!("debit")))
+            && first_end(&view, "account").is_some_and(|a| payment.contains(&a))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The open items a finalized entry is missing on one of `accounts`, created as the carrier. A
+/// payment block of the entry belongs to the account that created the entry: a module's own, also when a
+/// person called the module, whose identity this hook then has. Returns how many.
+fn open_items_for(sys: &dyn Host, entry: &str, accounts: &ItemAccounts) -> Result<usize, String> {
     let Ok(view) = sys.get(entry) else {
         return Ok(0);
     };
@@ -97,41 +139,60 @@ fn open_items_for(sys: &dyn Host, entry: &str, accounts: &[String]) -> Result<us
     let due = set("dueDate")
         .or_else(|| set("documentDate"))
         .unwrap_or(Value::Null);
-    let debtor = first_end(&view, "debtor");
     let room = crate::rooms::module_room(sys, crate::rooms::MAIN_ROOM)?;
+    let author = view["created_by"].as_str().map(String::from);
+    let by = author.unwrap_or_else(|| sys.me());
     let mut ops = vec![];
-    for line in end_of(sys, &view, entry, "lines")? {
+    let lines = end_of(sys, &view, entry, "lines")?;
+    let received = !accounts.payables.is_empty() && receives(sys, &lines, &accounts.payment)?;
+    for line in lines {
         let lview = sys.get(&line)?;
         let Some(l) = part(&lview, LINE) else {
             continue;
         };
-        if l.get("side").and_then(Value::as_str) != Some("debit")
-            || first_end(&lview, "openItem").is_some()
-        {
+        if first_end(&lview, "openItem").is_some() {
             continue;
         }
-        // a debit of zero or less claims nothing and could never be cleared
+        let (with_items, direction, party, reference) = match l.get("side").and_then(Value::as_str)
+        {
+            Some("debit") => (
+                &accounts.receivables,
+                "receivable",
+                "debtor",
+                "accounting:OpenItem.debtor",
+            ),
+            Some("credit") => (
+                &accounts.payables,
+                "payable",
+                "creditor",
+                "accounting:OpenItem.creditor",
+            ),
+            _ => continue,
+        };
+        // a line of zero or less claims nothing and could never be cleared
         if !parse_money(l.get("amount").unwrap_or(&Value::Null)).is_ok_and(|(v, _)| v > 0) {
             continue;
         }
         let Some(account) = first_end(&lview, "account") else {
             continue;
         };
-        if !accounts.contains(&account) {
+        if !with_items.contains(&account) {
             continue;
         }
         let amount = l.get("amount").cloned().unwrap_or(Value::Null);
         // a name from the line: two entries finalized in one order each run this hook
         let r = crate::rooms::local_name("item", &line);
-        ops.push(
-            json!({ "op": "create", "ref": r, "room": room, "types": { OPEN_ITEM: {
-            "dueDate": due, "amount": amount, "openAmount": amount, "status": "open" } } }),
-        );
+        let mut types = json!({ OPEN_ITEM: { "dueDate": due, "amount": amount, "openAmount": amount,
+            "status": "open", "direction": direction } });
+        if direction == "payable" {
+            crate::paying::from_entry(sys, e, &by, received, &mut types)?;
+        }
+        ops.push(json!({ "op": "create", "ref": r, "room": room, "types": types }));
         ops.push(
             json!({ "op": "link", "reference": "accounting:OpenItem.line", "from": r, "to": line }),
         );
-        if let Some(d) = &debtor {
-            ops.push(json!({ "op": "link", "reference": "accounting:OpenItem.debtor", "from": r, "to": d }));
+        if let Some(p) = first_end(&view, party) {
+            ops.push(json!({ "op": "link", "reference": reference, "from": r, "to": p }));
         }
     }
     let created = ops.iter().filter(|o| o["op"] == "create").count();
@@ -141,8 +202,8 @@ fn open_items_for(sys: &dyn Host, entry: &str, accounts: &[String]) -> Result<us
     Ok(created)
 }
 
-/// Hook on entering `@finalized`: one open item per debit line on an account with open items that
-/// has none yet. An entry that reverses another one gets none; it settles that entry instead.
+/// Hook on entering `@finalized`: one open item per debit line on an account with `openItems` and
+/// per credit line on one with `payables` that has none yet. An entry that reverses another one gets none; it settles that entry instead.
 pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "openItems")?;
     let Some(entry) = param(params, "id") else {
@@ -156,7 +217,7 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     {
         return Ok(json!({ "created": 0 }));
     }
-    let created = open_items_for(sys.as_ref(), entry, &item_accounts(sys.as_ref())?)?;
+    let created = open_items_for(sys.as_ref(), entry, &ItemAccounts::read(sys.as_ref())?)?;
     // the reversing entry may have been finalized first, in the same order
     if created > 0
         && let Some(rev) = crate::reversal::reversed_by(sys.as_ref(), &sys.get(entry)?)?
@@ -166,8 +227,8 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(json!({ "created": created }))
 }
 
-/// Operation `backfillOpenItems` (`{after?, limit?}`): open items for entries finalized before the
-/// module made them. For whoever may change the chart of accounts; at most `limit` (default 100, at
+/// Operation `backfillOpenItems` (`{after?, limit?}`): receivables for entries finalized before the
+/// module made them. Payables are not made up: what was owed before is booked as an opening entry. For whoever may change the chart of accounts; at most `limit` (default 100, at
 /// most 500) finalized entries per call, continue with `next`.
 pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let accounts = host.query(ACCOUNT, &json!({ "where": "openItems = true", "limit": 1 }))?;
@@ -199,7 +260,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     let sys = host.ledger()?;
     let page = sys.query(ENTRY, &q)?;
-    let with_items = item_accounts(sys.as_ref())?;
+    let with_items = ItemAccounts::receivables(sys.as_ref())?;
     let mut created = 0;
     let mut entries = 0;
     for id in page["items"]
@@ -331,14 +392,17 @@ pub fn sync_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     {
         return Ok(json!({ "id": item, "status": status }));
     }
-    sys.order(
-        &json!([{ "op": "update", "id": item, "types": { OPEN_ITEM: {
-        "openAmount": money(open, &currency), "status": status } } }]),
-    )?;
+    let mut ops = vec![json!({ "op": "update", "id": item, "types": { OPEN_ITEM: {
+        "openAmount": money(open, &currency), "status": status } } })];
+    // what is settled is not paid again
+    if open == 0 && part(&view, PAYMENT_INSTRUCTED).is_some() {
+        ops.push(json!({ "op": "detach", "id": item, "type": PAYMENT_INSTRUCTED }));
+    }
+    sys.order(&Value::Array(ops))?;
     Ok(json!({ "id": item, "status": status }))
 }
 
-/// Does `line` fit as the credit side of a clearing of `item`?
+/// Does `line` fit as the settling side of a clearing of `item`: on the same account, on the other side?
 fn check_fit(r: &dyn Host, item: &str, line: &str) -> Result<(), String> {
     let p = json!({ "item": item, "line": line });
     let iview = r.get(item).map_err(|_| not_an_item(item))?;
@@ -347,15 +411,29 @@ fn check_fit(r: &dyn Host, item: &str, line: &str) -> Result<(), String> {
         .map_err(|_| bad_clearing("the open item has no valid amount", p.clone()))?;
     let item_line = first_end(&iview, "line")
         .ok_or_else(|| bad_clearing("the open item has no line", p.clone()))?;
-    let item_account = first_end(
-        &r.get(&item_line)
-            .map_err(|_| not_readable("line of the open item", &item_line))?,
-        "account",
-    );
+    let item_view = r
+        .get(&item_line)
+        .map_err(|_| not_readable("line of the open item", &item_line))?;
+    let item_account = first_end(&item_view, "account");
+    let item_side = part(&item_view, LINE).and_then(|l| l.get("side"));
     let lview = r.get(line).map_err(|_| not_readable("credit line", line))?;
     let l = part(&lview, LINE).ok_or_else(|| bad_clearing("not a journal line", p.clone()))?;
-    if l.get("side").and_then(Value::as_str) != Some("credit") {
-        return Err(bad_clearing("not a credit line", p));
+    let sides = (
+        item_side.and_then(Value::as_str),
+        l.get("side").and_then(Value::as_str),
+    );
+    if !matches!(
+        sides,
+        (Some("debit"), Some("credit")) | (Some("credit"), Some("debit"))
+    ) {
+        return Err(bad_clearing(
+            "the line is not on the other side of the account",
+            p,
+        ));
+    }
+    // a line that became an open item itself settles no other one
+    if first_end(&lview, "openItem").is_some() {
+        return Err(bad_clearing("the line is an open item itself", p));
     }
     if item_account.is_none() || first_end(&lview, "account") != item_account {
         return Err(bad_clearing("other account", p));
@@ -587,8 +665,8 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
 }
 
 /// Transaction hook on open items (created, updated, linked or unlinked), on the end state and as
-/// `ledger`: each belongs to one debit line of a finalized entry, names the same
-/// debtor as that entry, carries the amount of that line, and its open amount and status follow its
+/// `ledger`: each belongs to one line of a finalized entry, on the side its
+/// direction says, names the same debtor or creditor as that entry, carries the amount of that line, and its open amount and status follow its
 /// clearings. So nobody moves an open item to another debtor or line or writes its amounts by hand.
 pub fn check_item(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "checkItem")?;
@@ -606,7 +684,7 @@ fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
             "accounting.item_fixed",
             409,
             &format!("an open item follows its line, its entry and its clearings: {reason}"),
-            "Open items are written only by the module: correct the debtor before the entry is finalized, a finalized entry with a reversing entry, and what an item still claims with a clearing.",
+            "Open items are written only by the module: correct the debtor or creditor before the entry is finalized, a finalized entry with a reversing entry, and what an item still claims with a clearing.",
             json!({ "item": item }),
         )
     };
@@ -618,8 +696,21 @@ fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
     if !part(&eview, ENTRY).is_some_and(is_finalized) {
         return Err(fixed("its entry is not finalized"));
     }
-    if first_end(&view, "debtor") != first_end(&eview, "debtor") {
-        return Err(fixed("its debtor differs from the debtor of its entry"));
+    let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
+    let side = part(&lview, LINE).and_then(|l| l.get("side")?.as_str());
+    let payable = is_payable(i);
+    if side != Some(if payable { "credit" } else { "debit" }) {
+        return Err(fixed("its direction differs from the side of its line"));
+    }
+    let (own, other) = if payable {
+        ("creditor", "debtor")
+    } else {
+        ("debtor", "creditor")
+    };
+    if first_end(&view, own) != first_end(&eview, own) || first_end(&view, other).is_some() {
+        return Err(fixed(
+            "its debtor or creditor differs from that of its entry",
+        ));
     }
     let reversed = crate::reversal::reversed_by(sys, &eview)?.is_some();
     let marked = part(&view, OPEN_ITEM).and_then(|i| i.get("reversed"));
@@ -627,7 +718,6 @@ fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
         return Err(fixed("`reversed` says whether its entry is reversed"));
     }
     // the amounts follow the line and the clearings, so a hand-written change by any identity is refused
-    let i = part(&view, OPEN_ITEM).ok_or_else(|| not_an_item(item))?;
     // value and currency both count; a missing or unreadable amount never matches
     let money_of = |v: Option<&Value>| v.and_then(|m| parse_money(m).ok());
     let line_amount = money_of(part(&lview, LINE).and_then(|l| l.get("amount")));
@@ -641,4 +731,25 @@ fn item_consistent(sys: &dyn Host, item: &str) -> Result<(), String> {
         return Err(fixed("its open amount and status follow its clearings"));
     }
     Ok(())
+}
+
+/// Transaction hook on accounts: the lines of one side become open items, not those of both; else a
+/// payment would claim something itself.
+pub fn check_account(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    hook_only(params, "checkAccount")?;
+    let sys = host.ledger()?;
+    for (id, _) in changed(params) {
+        let view = sys.get(id).map_err(|_| not_readable("account", id))?;
+        let set = |k: &str| part(&view, ACCOUNT).and_then(|a| a.get(k)) == Some(&json!(true));
+        if set("openItems") && set("payables") {
+            return Err(error(
+                "accounting.bad_account",
+                422,
+                "an account keeps receivables or payables, not both",
+                "Set `openItems` or `payables`, and use a second account for the other.",
+                json!({ "id": id }),
+            ));
+        }
+    }
+    Ok(json!({}))
 }

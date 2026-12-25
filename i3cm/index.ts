@@ -1,1 +1,1 @@
-export { Account, FiscalYear, JournalEntry, JournalLine, Mandate, Debtor, Issuer, OpenItem, Clearing, PaymentsBooked, TaxRate } from "./types/accounting";
+export { Account, FiscalYear, JournalEntry, JournalLine, Mandate, Debtor, Creditor, Issuer, OpenItem, Clearing, PaymentBlock, PaymentReleased, PaymentInstructed, PaymentsBooked, TaxRate } from "./types/accounting";

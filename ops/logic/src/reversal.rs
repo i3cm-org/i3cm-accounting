@@ -1,7 +1,7 @@
 //! Reversing. An entry that names another one in `reverses` takes it back in full: its lines are
 //! the lines of that entry with the sides swapped. When it is finalized, the module settles what
 //! the reversed entry left behind, as `ledger`: what its open items still claim is cleared with the
-//! kind `reversal`, and what its credit lines had cleared is taken back. What was already paid on a
+//! kind `reversal`, and what its other lines had cleared is taken back. What was already paid on a
 //! reversed invoice stays unused on the credit line of the reversing entry: the customer's credit.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,7 +24,7 @@ fn bad_reversal(reason: &str, params: Value) -> String {
         "accounting.bad_reversal",
         422,
         &format!("the entry does not reverse the other one: {reason}"),
-        "Reverse a finalized entry in full: the same accounts and amounts with debit and credit swapped, and the same debtor. The operation `reverse` writes such an entry.",
+        "Reverse a finalized entry in full: the same accounts and amounts with debit and credit swapped, and the same debtor or creditor. The operation `reverse` writes such an entry.",
         params,
     )
 }
@@ -135,8 +135,11 @@ fn pairs(
             p,
         ));
     }
-    if first_end(view, "debtor") != first_end(oview, "debtor") {
-        return Err(bad_reversal("it names another debtor", p));
+    if ["debtor", "creditor"]
+        .iter()
+        .any(|end| first_end(view, end) != first_end(oview, end))
+    {
+        return Err(bad_reversal("it names another debtor or creditor", p));
     }
     let mut rest = lines_of(r, entry, view)?;
     let mut out = vec![];
@@ -302,10 +305,17 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
     let pairs = pairs(sys, entry, view, &old, &oview)?;
     // hold the lines, then the items they cleared or belong to, before reading what is open: an
     // order that clears or reverses the other side at the same time waits, and then sees this one
-    let credit: Vec<&Line> = pairs.iter().map(|(l, _)| l).filter(|l| !l.debit).collect();
-    hold(sys, credit.iter().map(|l| l.id.clone()))?;
+    // a line that is no open item may have settled some, on either side: a payment received, or one made
+    // (also one that became an item later, when its account was switched to the other direction)
+    let mut settling: Vec<&Line> = vec![];
+    for (l, _) in &pairs {
+        if l.item.is_none() || !cleared_by(sys, l)?.is_empty() {
+            settling.push(l);
+        }
+    }
+    hold(sys, settling.iter().map(|l| l.id.clone()))?;
     let mut items: BTreeSet<String> = pairs.iter().filter_map(|(l, _)| l.item.clone()).collect();
-    for l in &credit {
+    for l in &settling {
         items.extend(cleared_by(sys, l)?.into_keys());
     }
     // the credit kept when the entry of such an item was reversed before: lines again before items
@@ -316,7 +326,13 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
             && let Some(rev) = reversed_by(sys, &iview)?.filter(|r| r != entry)
         {
             let lines = lines_of(sys, &rev, &sys.get(&rev)?)?;
-            kept.extend(lines.into_iter().filter(|l| !l.debit).map(|l| l.id));
+            let account = item_account(sys, item)?;
+            kept.extend(
+                lines
+                    .into_iter()
+                    .filter(|l| l.account == account)
+                    .map(|l| l.id),
+            );
         }
     }
     hold(sys, kept)?;
@@ -330,8 +346,8 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
         entry: entry.to_string(),
         ..Default::default()
     };
-    // first what the reversed credit lines had cleared: those items claim it again
-    for (l, _) in pairs.iter().filter(|(l, _)| !l.debit) {
+    // first what the reversed lines had cleared: those items claim it again
+    for (l, _) in &pairs {
         for (item, net) in cleared_by(sys, l)?.into_iter().filter(|(_, n)| *n > 0) {
             let open = match c.open.get(&item) {
                 Some(o) => *o,
@@ -351,16 +367,17 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
         let Some(rev) = reversed_by(sys, &iview)?.filter(|r| r != entry) else {
             continue;
         };
-        // any credit line of that reversal on the account, so equal lines need no fixed order
+        // any line of that reversal that took an item back on the account, so equal lines need no fixed order
         for (l, by) in self::pairs(sys, &rev, &sys.get(&rev)?, &ientry, &iview)? {
-            if l.debit && l.account == account && l.currency == currency {
+            if l.item.is_some() && l.account == account && l.currency == currency {
                 c.settle(sys, &room, &item, &by, &date)?;
             }
         }
     }
     // then the items of the reversed entry itself
-    for (l, n) in pairs.iter().filter(|(l, _)| l.debit) {
+    for (l, n) in &pairs {
         if let Some(item) = &l.item {
+            crate::paying::not_instructed(sys, item)?;
             c.settle(sys, &room, item, n, &date)?;
             if !is_marked(sys, item)? {
                 c.ops.push(json!({ "op": "update", "id": item, "types": { OPEN_ITEM: { "reversed": true } } }));
@@ -396,7 +413,7 @@ pub(crate) fn check(sys: &dyn Host, entry: &str, view: &Value) -> Result<(), Str
         if n.item.is_some() {
             return Err(unsettled());
         }
-        if !l.debit && cleared_by(sys, &l)?.values().any(|net| *net > 0) {
+        if cleared_by(sys, &l)?.values().any(|net| *net > 0) {
             return Err(unsettled());
         }
         // the credit line is new: only this order could have used it for something else
@@ -521,8 +538,10 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         json!({ "op": "link", "reference": "accounting:JournalEntry.fiscalYear", "from": new, "to": year }),
         json!({ "op": "link", "reference": "accounting:JournalEntry.reverses", "from": new, "to": id }),
     ];
-    if let Some(d) = first_end(&view, "debtor") {
-        ops.push(json!({ "op": "link", "reference": "accounting:JournalEntry.debtor", "from": new, "to": d }));
+    for end in ["debtor", "creditor"] {
+        if let Some(p) = first_end(&view, end) {
+            ops.push(json!({ "op": "link", "reference": format!("accounting:JournalEntry.{end}"), "from": new, "to": p }));
+        }
     }
     if let Some(by) = param(params, "issuedBy") {
         ops.push(json!({ "op": "link", "reference": "accounting:JournalEntry.issuedBy", "from": new, "to": by }));

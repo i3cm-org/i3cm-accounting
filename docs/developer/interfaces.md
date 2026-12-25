@@ -21,6 +21,9 @@ A module that requires `accounting` may:
   includes `accounting:clerk` reaches no journal entry by itself: its holder books at a desk the
   head of accounting creates for them. `accounting:desk`, `accounting:advisor` and
   `accounting:advisor-base` are assigned by the module from its data; do not include them;
+- add the part `accounting:Creditor` to a supplier, book its invoice with `creditor`, `paymentBlock` and `discounts`, and
+  block, release and instruct its payment with the profile `accounting:paying`
+  (see [operations.md](operations.md#payables));
 - ask `taxRate` for the VAT rate and category of a tax class on a day, and write both on the journal line;
 - ask `paymentsBooked` for the day up to which payments are booked, before writing reminders; payments of that
   day itself may be missing;

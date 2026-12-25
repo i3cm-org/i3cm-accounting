@@ -1,4 +1,4 @@
-import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted } from "@i3cm/lib";
+import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted, Struct } from "@i3cm/lib";
 import { Carrier, Company, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
@@ -10,6 +10,8 @@ export class Account {
   @indexed active!: boolean;
   /** Debit lines on this account become open items when their entry is finalized (receivables). */
   openItems?: boolean;
+  /** Credit lines on this account become open items when their entry is finalized (payables). Not with `openItems`. */
+  payables?: boolean;
   /** A bank account or the cash box: payments are booked here (see `PaymentsBooked`). */
   @indexed payment?: boolean;
   /** VAT category of revenue booked here, as in EN 16931: S, Z, E, AE, G or O. */
@@ -75,6 +77,12 @@ export class JournalEntry {
   serviceEnd?: LocalDate;
   /** Whom the entry invoices; its open items name the same debtor. */
   debtor?: Ref<Debtor, "entries">;
+  /** The supplier whose invoice or credit note the entry books. An entry names a debtor or a creditor, not both. */
+  creditor?: Ref<Creditor, "supplierEntries">;
+  /** Why the payable of this entry must not be paid yet: its open item starts with a `PaymentBlock`. */
+  paymentBlock?: string;
+  /** Cash discounts of the supplier: paid until the day (`YYYY-MM-DD`), the amount may be deducted. */
+  discounts?: Struct<{ until: string; amount: string }>[];
   /** Who caused the entry, when a module books it with its own account at a desk of its own. */
   issuedBy?: Ref<Carrier, "issuedEntries">;
   /** The finalized entry this one takes back, in full; an entry is reversed at most once. */
@@ -162,23 +170,49 @@ export class Issuer extends ModuleConfig {
 }
 
 /**
- * An open item: what a debit line on an account with open items still claims. Created when its entry
- * is finalized; only the module changes it, from its clearings.
+ * A supplier in our books: a part of the person or company itself, as with `Debtor`. One object can be
+ * both.
  */
-@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems"] }) @iconWeight(50)
+@ns("accounting") @requires(Person, Company) @iconWeight(10)
+export class Creditor {
+  /** The number of the supplier in our books. */
+  @indexed number?: string;
+  /** Name on its invoices, if not the person's first and last name or the company's name. */
+  name?: string;
+  street?: string;
+  postcode?: string;
+  city?: string;
+  /** ISO 3166 code, two capital letters. */
+  country!: string;
+  email?: Formatted<"email">;
+  vatId?: string;
+}
+
+/**
+ * An open item: what a debit line on an account with `openItems` still claims, or what we still owe
+ * for a credit line on an account with `payables`. Created when its entry is finalized; only the
+ * module changes it, from its clearings.
+ */
+@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems", "accounting:payables"] }) @iconWeight(50)
 export class OpenItem {
   @indexed dueDate!: LocalDate;
   amount!: Money;
   openAmount!: Money;
   @indexed status!: Enum<"open" | "partial" | "cleared">;
+  /** `payable`: we owe it. Empty on items made before 0.11.0, which are all receivables. */
+  @indexed direction?: Enum<"receivable" | "payable">;
   /** True if the entry behind the item is reversed: `cleared` then does not mean paid. */
   @indexed reversed?: boolean;
   line!: Ref<JournalLine, "openItem", "0..1">;
   debtor?: Ref<Debtor, "openItems">;
+  creditor?: Ref<Creditor, "payables">;
+  /** Of a payable: the cash discounts of its entry. */
+  discounts?: Struct<{ until: string; amount: string }>[];
 }
 
 /**
- * A clearing: a credit line (a payment, a credit) that settles an open item, wholly or in part.
+ * A clearing: a line on the other side of the account (a payment, a credit) that settles an open item,
+ * wholly or in part: a credit line for a receivable, a debit line for a payable.
  * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
  * one.
  */
@@ -190,6 +224,36 @@ export class Clearing {
   @indexed kind?: Enum<"reversal">;
   item!: Ref<OpenItem, "clearings">;
   by!: Ref<JournalLine, "clearings">;
+}
+
+/**
+ * A payable that must not be paid yet. A part of the open item, written only by the module. Each block
+ * belongs to the account that set it (`by`); the item is blocked as long as one is left.
+ */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentBlock {
+  blocks!: Struct<{ by: string; reason: string; since: string }>[];
+}
+
+/** Who took the last block off a payable, and when. Written only by the module. */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentReleased {
+  @indexed date!: LocalDate;
+  /** Why, if somebody else's block was taken off. */
+  reason?: string;
+  by?: Ref<Carrier, "releasedPayments">;
+}
+
+/**
+ * The payment of a payable is instructed: it is not instructed again and not blocked. Goes when the item
+ * is cleared or the instruction is withdrawn. The item is paid only once the payment is booked.
+ */
+@ns("accounting") @requires(OpenItem) @iconWeight(10)
+export class PaymentInstructed {
+  @indexed date!: LocalDate;
+  amount!: Money;
+  /** The key of the instruction, by which the bank's answer is matched; no two instructions have the same. */
+  @unique @indexed key!: string;
 }
 
 /**

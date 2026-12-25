@@ -4,6 +4,8 @@ mod freeze;
 mod guard;
 mod invoice;
 mod items;
+mod payables;
+mod paying;
 mod payments;
 mod reversal;
 mod rooms;
@@ -50,7 +52,7 @@ impl Fake {
         }
         Ok(view)
     }
-    /// Objects of a type; of the filter only a status, `openItems = true` and `_frozen = false` count.
+    /// Objects of a type; of the filter only a status, `openItems = true`, `payables = true` and `_frozen = false` count.
     /// `equals` compares own attributes and answers a plain array, as the kernel does.
     fn find(&self, t: &str, filter_value: &Value, as_system: bool) -> Value {
         if let Some(eq) = filter_value["equals"].as_object() {
@@ -71,8 +73,10 @@ impl Fake {
             .into_iter()
             .find(|s| filter.contains(&format!("status = '{s}'")));
         let with_items = filter.contains("openItems = true");
+        let with_payables = filter.contains("payables = true");
         let unfrozen = filter.contains("_frozen = false");
-        let payment = filter == "payment = true and active = true";
+        let payment = filter.contains("payment = true");
+        let active = filter.contains("active = true");
         let mut ids: Vec<&String> = self
             .objects
             .iter()
@@ -84,13 +88,14 @@ impl Fake {
             .filter(|(_, v)| {
                 !with_items || part(v, t).is_some_and(|p| p.get("openItems") == Some(&json!(true)))
             })
+            .filter(|(_, v)| {
+                !with_payables
+                    || part(v, t).is_some_and(|p| p.get("payables") == Some(&json!(true)))
+            })
             .filter(|(_, v)| !unfrozen || v["frozen"] != true)
             .filter(|(_, v)| {
-                !payment
-                    || part(v, t).is_some_and(|p| {
-                        p.get("payment") == Some(&json!(true))
-                            && p.get("active") == Some(&json!(true))
-                    })
+                let on = |k: &str| part(v, t).is_some_and(|p| p.get(k) == Some(&json!(true)));
+                (!payment || on("payment")) && (!active || on("active"))
             })
             .map(|(id, _)| id)
             .collect();
@@ -146,6 +151,9 @@ impl Host for FakeSystem<'_> {
             json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
         )
     }
+    fn me(&self) -> String {
+        "system".into()
+    }
     fn today(&self) -> Result<String, String> {
         Ok("2026-12-25".into())
     }
@@ -158,7 +166,11 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 12] = [
+const LEDGER_READS: [&str; 16] = [
+    PAYMENT_BLOCK,
+    PAYMENT_RELEASED,
+    PAYMENT_INSTRUCTED,
+    CREDITOR,
     TAX_RATE,
     PAYMENTS_BOOKED,
     ACCOUNT,
@@ -185,7 +197,8 @@ fn denied(what: &str) -> String {
 
 /// The fake acting as the carrier `ledger`: it holds only the rights of the profile `ledger`, so a
 /// hook that needs more fails its test. Reads objects carrying one of `LEDGER_READS`; writes only
-/// open items (create, update, links from an open item) and new clearings, and freezes only entries and lines.
+/// open items (create, update, links from an open item) with their blocks and releases, and new clearings;
+/// takes instructions off; freezes only entries and lines.
 struct FakeLedger<'a>(&'a Fake);
 
 impl FakeLedger<'_> {
@@ -199,13 +212,26 @@ impl FakeLedger<'_> {
     fn allowed(&self, op: &Value) -> bool {
         let id = op["id"].as_str().unwrap_or_default();
         match op["op"].as_str().unwrap_or_default() {
-            "create" => op["types"]
-                .as_object()
-                .is_some_and(|t| t.keys().all(|k| k == OPEN_ITEM || k == CLEARING)),
+            "create" => op["types"].as_object().is_some_and(|t| {
+                t.keys()
+                    .all(|k| [OPEN_ITEM, CLEARING, PAYMENT_BLOCK].contains(&k.as_str()))
+            }),
+            "attach" => [PAYMENT_BLOCK, PAYMENT_RELEASED]
+                .iter()
+                .any(|t| op["type"] == *t),
+            "detach" => [PAYMENT_BLOCK, PAYMENT_RELEASED, PAYMENT_INSTRUCTED]
+                .iter()
+                .any(|t| op["type"] == *t),
             "update" => self.carries(id, &[OPEN_ITEM]),
             "link" => op["reference"].as_str().is_some_and(|r| {
-                r.starts_with("accounting:OpenItem.") || r.starts_with("accounting:Clearing.")
+                ["OpenItem.", "Clearing.", "PaymentReleased."]
+                    .iter()
+                    .any(|t| {
+                        r.strip_prefix("accounting:")
+                            .is_some_and(|r| r.starts_with(t))
+                    })
             }),
+            "unlink" => op["end"] == "by" && self.carries(id, &[PAYMENT_RELEASED]),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
             "hold" => self.carries(id, &[LINE, OPEN_ITEM]),
             _ => false,
@@ -257,6 +283,9 @@ impl Host for FakeLedger<'_> {
     fn rooms(&self) -> Result<Value, String> {
         FakeSystem(self.0).rooms()
     }
+    fn me(&self) -> String {
+        "ledger".into()
+    }
     fn today(&self) -> Result<String, String> {
         Ok("2026-12-25".into())
     }
@@ -292,7 +321,20 @@ impl Host for Fake {
         self.orders.borrow_mut().push(ops.clone());
         Ok(json!({}))
     }
-    fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
+    fn may(&self, id: &str, art: &str) -> Result<bool, String> {
+        // as the kernel: a type attached already may not be created again, unless this order took it off
+        if let Some(t) = art.strip_prefix("create@")
+            && self.objects.get(id).is_some_and(|v| part(v, t).is_some())
+        {
+            let orders = self.system_orders.borrow();
+            let off = json!({ "op": "detach", "id": id, "type": t });
+            if !orders
+                .iter()
+                .any(|o| o.as_array().is_some_and(|o| o.contains(&off)))
+            {
+                return Ok(false);
+            }
+        }
         Ok(self.may_write)
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
@@ -303,6 +345,9 @@ impl Host for Fake {
         Ok(
             json!({ "accounting": "room-acc", "accounting/desks": "room-desks", "accounting/years": "room-years" }),
         )
+    }
+    fn me(&self) -> String {
+        "caller".into()
     }
     fn today(&self) -> Result<String, String> {
         Ok("2026-12-25".into())

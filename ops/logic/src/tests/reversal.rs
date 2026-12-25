@@ -517,7 +517,7 @@ fn lines_and_items_are_held_before_they_are_settled() {
     let mut f = paid();
     reversing(&mut f, "s", "pay", &PAYMENT);
     enter(&f, "s").unwrap();
-    assert_eq!(held(&f), ["p2", "oi"]);
+    assert_eq!(held(&f), ["p1", "p2", "oi"]);
     let mut f = with_item(&[], "119.00", "open");
     reversing(&mut f, "s", "inv", &INVOICE);
     enter(&f, "s").unwrap();
@@ -616,7 +616,7 @@ fn the_kept_credit_is_held_and_taken_in_the_currency_of_the_item() {
             clearing("oi", "s1", "50.00")
         ]
     );
-    assert_eq!(held(&f), ["p2", "s1", "s8", "oi"]);
+    assert_eq!(held(&f), ["p1", "p2", "s1", "s8", "oi"]);
 }
 
 #[test]

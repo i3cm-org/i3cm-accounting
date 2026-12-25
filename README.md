@@ -240,6 +240,15 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.11.0.** No data changes.
+
+- What we owe: credit lines on accounts with `payables` become open items for a supplier (new type `Creditor`), cleared
+  and reversed like receivables, with a view "Payables". `@unpaid` still lists receivables only
+  ([decision 0030](docs/decisions/0030-what-we-owe-is-an-open-item.md)).
+- Payables can be blocked for payment, released and instructed (`blockPayment`, `releasePayment`,
+  `instructPayment`, `withdrawPayment`); new profile `accounting:paying` for modules that pay. An entry can carry
+  the cash discounts of the supplier; the module does not deduct them yet.
+
 **Changes in 0.10.0.** No data changes. Needs kernel 0.13.0-alpha.3 or later.
 
 - **Fixed:** on kernel 0.13.0-alpha.3 two explicit transactions ending at the same moment could use the same credit

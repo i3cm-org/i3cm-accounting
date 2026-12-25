@@ -5,8 +5,8 @@
 | Part | Path | Content |
 |---|---|---|
 | Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own accounts, placement rules, named filters, operations, hooks, pages |
-| Types | `i3cm/types/accounting.ts` | with their default views and icon weights: accounts, fiscal years, desks, journal entries and lines, mandates, debtors, the issuer, open items, clearings, tax rates, payments booked |
-| Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `desks`, `payments`, `paymentDays`, `taxRates`, each with the icons of the types it shows |
+| Types | `i3cm/types/accounting.ts` | with their default views and icon weights: accounts, fiscal years, desks, journal entries and lines, mandates, debtors, creditors, the issuer, open items with payment blocks, releases and instructions, clearings, tax rates, payments booked |
+| Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `payables`, `blockedPayments`, `instructedPayments`, `desks`, `payments`, `paymentDays`, `taxRates`, each with the icons of the types it shows |
 | Texts | `i3cm/i18n/{de,en}.ftl` | labels in German and English (error texts come from the code) |
 | UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize"; the pages `access` and `setup` |
 | Icons | `i3cm/ui/icons/` | one SVG per type |
@@ -111,8 +111,8 @@ checks do not depend on what the caller can see and nobody else can create or ch
   for the upgrade.
 - **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
   clearings and the operation `backfillOpenItems` act as it, and `clear` reads as it: it reads accounts, fiscal years,
-  entries, lines, clearings, tax rates, the days payments are booked up to, desks and their rooms in the room `accounting` and debtors and carriers in the root room, creates and
-  writes open items, creates the clearings of reversing entries, holds credit lines while they are
+  entries, lines, clearings, tax rates, the days payments are booked up to, desks and their rooms in the room `accounting` and debtors, creditors and carriers in the root room, creates and
+  writes open items and their payment blocks and releases, takes instructions off cleared items, creates the clearings of reversing entries, holds credit lines while they are
   cleared (the kernel asks for `write` on lines for that; the module writes none), and freezes finalized entries with
   their lines.
 

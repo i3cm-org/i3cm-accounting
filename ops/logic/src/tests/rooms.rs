@@ -299,6 +299,9 @@ struct Hand<'a> {
 }
 
 impl Host for Hand<'_> {
+    fn me(&self) -> String {
+        "system".into()
+    }
     /// The object as the kernel shows it: `rooms` without the room `accounting`, which nobody
     /// here reads (the carrier reads only the rooms below it).
     fn get(&self, id: &str) -> Result<Value, String> {

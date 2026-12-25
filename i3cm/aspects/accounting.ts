@@ -42,7 +42,7 @@ export const accounts = aspect("accounts", {
   entry: { type: "accounting:Account", groupBy: ["kind"] },
   icons: { "accounting:Account": "account.svg" },
   nodes: {
-    "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active", payment: "payment" } },
+    "accounting:Account": { attributes: { number: "number", name: "name", kind: "kind", active: "active", payment: "payment", openItems: "openItems", payables: "payables" } },
   },
 });
 
@@ -67,6 +67,39 @@ export const openItems = aspect("openItems", {
       attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status", reversed: "reversed" },
       tabs: { clearings: { path: "clearings", columns: { date: "date", amount: "amount", kind: "kind" } } },
     },
+  },
+});
+
+/** What we still owe, by month due. */
+export const payables = aspect("payables", {
+  entry: { type: "accounting:OpenItem", groupBy: ["dueDate.toString().substring(0, 7)"], where: "@unpaidPayables" },
+  icons: { "accounting:OpenItem": "open-item.svg", "accounting:Clearing": "clearing.svg" },
+  nodes: {
+    "accounting:OpenItem": {
+      attributes: { dueDate: "dueDate", amount: "amount", openAmount: "openAmount", status: "status", reversed: "reversed" },
+      tabs: {
+        creditor: { path: "creditor" },
+        clearings: { path: "clearings", columns: { date: "date", amount: "amount", kind: "kind" } },
+      },
+    },
+  },
+});
+
+/** Payables that must not be paid yet. */
+export const blockedPayments = aspect("blockedPayments", {
+  entry: { type: "accounting:PaymentBlock", where: "status != 'cleared'" },
+  icons: { "accounting:PaymentBlock": "open-item.svg", "accounting:OpenItem": "open-item.svg" },
+  nodes: {
+    "accounting:PaymentBlock": { attributes: { dueDate: "dueDate", openAmount: "openAmount", blocks: "blocks.reason" } },
+  },
+});
+
+/** Payables whose payment is instructed and not booked yet, by day. */
+export const instructedPayments = aspect("instructedPayments", {
+  entry: { type: "accounting:PaymentInstructed", groupBy: ["date"] },
+  icons: { "accounting:PaymentInstructed": "open-item.svg", "accounting:OpenItem": "open-item.svg" },
+  nodes: {
+    "accounting:PaymentInstructed": { attributes: { date: "date", amount: "amount", key: "key", openAmount: "openAmount" } },
   },
 });
 

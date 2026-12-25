@@ -48,6 +48,10 @@ impl Host for Kernel<'_> {
         parse(self.0.rooms())
     }
 
+    fn me(&self) -> String {
+        self.0.me()
+    }
+
     fn today(&self) -> Result<String, String> {
         parse(self.0.tenant_time("{}"))?["today"]
             .as_str()
@@ -86,6 +90,9 @@ impl Host for System {
     fn rooms(&self) -> Result<Value, String> {
         Kernel(&self.0).rooms()
     }
+    fn me(&self) -> String {
+        self.0.me()
+    }
     fn today(&self) -> Result<String, String> {
         Kernel(&self.0).today()
     }
@@ -117,6 +124,13 @@ impl Guest for Accounting {
             "holdLine" => accounting_logic::items::hold_line(&host, &params),
             "checkClearing" => accounting_logic::items::check_clearing(&host, &params),
             "checkItem" => accounting_logic::items::check_item(&host, &params),
+            "checkAccount" => accounting_logic::items::check_account(&host, &params),
+            "blockPayment" => accounting_logic::paying::block(&host, &params),
+            "releasePayment" => accounting_logic::paying::release(&host, &params),
+            "instructPayment" => accounting_logic::paying::instruct(&host, &params),
+            "withdrawPayment" => accounting_logic::paying::withdraw(&host, &params),
+            "guardBlock" => accounting_logic::paying::guard_block(&host, &params),
+            "checkPaying" => accounting_logic::paying::check(&host, &params),
             "backfillOpenItems" => accounting_logic::items::backfill(&host, &params),
             "guardTaxRate" => accounting_logic::tax::guard_tax_rate(&host, &params),
             "checkTaxRate" => accounting_logic::tax::check_tax_rate(&host, &params),
