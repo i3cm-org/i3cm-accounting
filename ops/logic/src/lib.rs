@@ -12,6 +12,7 @@
 //! their desks and of the tax advisors at the years of their mandates in step with the data
 //! (`rooms`).
 
+pub mod booking;
 mod cached;
 pub mod freeze;
 pub mod guard;
@@ -290,6 +291,17 @@ fn check_view(host: &dyn Host, entry: &str, view: &Value, closed: &[String]) -> 
             "the entry names a debtor and a creditor",
             "Name the customer or the supplier; book two entries for both.",
             json!({ "entry": entry }),
+        ));
+    }
+    if e.get("paymentKey")
+        .is_some_and(|k| k.as_str().is_some_and(|k| k.trim().is_empty()))
+    {
+        return Err(error(
+            "accounting.missing_param",
+            400,
+            "the key of the payment is empty",
+            "Leave `paymentKey` out, or give the payment a key of its own.",
+            json!({ "param": "paymentKey", "entry": entry }),
         ));
     }
     paying::check_entry(host, entry, view, e)?;

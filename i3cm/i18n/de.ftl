@@ -116,6 +116,7 @@ accounting-openItems--label-date = Datum
 accounting-openItems--label-reversed = Storniert
 accounting-openItems--label-kind = Art
 accounting-Clearing-kind-reversal = Storno
+accounting-Clearing-kind-discount = Skonto
 accounting-openItems--label-_none = Ohne Wert
 
 accounting-desks--label-_name = Erfassungsplätze

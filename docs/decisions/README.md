@@ -36,3 +36,4 @@ points to its successor. New records start from [the template](0000-template.md)
 | [0028](0028-tax-rates-by-class-and-day.md) | Tax rates by class and day | accepted |
 | [0029](0029-payments-booked-up-to-a-day.md) | Payments are booked up to a day | accepted |
 | [0030](0030-what-we-owe-is-an-open-item.md) | What we owe is an open item, with blocks and instructions | accepted |
+| [0031](0031-a-payment-is-booked-in-one-step.md) | A payment is booked in one step | accepted |

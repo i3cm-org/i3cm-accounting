@@ -240,6 +240,12 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.12.0.** No data changes.
+
+- `bookPayment` books a payment received or made and clears the open items it pays in one step, with cash discount and a
+  key against booking twice ([decision 0031](docs/decisions/0031-a-payment-is-booked-in-one-step.md)).
+- An invoice paid with a discount through `bookPayment` is reversed only after its payment.
+
 **Changes in 0.11.0.** No data changes.
 
 - What we owe: credit lines on accounts with `payables` become open items for a supplier (new type `Creditor`), cleared
@@ -247,7 +253,7 @@ its debtor. No data changes.
   ([decision 0030](docs/decisions/0030-what-we-owe-is-an-open-item.md)).
 - Payables can be blocked for payment, released and instructed (`blockPayment`, `releasePayment`,
   `instructPayment`, `withdrawPayment`); new profile `accounting:paying` for modules that pay. An entry can carry
-  the cash discounts of the supplier; the module does not deduct them yet.
+  the cash discounts of the supplier.
 
 **Changes in 0.10.0.** No data changes. Needs kernel 0.13.0-alpha.3 or later.
 

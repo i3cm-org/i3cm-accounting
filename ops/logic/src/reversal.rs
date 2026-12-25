@@ -378,6 +378,7 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
     for (l, n) in &pairs {
         if let Some(item) = &l.item {
             crate::paying::not_instructed(sys, item)?;
+            crate::booking::no_discount(sys, item)?;
             c.settle(sys, &room, item, n, &date)?;
             if !is_marked(sys, item)? {
                 c.ops.push(json!({ "op": "update", "id": item, "types": { OPEN_ITEM: { "reversed": true } } }));
@@ -467,7 +468,7 @@ fn missing(what: &str) -> String {
 }
 
 /// The open fiscal year that covers `date`, as the caller reads it.
-fn open_year(host: &dyn Host, date: &str) -> Result<String, String> {
+pub(crate) fn open_year(host: &dyn Host, date: &str) -> Result<String, String> {
     let mut found = vec![];
     for id in crate::freeze::all(host, YEAR, "status = 'open'")? {
         let view = host.get(&id)?;

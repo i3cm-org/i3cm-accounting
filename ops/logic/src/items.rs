@@ -349,7 +349,12 @@ pub fn open_of(r: &dyn Host, item: &str) -> Result<(i128, i128, String, &'static
 }
 
 /// What the clearings between one open item and one credit line settle together.
-fn pair_net(r: &dyn Host, item: &str, line: &str, currency: &str) -> Result<i128, String> {
+pub(crate) fn pair_net(
+    r: &dyn Host,
+    item: &str,
+    line: &str,
+    currency: &str,
+) -> Result<i128, String> {
     let view = r.get(item).map_err(|_| not_an_item(item))?;
     let mut net = 0i128;
     for c in end_of(r, &view, item, "clearings")? {
@@ -551,6 +556,7 @@ fn clearing_fits(sys: &dyn Host, id: &str, lines: &mut BTreeSet<String>) -> Resu
         if used > amount || used < 0 {
             return Err(line_exhausted(&line, amount, used));
         }
+        crate::booking::one_kind(sys, &line)?;
     }
     let (total, _, currency, _) = open_of(sys, &item)?;
     if pair_net(sys, &item, &line, &currency)? < 0 {
@@ -646,6 +652,8 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     // the credit kept on a reversing entry, back on the item it reversed
     if crate::reversal::takes_back(sys, item, line)? {
         values["kind"] = json!(crate::reversal::REVERSAL);
+    } else if crate::booking::is_discount(sys, line)? {
+        values["kind"] = json!(crate::booking::DISCOUNT);
     }
     // a name from item, line and the number of the item's clearings so far: the local names of an
     // order are shared with what else it calls, and one order may clear the same pair twice (a
