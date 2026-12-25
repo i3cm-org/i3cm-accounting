@@ -16,7 +16,8 @@ receivables became open items.
    person or company. A line on the other side of the account settles it; reversing works as for receivables.
 2. A block is a part of the open item and lists who set it and why. Each account takes off only its own block; the
    head of accounting takes off any, with a reason. The item is free when no block is left.
-3. The entry says with `paymentBlock` that its open item starts blocked. The block belongs to who finalizes.
+3. The entry says with `paymentBlock` that its open item starts blocked. The block belongs to
+   the account that created the entry.
 4. An instruction is a part of the open item with day, amount and key. There is one at most, never beside a block, and
    it goes when the item is cleared. An invoice whose payment is instructed is not reversed.
 5. A block stops the instruction, not the booking of a payment that happened.

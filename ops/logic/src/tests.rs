@@ -231,6 +231,7 @@ impl FakeLedger<'_> {
                             .is_some_and(|r| r.starts_with(t))
                     })
             }),
+            "unlink" => op["end"] == "by" && self.carries(id, &[PAYMENT_RELEASED]),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
             "hold" => self.carries(id, &[LINE, OPEN_ITEM]),
             _ => false,
@@ -320,7 +321,20 @@ impl Host for Fake {
         self.orders.borrow_mut().push(ops.clone());
         Ok(json!({}))
     }
-    fn may(&self, _id: &str, _art: &str) -> Result<bool, String> {
+    fn may(&self, id: &str, art: &str) -> Result<bool, String> {
+        // as the kernel: a type attached already may not be created again, unless this order took it off
+        if let Some(t) = art.strip_prefix("create@")
+            && self.objects.get(id).is_some_and(|v| part(v, t).is_some())
+        {
+            let orders = self.system_orders.borrow();
+            let off = json!({ "op": "detach", "id": id, "type": t });
+            if !orders
+                .iter()
+                .any(|o| o.as_array().is_some_and(|o| o.contains(&off)))
+            {
+                return Ok(false);
+            }
+        }
         Ok(self.may_write)
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {

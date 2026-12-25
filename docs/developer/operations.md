@@ -358,7 +358,8 @@ unblocked.
 **Do not switch an account between `openItems` and `payables`.** Its older items stay what they are, and later
 payments could no longer clear them. Use a second account.
 
-`paymentBlock` on the entry, a reason, makes the item start blocked. `discounts` on the entry lists the cash discounts as
+`paymentBlock` on the entry, a reason, makes the item start blocked. The block belongs to the account that created the entry, whoever
+finalizes it: a module that books for people takes it off with its own account. `discounts` on the entry lists the cash discounts as
 `{ "until": "<day>", "amount": "<decimal>" }`, amounts to deduct; the item takes them over. The module
 does not deduct them itself.
 
@@ -386,13 +387,13 @@ same rights and checks.
 | `accounting.payment_blocked` | 409 | the item has a block (`params.blocks`: how many) |
 | `accounting.payment_instructed` | 409 | the payment is already instructed; also when its invoice is to be reversed or the item blocked |
 | `accounting.not_payable` | 422 | the item is a receivable, or settled |
-| `accounting.bad_instruction` | 422 | the amount is not positive, more than is open, or in another currency |
-| `value.not_unique` (kernel) | 409 | another item is instructed with the same key |
+| `accounting.bad_instruction` | 422 | the amount is not positive, not in whole cents, more than is open, or in another currency |
+| `value.not_unique` (kernel) | 409 | another item is instructed with the same key; `value.reserved` (409) while an open transaction does so |
 | `accounting.not_instructed` | 409 | the item has no instruction with this key |
 | `accounting.no_block` | 409 | the account has no block at the item |
 | `accounting.not_allowed` | 422 | the caller may not block, or not take off this block |
-| `accounting.bad_block` | 422 | a block attached directly names another account |
-| `accounting.bad_terms` | 422 | `paymentBlock` or `discounts` on an entry without a payable, or a discount without a valid day or amount |
+| `accounting.bad_block` | 422 | a block attached directly names another account, or no reason |
+| `accounting.bad_terms` | 422 | `paymentBlock` or `discounts` on an entry without a payable, or a discount without a valid day or amount, or a block without a reason |
 | `accounting.two_parties` | 422 | the entry names a debtor and a creditor |
 | `accounting.bad_account` | 422 | an account has `openItems` and `payables` |
 | `accounting.not_a_receivable` | 422 | `invoiceData` is asked for a payable |

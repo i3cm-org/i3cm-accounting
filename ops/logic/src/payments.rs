@@ -9,11 +9,24 @@ use crate::{ACCOUNT, Host, PAYMENTS_BOOKED, changed, error, param, part};
 
 /// A day as `YYYY-MM-DD`, so that days compare as text.
 pub(crate) fn is_day(s: &str) -> bool {
-    s.len() == 10
+    let shape = s.len() == 10
         && s.bytes().enumerate().all(|(i, b)| match i {
             4 | 7 => b == b'-',
             _ => b.is_ascii_digit(),
-        })
+        });
+    if !shape {
+        return false;
+    }
+    let n = |r: std::ops::Range<usize>| s[r].parse::<u32>().unwrap_or(0);
+    let (y, m, d) = (n(0..4), n(5..7), n(8..10));
+    let last = match m {
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => 0,
+    };
+    (1..=last).contains(&d)
 }
 
 pub(crate) fn bad_date(date: &str) -> String {

@@ -62,11 +62,12 @@ fn a_block_of_the_entry_goes_to_its_payable() {
     let e = &mut f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"];
     e["paymentBlock"] = json!("not checked");
     e["discounts"] = json!([{ "until": "2026-12-10", "amount": "2.38" }]);
+    f.objects.get_mut("inv").unwrap()["created_by"] = json!("module");
     enter(&f, "inv").unwrap();
     let types = &written(&f)[0]["types"];
     assert_eq!(
         types[PAYMENT_BLOCK]["blocks"],
-        json!([{ "by": "caller", "reason": "not checked", "since": "2026-12-25" }])
+        json!([{ "by": "module", "reason": "not checked", "since": "2026-12-25" }])
     );
     assert_eq!(types[OPEN_ITEM]["discounts"][0]["amount"], "2.38");
     let entry_ok = |f: &Fake, id: &str| {
@@ -78,6 +79,7 @@ fn a_block_of_the_entry_goes_to_its_payable() {
     entry_ok(&f, "inv").unwrap();
     for wrong in [
         json!([{ "until": "soon", "amount": "2.38" }]),
+        json!([{ "until": "2026-02-30", "amount": "2.38" }]),
         json!([{ "until": "2026-12-10", "amount": "119.00" }]),
     ] {
         f.objects.get_mut("inv").unwrap()["parts"][0]["attributes"]["discounts"] = wrong;
@@ -95,7 +97,12 @@ fn each_account_has_a_block_of_its_own() {
         block(&f, &json!({ "item": "oi", "reason": "complaint" })).unwrap()["blocks"],
         2
     );
-    assert_eq!(written(&f)[0]["op"], "update");
+    let ops = written(&f);
+    assert_eq!(
+        (&ops[0]["op"], &ops[1]["op"]),
+        (&json!("detach"), &json!("attach"))
+    );
+    assert_eq!(ops[1]["values"]["blocks"][0]["by"], "other");
     let f = blocked_by(&["caller"]);
     assert_eq!(
         block(&f, &json!({ "item": "oi", "reason": "again" })).unwrap()["blocks"],
@@ -179,7 +186,7 @@ fn a_payable_is_instructed_once_and_not_while_blocked() {
         &json!({ "item": "oi", "key": "K1", "amount": "116.62" }),
     )
     .unwrap();
-    for amount in ["119.01", "0", "-1"] {
+    for amount in ["119.01", "0", "-1", "10.005"] {
         fails(
             instruct(&f, &json!({ "item": "oi", "key": "K1", "amount": amount })),
             "accounting.bad_instruction",
@@ -307,6 +314,7 @@ fn money_coming_in_starts_blocked_by_the_module() {
         ],
     );
     f.objects.get_mut("refund").unwrap()["parts"][0]["attributes"]["paymentBlock"] = json!("x");
+    f.objects.get_mut("refund").unwrap()["created_by"] = json!("module");
     assert_eq!(enter(&f, "refund").unwrap()["created"], 1);
     assert_eq!(enter(&f, "inv").unwrap()["created"], 1);
     let ops = written(&f);
@@ -314,7 +322,7 @@ fn money_coming_in_starts_blocked_by_the_module() {
     let blocks = &made[0]["types"][PAYMENT_BLOCK]["blocks"];
     assert_eq!(
         (&blocks[0]["by"], &blocks[1]["by"]),
-        (&json!("caller"), &json!("ledger"))
+        (&json!("module"), &json!("ledger"))
     );
     assert!(
         made[1]["types"].get(PAYMENT_BLOCK).is_none(),
@@ -337,11 +345,14 @@ fn a_release_replaces_an_earlier_one_and_only_a_module_names_somebody() {
     release(&f, &json!({ "item": "oi", "releasedBy": "ann" })).unwrap();
     let ops = written(&f);
     assert_eq!(
-        ops[1],
-        json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
+        (&ops[1]["op"], &ops[2]),
+        (
+            &json!("unlink"),
+            &json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
+        )
     );
     assert_eq!(
-        (&ops[2]["op"], &ops[3]["to"]),
+        (&ops[3]["op"], &ops[4]["to"]),
         (&json!("attach"), &json!("ann"))
     );
 }

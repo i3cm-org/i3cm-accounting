@@ -97,8 +97,25 @@ fn blocks_of(view: &Value) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+/// No text, or only spaces?
+fn blank(v: &Value) -> bool {
+    v.as_str().is_none_or(|s| s.trim().is_empty())
+}
+
 fn text<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
     param(params, key).filter(|s| !s.trim().is_empty())
+}
+
+/// Take an earlier release off, its link first: detaching a type leaves its links, and the kernel
+/// refuses an end that has lost its type.
+fn not_released(item: &str, view: &Value) -> Vec<Value> {
+    if part(view, PAYMENT_RELEASED).is_none() {
+        return vec![];
+    }
+    vec![
+        json!({ "op": "unlink", "id": item, "end": "by" }),
+        json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }),
+    ]
 }
 
 /// Operation `blockPayment` (`{item, reason}`): the payable is not paid until the caller takes the block
@@ -108,6 +125,11 @@ pub fn block(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let reason = text(params, "reason").ok_or_else(|| missing("reason"))?;
     let sys = host.ledger()?;
     let (item, view) = held(host, sys.as_ref(), params)?;
+    // the kernel answers `create` with no while the item carries a block: take it off first, and attach
+    // the new list below; a refusal undoes the whole order
+    if part(&view, PAYMENT_BLOCK).is_some() {
+        sys.order(&json!([{ "op": "detach", "id": item, "type": PAYMENT_BLOCK }]))?;
+    }
     if !host.may(&item, &format!("create@{PAYMENT_BLOCK}"))? {
         return Err(not_allowed(&item));
     }
@@ -121,17 +143,8 @@ pub fn block(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut blocks = blocks_of(&view);
     blocks.retain(|b| b["by"] != me.as_str());
     blocks.push(json!({ "by": me, "reason": reason, "since": host.today()? }));
-    let mut ops = vec![match part(&view, PAYMENT_BLOCK) {
-        Some(_) => {
-            json!({ "op": "update", "id": item, "types": { PAYMENT_BLOCK: { "blocks": blocks } } })
-        }
-        None => {
-            json!({ "op": "attach", "id": item, "type": PAYMENT_BLOCK, "values": { "blocks": blocks } })
-        }
-    }];
-    if part(&view, PAYMENT_RELEASED).is_some() {
-        ops.push(json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }));
-    }
+    let mut ops = not_released(&item, &view);
+    ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_BLOCK, "values": { "blocks": blocks } }));
     sys.order(&Value::Array(ops))?;
     Ok(json!({ "item": item, "blocks": blocks.len() }))
 }
@@ -190,9 +203,7 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
     let mut ops = vec![json!({ "op": "detach", "id": item, "type": PAYMENT_BLOCK })];
     // an earlier release stays if the block was attached directly
-    if part(&view, PAYMENT_RELEASED).is_some() {
-        ops.push(json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }));
-    }
+    ops.extend(not_released(&item, &view));
     ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_RELEASED, "values": values }));
     ops.push(json!({ "op": "link", "reference": "accounting:PaymentReleased.by", "from": item, "to": who }));
     sys.order(&Value::Array(ops))?;
@@ -278,10 +289,17 @@ fn payable_now(
         return Err(not_payable(item, "it is settled"));
     }
     match parse_money(amount) {
-        Ok((v, c)) if c == currency && v > 0 && v <= open => Ok(()),
+        Ok((v, c))
+            if c == currency
+                && v > 0
+                && v <= open
+                && (v % money::CENT == 0 || open % money::CENT != 0) =>
+        {
+            Ok(())
+        }
         Ok(_) => Err(bad_amount(
             item,
-            "more than is open, not positive, or another currency",
+            "more than is open, not positive, not in whole cents, or another currency",
             open,
         )),
         Err(r) => Err(bad_amount(item, &r.to_string(), open)),
@@ -299,14 +317,14 @@ pub fn guard_block(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let blocks = &params["op"]["types"][PAYMENT_BLOCK]["blocks"];
     let own = blocks
         .as_array()
-        .is_some_and(|b| b.len() == 1 && b[0]["by"] == me.as_str());
+        .is_some_and(|b| b.len() == 1 && b[0]["by"] == me.as_str() && !blank(&b[0]["reason"]));
     if own {
         return Ok(json!({}));
     }
     Err(error(
         "accounting.bad_block",
         422,
-        "a block names the account that sets it",
+        "a block names the account that sets it, and a reason",
         "Use the operation `blockPayment`.",
         json!({}),
     ))
@@ -344,6 +362,9 @@ pub fn check(host: &dyn Host, params: &Value) -> Result<Value, String> {
         // type is attached to the item
         let new = attached(params, id, PAYMENT_INSTRUCTED);
         let null = Value::Null;
+        if blank(p.get("key").unwrap_or(&Value::Null)) {
+            return Err(missing("key"));
+        }
         payable_now(
             sys,
             id,
@@ -413,6 +434,9 @@ pub(crate) fn check_entry(
             json!({ "entry": entry }),
         )
     };
+    if block.is_some_and(|b| b.trim().is_empty()) {
+        return Err(refuse("the block has no reason"));
+    }
     let mut owed = vec![];
     for line in end_of(sys, view, entry, "lines")? {
         let lview = sys.get(&line)?;

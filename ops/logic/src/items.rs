@@ -119,13 +119,9 @@ fn receives(sys: &dyn Host, lines: &[String], payment: &[String]) -> Result<bool
 }
 
 /// The open items a finalized entry is missing on one of `accounts`, created as the carrier. A
-/// payment block of the entry belongs to `by`, who finalizes it. Returns how many.
-fn open_items_for(
-    sys: &dyn Host,
-    entry: &str,
-    accounts: &ItemAccounts,
-    by: &str,
-) -> Result<usize, String> {
+/// payment block of the entry belongs to the account that created the entry: a module's own, also when a
+/// person called the module, whose identity this hook then has. Returns how many.
+fn open_items_for(sys: &dyn Host, entry: &str, accounts: &ItemAccounts) -> Result<usize, String> {
     let Ok(view) = sys.get(entry) else {
         return Ok(0);
     };
@@ -144,6 +140,8 @@ fn open_items_for(
         .or_else(|| set("documentDate"))
         .unwrap_or(Value::Null);
     let room = crate::rooms::module_room(sys, crate::rooms::MAIN_ROOM)?;
+    let author = view["created_by"].as_str().map(String::from);
+    let by = author.unwrap_or_else(|| sys.me());
     let mut ops = vec![];
     let lines = end_of(sys, &view, entry, "lines")?;
     let received = !accounts.payables.is_empty() && receives(sys, &lines, &accounts.payment)?;
@@ -187,7 +185,7 @@ fn open_items_for(
         let mut types = json!({ OPEN_ITEM: { "dueDate": due, "amount": amount, "openAmount": amount,
             "status": "open", "direction": direction } });
         if direction == "payable" {
-            crate::paying::from_entry(sys, e, by, received, &mut types)?;
+            crate::paying::from_entry(sys, e, &by, received, &mut types)?;
         }
         ops.push(json!({ "op": "create", "ref": r, "room": room, "types": types }));
         ops.push(
@@ -219,12 +217,7 @@ pub fn open_items(host: &dyn Host, params: &Value) -> Result<Value, String> {
     {
         return Ok(json!({ "created": 0 }));
     }
-    let created = open_items_for(
-        sys.as_ref(),
-        entry,
-        &ItemAccounts::read(sys.as_ref())?,
-        &host.me(),
-    )?;
+    let created = open_items_for(sys.as_ref(), entry, &ItemAccounts::read(sys.as_ref())?)?;
     // the reversing entry may have been finalized first, in the same order
     if created > 0
         && let Some(rev) = crate::reversal::reversed_by(sys.as_ref(), &sys.get(entry)?)?
@@ -281,7 +274,7 @@ pub fn backfill(host: &dyn Host, params: &Value) -> Result<Value, String> {
         if first_end(&view, "reverses").is_some() {
             continue;
         }
-        let made = open_items_for(sys.as_ref(), id, &with_items, &host.me())?;
+        let made = open_items_for(sys.as_ref(), id, &with_items)?;
         created += made;
         // the entry was reversed before it had open items: settle them now
         if made > 0
