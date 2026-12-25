@@ -660,7 +660,14 @@ fn a_clerk_clears_an_item_whose_entry_they_cannot_read() {
     let out = clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap();
     assert_eq!(out["amount"], eur("50.00"));
     assert_eq!(f.orders.borrow().len(), 1, "the clearing is the caller's");
-    assert!(f.system_orders.borrow().is_empty());
+    // the module holds the line and the item, and writes nothing
+    let orders = f.system_orders.borrow();
+    assert!(
+        orders
+            .iter()
+            .flat_map(|o| o.as_array().unwrap())
+            .all(|o| o["op"] == "hold")
+    );
 }
 
 #[test]
