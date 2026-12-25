@@ -1,6 +1,6 @@
 import type { ProfileDef, FilterDef, OperationDef, HookDef, CarrierDef, PageDef } from "@i3cm/lib";
 
-export const module = { name: "accounting", requires: ["base"], version: "0.12.0", minKernel: "0.13.0" };
+export const module = { name: "accounting", requires: ["base"], version: "0.12.1", minKernel: "0.13.0" };
 /** Start number of the module on the colour circle of the tenant's colour scheme. */
 export const color = { start: 11 };
 /** Under `accounting/desks` one room per desk, under `accounting/years` one room per fiscal year. */
@@ -169,6 +169,7 @@ export const filters: Record<string, FilterDef> = {
 export const operations: OperationDef[] = [
   { name: "finalize" },
   { name: "checkEntry", impersonates: ["ledger"], hookOnly: true },
+  { name: "draftCopy", impersonates: ["ledger"], hookOnly: true },
   { name: "seal", impersonates: ["ledger"], hookOnly: true },
   { name: "upgrade", hookOnly: true },
   { name: "yearRoom", impersonates: ["system"], hookOnly: true },
@@ -216,6 +217,8 @@ export const hooks: HookDef[] = [
   { type: "accounting:TaxRate", on: "update", phase: "before", op: "guardTaxRate" },
   { type: "accounting:TaxRate", on: "delete", phase: "before", op: "guardTaxRate" },
   { type: "accounting:TaxRate", on: "unlink", end: "replaces", phase: "before", op: "guardTaxRate" },
+  /* a copy of a finalized entry must not be booked by copying */
+  { type: "accounting:JournalEntry", on: "create", phase: "after", op: "draftCopy" },
   /* a link alone is no change of the entry for `checkEntry` */
   { type: "accounting:JournalEntry", on: "link", end: "fiscalYear", phase: "before", op: "guardYear" },
   { type: "accounting:JournalEntry", on: "unlink", end: "fiscalYear", phase: "before", op: "guardYear" },

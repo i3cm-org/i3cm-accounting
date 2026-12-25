@@ -14,6 +14,7 @@
 
 pub mod booking;
 mod cached;
+pub mod copying;
 pub mod freeze;
 pub mod guard;
 pub mod invoice;

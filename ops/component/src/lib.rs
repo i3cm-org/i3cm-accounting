@@ -111,6 +111,7 @@ impl Guest for Accounting {
         let out = match op.as_str() {
             "finalize" => accounting_logic::finalize(&host, &params),
             "checkEntry" => accounting_logic::check_entry(&host, &params),
+            "draftCopy" => accounting_logic::copying::draft_copy(&host, &params),
             "seal" => accounting_logic::freeze::seal(&host, &params),
             "upgrade" => accounting_logic::freeze::upgrade(&host, &params),
             "yearRoom" => accounting_logic::rooms::year_room(&host, &params),

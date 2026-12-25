@@ -272,6 +272,13 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
 | `accounting.no_open_year` | 422 | no open fiscal year holds the day |
 | `accounting.discount_taken` | 409 | on reversing an invoice paid with a discount (`params.payment`) |
 
+## Copying
+
+An order can copy an entry with its lines (`clone`, from kernel 0.13.0-beta.1). The copy is a draft whatever its source
+is: `status` is `draft`, an `invoiceState` of `issued` is taken off, `paymentKey` stays empty, and it reverses nothing.
+Number, dates and receipt are those of the source; change them before finalizing. A clearing cannot be copied
+(`accounting.not_clonable`, 409); use `clear`.
+
 ## Reversing
 
 `POST /v1/modules/accounting/ops/reverse` with `{ "id": "<finalized entry>", "postingDate": "<date>",

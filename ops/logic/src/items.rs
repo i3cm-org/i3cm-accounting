@@ -544,6 +544,7 @@ fn clearing_fits(sys: &dyn Host, id: &str, lines: &mut BTreeSet<String>) -> Resu
     if part(&view, CLEARING).is_none() {
         return Ok(());
     }
+    crate::copying::no_copy(id, &view)?;
     let (Some(item), Some(line)) = (first_end(&view, "item"), first_end(&view, "by")) else {
         return Err(bad_clearing(
             "it needs an open item and a credit line",
