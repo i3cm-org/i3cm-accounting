@@ -359,7 +359,8 @@ unblocked.
 payments could no longer clear them. Use a second account.
 
 `paymentBlock` on the entry, a reason, makes the item start blocked. The block belongs to the account that created the entry, whoever
-finalizes it: a module that books for people takes it off with its own account. `discounts` on the entry lists the cash discounts as
+finalizes it: a module that books for people takes it off with its own account. So whoever stops an invoice
+somebody else drafted uses `blockPayment` after finalizing; `paymentBlock` would give the block to the author of the draft. `discounts` on the entry lists the cash discounts as
 `{ "until": "<day>", "amount": "<decimal>" }`, amounts to deduct; the item takes them over. The module
 does not deduct them itself.
 
