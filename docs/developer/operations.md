@@ -238,7 +238,7 @@ items it pays, all or nothing, with the caller's rights: those of booking at a d
 | Parameter | |
 |---|---|
 | `account`, `date`, `documentNumber` | the payment account (marked with `payment`), the day of the payment, the number of the bank statement |
-| `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }`, all receivables or all payables of one currency; without `amount` all that is open less the discount |
+| `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }` (an item with a discount counts twice, so 20 with discounts), all receivables or all payables of one currency; without `amount` all that is open less the discount |
 | `instruction` | instead of `items`: the key of an instruction. Books the amount and the discount instructed, also when the day of the discount has passed since; the instruction goes, also if a part stays open |
 | `amount` | what the bank booked; may exceed the items if they have one account and one party, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` another amount than instructed is refused: somebody looks into it and names the `items` |
 | `key` | the reference of the bank, unique per payment account (see below) |
@@ -248,7 +248,7 @@ items it pays, all or nothing, with the caller's rights: those of booking at a d
 The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "amount", "discount", "openAmount" }] }`.
 
 - **Discount:** `true` takes the best discount of the item that still holds on `date`, in proportion if a part is settled
-  already; an amount takes that amount, whatever the terms say. It gets a line of its own and a clearing of the kind
+  already, and only if the item is settled with it (else `accounting.bad_payment`); an amount takes that amount, whatever the terms say. It gets a line of its own and a clearing of the kind
   `discount`. On each of `taxAccounts` the entry of the invoice booked, the discount lowers the VAT by
   its share, rounded to cents; the rest goes to `discountAccount`. Without `taxAccounts` no VAT is
   corrected. None of these accounts may have `openItems`, `payables` or `payment`. A line that books a
@@ -266,7 +266,7 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
 | `accounting.overcleared` | 409 | an item is to be settled by more than is open |
 | `accounting.no_discount` | 422 | `discount: true`, but no discount holds on this day |
 | `accounting.payment_key_used` | 409 | the key belongs to a payment with another amount, to a reversed one or to a draft (`params.payment`) |
-| `accounting.not_instructed` | 409 | no payment is instructed with the key |
+| `accounting.not_instructed` | 409 | no payment is instructed with the key, or another order booked or withdrew it just before |
 | `accounting.not_allowed` | 422 | the caller may not book in the room |
 | `accounting.missing_param`, `accounting.bad_date` | 400 | a parameter is missing, or the day is none |
 | `accounting.no_open_year` | 422 | no open fiscal year holds the day |
@@ -410,7 +410,7 @@ does not deduct them itself; `bookPayment` does with `discount: true`.
 |---|---|---|
 | `blockPayment` `{ "item", "reason" }` | `create` on `PaymentBlock`: `accounting:paying`, `accounting:chief` | adds the caller's block, or changes its reason |
 | `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy`, which only a module's account may give |
-| `instructPayment` `{ "item", "key", "amount"?, "discount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open less the discount. `discount` is an amount, or `true` for the best one that holds on `date` |
+| `instructPayment` `{ "item", "key", "amount"?, "discount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open less the discount. `discount` is an amount, or `true` for the best one that holds on `date`, only when it settles the item |
 | `withdrawPayment` `{ "item", "key" }` | `delete` on `PaymentInstructed`: `accounting:paying`, `accounting:chief` | takes the instruction back |
 
 The owner of a block is the account that acts in the order. A module that blocks and releases must do both with its own

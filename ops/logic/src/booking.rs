@@ -16,8 +16,9 @@ use crate::{
 
 /// The kind of a clearing that settles by a cash discount.
 pub const DISCOUNT: &str = "discount";
-/// More would run into the kernel's time limit, first when the payment is reversed.
-const MOST_ITEMS: usize = 40;
+/// More would run into the kernel's time limit, first when the payment is reversed. An item with a
+/// discount takes two.
+const MOST_CLEARINGS: usize = 40;
 
 fn bad(reason: &str, params: Value) -> String {
     error(
@@ -195,19 +196,34 @@ fn asked(sys: &dyn Host, params: &Value, given: Option<i128>) -> Result<Vec<Valu
         .as_array()
         .and_then(|a| a.first())
         .and_then(|o| o["id"].as_str().or(o.as_str()))
-        .ok_or_else(|| {
-            error(
-                "accounting.not_instructed",
-                409,
-                "no payment is instructed with this key",
-                "It was withdrawn before, or the item is settled; name the open items in `items`.",
-                json!({ "key": key }),
-            )
-        })?;
+        .ok_or_else(|| not_instructed(key))?;
+    Ok(vec![as_instructed(sys, item, key, given)?])
+}
+
+fn not_instructed(key: &str) -> String {
+    error(
+        "accounting.not_instructed",
+        409,
+        "no payment is instructed with this key",
+        "It was booked or withdrawn before, or the item is settled; name the open items in `items`.",
+        json!({ "key": key }),
+    )
+}
+
+/// The item as it is instructed now with the key `key`.
+pub(crate) fn as_instructed(
+    sys: &dyn Host,
+    item: &str,
+    key: &str,
+    given: Option<i128>,
+) -> Result<Value, String> {
     let view = sys.get(item)?;
+    let p = part(&view, PAYMENT_INSTRUCTED)
+        .filter(|p| p.get("key").and_then(Value::as_str) == Some(key))
+        .ok_or_else(|| not_instructed(key))?;
     let of = |k: &str| {
-        let m = part(&view, PAYMENT_INSTRUCTED).and_then(|p| p.get(k));
-        m.and_then(|m| parse_money(m).ok()).map_or(0, |(v, _)| v)
+        let m = p.get(k).and_then(|m| parse_money(m).ok());
+        m.map_or(0, |(v, _)| v)
     };
     let amount = of("amount");
     if given.is_some_and(|g| g != amount) {
@@ -216,9 +232,9 @@ fn asked(sys: &dyn Host, params: &Value, given: Option<i128>) -> Result<Vec<Valu
             json!({ "instructed": format_decimal(amount) }),
         ));
     }
-    Ok(vec![
+    Ok(
         json!({ "item": item, "amount": format_decimal(amount), "discount": format_decimal(of("discount")) }),
-    ])
+    )
 }
 
 /// The share of VAT in the discounts, per tax account: as much of the VAT the entry of the item booked
@@ -305,18 +321,22 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
         return Ok(before);
     }
     let number = need("documentNumber")?;
-    let asked = asked(sys, params, given)?;
-    if asked.len() > MOST_ITEMS {
-        return Err(bad(
-            "it settles too many open items at once",
-            json!({ "items": asked.len(), "most": MOST_ITEMS }),
-        ));
+    let mut asked = asked(sys, params, given)?;
+    let too_many = |n: usize| {
+        bad(
+            "it settles too many open items at once; an item with a discount counts twice",
+            json!({ "items": n, "most": MOST_CLEARINGS }),
+        )
+    };
+    if asked.len() > MOST_CLEARINGS {
+        return Err(too_many(asked.len()));
     }
 
     // what is open is read after holding every item, always in the same order
     let mut ids = BTreeSet::new();
     for i in &asked {
-        let id = param(i, "item").ok_or_else(|| missing("item"))?;
+        let id = param(i, "item").ok_or_else(|| missing("item"))?.to_string();
+        let id = id.as_str();
         if host
             .get(id)
             .ok()
@@ -324,12 +344,18 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
         {
             return Err(bad("an open item cannot be read", json!({ "item": id })));
         }
-        if !ids.insert(id) {
+        if !ids.insert(id.to_string()) {
             return Err(bad("an open item is named twice", json!({ "item": id })));
         }
     }
     let holds = ids.iter().map(|id| json!({ "op": "hold", "id": id }));
     sys.order(&Value::Array(holds.collect()))?;
+    // another order may have booked or withdrawn the instruction before this one held the item
+    if let Some(key) = param(params, "instruction") {
+        for i in &mut asked {
+            *i = as_instructed(sys, param(i, "item").unwrap_or_default(), key, given)?;
+        }
+    }
 
     let tax_accounts: BTreeSet<&str> = params["taxAccounts"]
         .as_array()
@@ -353,7 +379,7 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
                 json!({ "item": id }),
             ));
         }
-        if ids.first() == Some(&id) {
+        if ids.first().is_some_and(|f| f == id) {
             // two payments in one order never see the same number of clearings at the same item
             seed = format!("{id}:{}", end_of(sys, &view, id, "clearings")?.len());
         }
@@ -372,6 +398,12 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
             Value::Null => open - discount,
             v => amount_of(v, "amount")?,
         };
+        if i["discount"] == json!(true) && amount + discount < open {
+            return Err(bad(
+                "the terms allow the discount for all that is open, not for a part; pass the discount of a part payment as an amount",
+                json!({ "item": id, "open": format_decimal(open), "discount": format_decimal(discount) }),
+            ));
+        }
         if open % CENT == 0 && (amount % CENT != 0 || discount % CENT != 0) {
             return Err(bad(
                 "an amount is not in whole cents",
@@ -408,6 +440,13 @@ pub fn book_payment(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let settled: i128 = paid.iter().map(|p| p.paid).sum();
     let discounts: i128 = paid.iter().map(|p| p.discount).sum();
     let amount = given.unwrap_or(settled);
+    let clearings: usize = paid
+        .iter()
+        .map(|p| usize::from(p.paid > 0) + usize::from(p.discount > 0))
+        .sum();
+    if clearings > MOST_CLEARINGS {
+        return Err(too_many(clearings));
+    }
     if settled % CENT == 0 && amount % CENT != 0 {
         return Err(bad("the amount is not in whole cents", json!({})));
     }

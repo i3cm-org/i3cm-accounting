@@ -235,6 +235,13 @@ pub fn instruct(host: &dyn Host, params: &Value) -> Result<Value, String> {
         Some(v) => decimal(v)?,
         None => open - discount,
     };
+    if params["discount"] == json!(true) && amount < open - discount {
+        return Err(bad_amount(
+            &item,
+            "less than is open: the terms allow the discount for all of it; pass the discount of a part payment as an amount",
+            open,
+        ));
+    }
     let mut values = json!({ "date": date, "amount": money::money(amount, &currency), "key": key });
     if discount != 0 {
         values["discount"] = money::money(discount, &currency);

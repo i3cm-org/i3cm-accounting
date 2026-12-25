@@ -343,3 +343,26 @@ fn fractions_of_a_cent_only_where_the_item_has_them() {
         "accounting.bad_payment",
     );
 }
+
+#[test]
+fn terms_give_their_discount_only_for_all_that_is_open() {
+    let f = supplied("595.00", "open", &[]);
+    let part = |d: Value| json!({ "items": [{ "item": "oi", "amount": "100.00", "discount": d }] });
+    fails(pay(&f, part(json!(true))), "accounting.bad_payment");
+    pay(&f, part(json!("2.00"))).unwrap();
+    let whole = json!({ "items": [{ "item": "oi", "amount": "583.10", "discount": true }] });
+    pay(&f, whole).unwrap();
+    let p = json!({ "item": "oi", "key": "K1", "date": "2026-12-15", "discount": true, "amount": "100.00" });
+    fails(
+        crate::paying::instruct(&f, &p),
+        "accounting.bad_instruction",
+    );
+}
+
+#[test]
+fn an_instruction_is_read_again_once_the_item_is_held() {
+    let f = instructed(json!({ "date": "2026-12-14", "amount": eur("100.00"), "key": "K1" }));
+    let now = |key: &str| crate::booking::as_instructed(&f, "oi", key, None);
+    assert_eq!(now("K1").unwrap()["amount"], "100.00");
+    fails(now("K0"), "accounting.not_instructed");
+}
