@@ -565,3 +565,15 @@ fn who_cannot_read_the_room_books_in_the_main_room() {
     call(&f, json!({})).unwrap();
     assert_eq!(f.orders.borrow()[0][0]["room"], "room-acc");
 }
+
+#[test]
+fn clear_holds_the_line_and_the_item_before_it_writes() {
+    let f = with_item(&[], "119.00", "open");
+    clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap();
+    assert_eq!(held(&f), ["p2", "oi"]);
+    // who cannot read the item holds nothing
+    let mut f = with_item(&[], "119.00", "open");
+    f.hidden.push("oi".into());
+    clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err();
+    assert!(held(&f).is_empty());
+}

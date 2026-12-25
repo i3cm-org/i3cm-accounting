@@ -506,6 +506,9 @@ pub fn clear(host: &dyn Host, params: &Value) -> Result<Value, String> {
     part(&lview, LINE).ok_or_else(|| not_readable("credit line", line))?;
     let sys = host.ledger()?;
     let sys = sys.as_ref();
+    // hold both before reading what is left: linking first and holding then (`hold_line`) makes two
+    // orders on one line wait for each other
+    sys.order(&json!([{ "op": "hold", "id": line }, { "op": "hold", "id": item }]))?;
     let (total, open, currency, _) = open_of(sys, item)?;
     check_fit(sys, item, line)?;
     let (line_amount, used) = line_use(sys, line)?;
