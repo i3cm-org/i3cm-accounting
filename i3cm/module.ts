@@ -123,8 +123,6 @@ export const filters: Record<string, FilterDef> = {
   /* every desk, mandate and fiscal year: deleting one leaves the filter, which a hook sees with the old state */
   anyDesk: { type: "accounting:Desk", where: "name.exists()" },
   anyMandate: { type: "accounting:Mandate", where: "startDate.exists()" },
-  /* every new clearing */
-  anyClearing: { type: "accounting:Clearing", where: "amount.exists()" },
   anyYear: { type: "accounting:FiscalYear", where: "year.exists()" },
 };
 /**
@@ -177,8 +175,7 @@ export const hooks: HookDef[] = [
   { type: "accounting:Mandate", on: "unlink", end: "fiscalYears", phase: "after", op: "syncMandate" },
   { filter: "@anyMandate", on: "leave", op: "syncMandate" },
   { type: "accounting:Clearing", on: "link", end: "item", phase: "after", op: "syncItem" },
-  /* a filter hook, because it also runs at the end of an explicit transaction, before the checks */
-  { filter: "@anyClearing", on: "enter", op: "holdLine" },
+  { type: "accounting:Clearing", on: "link", end: "by", phase: "after", op: "holdLine" },
   /* the books stay whole whatever the kernel allows for frozen objects */
   { type: "accounting:JournalEntry", on: "delete", phase: "before", op: "guardDelete" },
   { type: "accounting:Clearing", on: "delete", phase: "before", op: "guardDelete" },

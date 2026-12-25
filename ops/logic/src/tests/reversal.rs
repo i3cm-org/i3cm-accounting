@@ -525,11 +525,11 @@ fn lines_and_items_are_held_before_they_are_settled() {
     let f = paid();
     hold_line(
         &f,
-        &json!({ "phase": "after", "on": "enter", "filter": "@anyClearing", "id": "c1" }),
+        &json!({ "phase": "after", "on": "link", "end": "by", "id": "c1", "other": "p2" }),
     )
     .unwrap();
     assert_eq!(held(&f), ["p2"]);
-    assert!(hold_line(&f, &json!({ "id": "c1" })).is_err());
+    assert!(hold_line(&f, &json!({ "id": "p2" })).is_err());
 }
 
 #[test]

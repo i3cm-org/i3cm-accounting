@@ -193,12 +193,15 @@ the operation:
   above, one that brings the clearings of its line above the amount of the line or
   below zero, one that brings the clearings between its open item and its line
   below zero, and one with fractions of a cent on an open item in whole cents.
-- `holdLine` runs for every new clearing at the end of the order, or of the explicit transaction, before
-  the checks (filter `@anyClearing`). It holds the credit line until the order ends, so orders that use the
-  same line end one after the other and `checkClearing` counts what the earlier one cleared. `clear` holds the
-  line and the item before it reads what is left. Orders that create clearings directly link first and hold
-  then; two of them at once on one line can block each other, and the kernel then refuses one with
-  `order.retry` (409), to be repeated.
+- `holdLine` runs after a clearing is linked to its line (end `by`) and holds the line until the order
+  ends, so orders that use the same line run one after the other and `checkClearing` counts what the
+  earlier one cleared. `clear` holds the line and the item before it reads what is left. Orders that create
+  clearings directly link first and hold then; two of them at once on one line can block each other, and the
+  kernel then refuses one with `order.retry` (409), to be repeated.
+- In an explicit transaction the line stays locked from the first clearing until the transaction ends or
+  expires. Until then other orders that use the line, or reverse its entry, can be refused with `lock.held`
+  (409). On kernel 0.13.0-alpha.1 a second order of the same transaction on the same line and item is refused
+  as well: put such clearings into one order.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,
@@ -245,7 +248,7 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
   If that credit is used up, the item stays open: the customer owes the amount.
 - The debit lines of the reversing entry make no open items.
 - Everything happens in one order, within the kernel's 10 seconds. Measured on kernel 0.13.0-alpha.1, a
-  payment that cleared up to about 50 open items can be reversed; with more, the order is refused and
+  payment that cleared up to about 40 open items can be reversed; with more, the order is refused and
   nothing changes. Take back the clearings of such a payment in several orders first (`clear` with negative
   amounts), then reverse it.
 - The open items of the reversed entry are marked `reversed`.
