@@ -292,6 +292,18 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
     for l in &credit {
         items.extend(cleared_by(sys, l)?.into_keys());
     }
+    // the credit kept when the entry of such an item was reversed before: lines again before items
+    let mut kept = BTreeSet::new();
+    for item in &items {
+        if is_marked(sys, item)?
+            && let Some((_, iview)) = entry_of_item(sys, item)?
+            && let Some(rev) = reversed_by(sys, &iview)?.filter(|r| r != entry)
+        {
+            let lines = lines_of(sys, &rev, &sys.get(&rev)?)?;
+            kept.extend(lines.into_iter().filter(|l| !l.debit).map(|l| l.id));
+        }
+    }
+    hold(sys, kept)?;
     hold(sys, items)?;
     let sys = &Cached::new(sys);
     let date = part(view, ENTRY)
@@ -319,12 +331,13 @@ pub(crate) fn settle(sys: &dyn Host, entry: &str, view: &Value) -> Result<bool, 
             continue;
         };
         let account = item_account(sys, &item)?;
+        let currency = open_of(sys, &item)?.2;
         let Some(rev) = reversed_by(sys, &iview)?.filter(|r| r != entry) else {
             continue;
         };
         // any credit line of that reversal on the account, so equal lines need no fixed order
         for (l, by) in self::pairs(sys, &rev, &sys.get(&rev)?, &ientry, &iview)? {
-            if l.debit && l.account == account {
+            if l.debit && l.account == account && l.currency == currency {
                 c.settle(sys, &room, &item, &by, &date)?;
             }
         }
@@ -488,10 +501,7 @@ pub fn reverse(host: &dyn Host, params: &Value) -> Result<Value, String> {
         .and_then(|p| p["room"].as_str());
     // who reads the entry but not its room, as the head of accounting, books in the main room
     let main = crate::rooms::module_room(host, crate::rooms::MAIN_ROOM)?;
-    let room = param(params, "room")
-        .or(own_room)
-        .or_else(|| view["room"].as_str())
-        .unwrap_or(&main);
+    let room = param(params, "room").or(own_room).unwrap_or(&main);
     let new = crate::rooms::local_name("reversing", id);
     let mut ops = vec![
         json!({ "op": "create", "ref": new, "room": room, "types": { ENTRY: {

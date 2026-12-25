@@ -193,11 +193,12 @@ the operation:
   above, one that brings the clearings of its line above the amount of the line or
   below zero, one that brings the clearings between its open item and its line
   below zero, and one with fractions of a cent on an open item in whole cents.
-- `holdLine` runs after a clearing is linked to its line (end `by`) and holds the line until the order
-  ends, so orders that use the same line run one after the other and `checkClearing` counts what the
-  earlier one cleared. `clear` holds the line and the item before it reads what is left. An order that
-  creates clearings directly links first and holds then; two of them at once on one line can block each other,
-  and the kernel then refuses one with `order.retry` (409), to be repeated. Nothing is cleared twice.
+- `holdLine` runs for every new clearing at the end of the order, or of the explicit transaction, before
+  the checks (filter `@anyClearing`). It holds the credit line until the order ends, so orders that use the
+  same line end one after the other and `checkClearing` counts what the earlier one cleared. `clear` holds the
+  line and the item before it reads what is left. Orders that create clearings directly link first and hold
+  then; two of them at once on one line can block each other, and the kernel then refuses one with
+  `order.retry` (409), to be repeated.
 - `syncItem` runs after a clearing is linked to its open item (end `item`). It sums the
   clearings of the item, reading as the module's account `ledger`, and sets `openAmount` (amount minus
   clearings) and `status`: `open` if nothing is cleared, `cleared` if nothing is left,

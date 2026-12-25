@@ -525,11 +525,11 @@ fn lines_and_items_are_held_before_they_are_settled() {
     let f = paid();
     hold_line(
         &f,
-        &json!({ "phase": "after", "on": "link", "end": "by", "id": "c1", "other": "p2" }),
+        &json!({ "phase": "after", "on": "enter", "filter": "@anyClearing", "id": "c1" }),
     )
     .unwrap();
     assert_eq!(held(&f), ["p2"]);
-    assert!(hold_line(&f, &json!({ "id": "p2" })).is_err());
+    assert!(hold_line(&f, &json!({ "id": "c1" })).is_err());
 }
 
 #[test]
@@ -576,4 +576,36 @@ fn clear_holds_the_line_and_the_item_before_it_writes() {
     f.hidden.push("oi".into());
     clear(&f, &json!({ "item": "oi", "line": "p2" })).unwrap_err();
     assert!(held(&f).is_empty());
+}
+
+#[test]
+fn the_kept_credit_is_held_and_taken_in_the_currency_of_the_item() {
+    let usd = |side: &str, entry: &str, account: &str| {
+        obj(
+            LINE,
+            json!({ "side": side, "amount": { "amount": "70.00", "currency": "USD" } }),
+            json!({ "entry": [entry], "account": [account] }),
+        )
+    };
+    let mut f = paid();
+    reversing(&mut f, "s", "inv", &INVOICE);
+    f.objects.insert("i8".into(), usd("debit", "inv", "recv"));
+    f.objects.insert("i9".into(), usd("credit", "inv", "rev"));
+    f.objects.insert("s8".into(), usd("credit", "s", "recv"));
+    f.objects.insert("s9".into(), usd("debit", "s", "rev"));
+    f.objects.get_mut("inv").unwrap()["references"]["lines"] =
+        json!(["i8", "i9", "i1", "i2", "i3"]);
+    f.objects.get_mut("s").unwrap()["references"]["lines"] = json!(["s8", "s9", "s1", "s2", "s3"]);
+    f.objects.get_mut("oi").unwrap()["parts"][0]["attributes"]["reversed"] = json!(true);
+    add_clearing(&mut f, "c2", "s1", "69.00", Some("reversal"));
+    reversing(&mut f, "t", "pay", &PAYMENT);
+    enter(&f, "t").unwrap();
+    assert_eq!(
+        made(&f),
+        [
+            clearing("oi", "p2", "-50.00"),
+            clearing("oi", "s1", "50.00")
+        ]
+    );
+    assert_eq!(held(&f), ["p2", "s1", "s8", "oi"]);
 }

@@ -75,7 +75,8 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
   reversing entry; every other clearing has none.
 
 Named filters: `@draft` (`status = 'draft'`) and `@finalized` (`status = 'finalized'`),
-both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`. Internal to the
+both on `JournalEntry`, and `@unpaid` (`status != 'cleared'`) on `OpenItem`. `@anyClearing` (`amount.exists()`) on
+`Clearing` serves the hook that holds credit lines. Internal to the
 hooks that clean up after a delete: `@anyDesk` (`name.exists()`) on `Desk`, `@anyMandate`
 (`startDate.exists()`) on `Mandate` and `@anyYear` (`year.exists()`) on `FiscalYear`; every such
 object matches, so deleting one leaves the filter and runs the hook. They are not meant for views

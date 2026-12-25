@@ -414,19 +414,19 @@ fn pair_reversed(item: &str, line: &str) -> String {
     )
 }
 
-/// Hook after a clearing is linked to its credit line: hold the line, as `ledger`, until the order
-/// ends. Nothing writes a line when it is used, so without this two orders at once would each find
-/// it unused; now the second one waits and `checkClearing` counts the first one's clearings.
+/// Hook on entering `@anyClearing`, so for every new clearing at the end of the order or of the
+/// explicit transaction, before the checks: hold its credit line, as `ledger`, until that ends.
+/// Nothing writes a line when it is used, so without this two orders at once would each find it
+/// unused; now the second one waits and `checkClearing` counts the first one's clearings.
 pub fn hold_line(host: &dyn Host, params: &Value) -> Result<Value, String> {
     hook_only(params, "holdLine")?;
     let sys = host.ledger()?;
-    for key in ["other", "id"] {
-        if let Some(id) = param(params, key)
-            && sys.get(id).ok().is_some_and(|v| part(&v, LINE).is_some())
-        {
-            sys.order(&json!([{ "op": "hold", "id": id }]))?;
-            break;
-        }
+    // a clearing without a line, or one the module cannot read, is refused by `checkClearing`
+    if let Some(id) = param(params, "id")
+        && let Ok(view) = sys.get(id)
+        && let Some(line) = first_end(&view, "by")
+    {
+        sys.order(&json!([{ "op": "hold", "id": line }]))?;
     }
     Ok(json!({}))
 }
