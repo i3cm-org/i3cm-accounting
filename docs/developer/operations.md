@@ -205,7 +205,7 @@ the operation:
 | `accounting.not_an_item` | 404 | `item` is not an open item, or cannot be read |
 | `accounting.not_readable` | 404 | the caller cannot read the credit line, or `ledger` cannot read the line of the open item, an entry or a clearing; `params.part` says which |
 | `accounting.overcleared` | 409 | the clearings exceed what the open item claims, or reverse more than was cleared, on the open item as a whole or between the open item and the line |
-| `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and what is `cleared` |
+| `accounting.line_exhausted` | 409 | the clearings of the credit line exceed its amount, or reverse more than the line cleared; `params` give the line's `amount` and as `cleared` the sum its clearings would reach |
 | `object.frozen` | 409 | a clearing is updated, or unlinked from its open item or its line (kernel error) |
 | `accounting.bad_clearing` | 422 | the clearing has no open item or no line; the line is not a journal line, is not a credit line, lies on another account, belongs to an entry that is not finalized, or is in another currency; an amount is not a valid decimal number; the amount is zero, or the item or the line has nothing left; the amount has more decimal places than an open item in whole cents; `description` says which |
 | `accounting.too_large` | 422 | the sum of the clearings is too large to compute |
