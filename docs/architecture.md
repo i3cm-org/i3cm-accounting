@@ -102,7 +102,8 @@ checks do not depend on what the caller can see and nobody else can create or ch
 
 - **`system`** (profile `accounting:keeper`) comes first: the kernel runs the placement rules and
   the module's `activate` and `upgrade` hook as this account. It is the only account that places
-  and assigns: its profile carries `place` and `remove` on entries, lines, fiscal years and desks,
+  and assigns: its profile carries `place` on every type, because an entry goes to the room of its
+  year with whatever other modules attached, and `remove` on entries, lines, fiscal years and desks,
   writes desks and fiscal years to link their rooms, creates rooms (`create` on `base:Room` in the
   room `accounting`, which covers the module rooms below it; a new room needs no `place` or `remove`
   on rooms) and assignments (`grant` on `base:Assignment`), and reads carriers in the root room to

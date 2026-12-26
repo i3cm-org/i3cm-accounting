@@ -290,7 +290,7 @@ Whoever reads open items may call it, and gets only items they read.
 
 `direction` is `receivable` (default, money coming in) or `payable`. The answer is `{ "items": [{ "item",
 "openAmount", "dueDate", "by" }], "more" }`: a document number weighs more than a bank account, and that more than the
-amount; among equals a number few entries have before a common one, then the earliest due. `limit` is 20, at most 100. With `more` there are others, or
+amount; among equals a number few entries have before a common one, then the earliest due. `limit` is a whole number from 1, by default 20, at most 100. With `more` there are others, or
 too many to look at. An amount many owe, such as a yearly fee, says little on its own. At most 60 texts are looked up as
 document numbers, 300 entries and lines read for them, the latest 200 items of a debtor taken, and 300 items read, the
 likeliest first.
@@ -344,7 +344,8 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
 - The debit lines of the reversing entry make no open items.
 - Everything happens in one order, within the kernel's 10 seconds. Measured on kernel 0.13.0-beta.1, a
   payment that cleared 30 open items is reversed in 4 to 8 seconds; with 40 the order is sometimes refused
-  (`module.timeout`). Then nothing changes, and it can be sent again. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
+  (`module.timeout`). Then nothing changes; send it again when the server is less busy. This concerns payments of
+  31 to 40 items booked before 0.13.0. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
   lower (measured: 20 items passed, 30 did not). Take back the clearings of such a payment in several orders first (`clear` with negative
   amounts), then reverse it.
 - The open items of the reversed entry are marked `reversed`.
