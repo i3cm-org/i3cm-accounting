@@ -36,8 +36,7 @@ the tests, the WebAssembly build and the type check against the kernel on every 
 shared workflows of i3cm-org.
 
 `ops/wit/module.wit` is a copy of the kernel's interface file at the kernel version named in its
-first line (`i3cm:module@0.13.0`, kernel 0.13.0-beta.1). The module asks `may` only for `write`, whose
-meaning did not change. The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
+first line (`i3cm:module@0.13.0`, kernel 0.13.0-beta.1). The CI's lint step (`.github/check-wit.sh`) fails unless the workflow's
 `kernel-ref` is `v<minKernel>` or a pre-release of it, the kernel checkout is at that tag, the copy's header comment names
 that tag, and the copy from its `package` line on equals `wit/module.wit` of the kernel at that tag.
 When `minKernel` rises, update the copy, its header comment and `kernel-ref` together.

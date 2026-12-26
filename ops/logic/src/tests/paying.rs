@@ -130,7 +130,7 @@ fn each_account_has_a_block_of_its_own() {
     attach(&mut f, PAYMENT_RELEASED, json!({ "date": "2026-12-20" }));
     block(&f, &json!({ "item": "oi", "reason": "x" })).unwrap();
     assert_eq!(
-        written(&f)[1],
+        written(&f)[0],
         json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
     );
 }
@@ -163,9 +163,10 @@ fn a_block_is_taken_off_by_its_owner_or_with_a_reason_by_the_head() {
     );
     assert_eq!(
         ops[1]["values"],
-        json!({ "date": "2026-12-25", "reason": "settled by phone" })
+        json!({ "date": "2026-12-25", "reason": "settled by phone", "releasedBy": "caller" })
     );
-    assert_eq!(ops[2]["to"], "caller");
+    // no link: it would keep the account from ever being deleted
+    assert_eq!(ops.len(), 2);
 }
 
 #[test]
@@ -409,14 +410,11 @@ fn a_release_replaces_an_earlier_one_and_only_a_module_names_somebody() {
     release(&f, &json!({ "item": "oi", "releasedBy": "ann" })).unwrap();
     let ops = written(&f);
     assert_eq!(
-        (&ops[1]["op"], &ops[2]),
-        (
-            &json!("unlink"),
-            &json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
-        )
+        ops[1],
+        json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
     );
     assert_eq!(
-        (&ops[3]["op"], &ops[4]["to"]),
+        (&ops[2]["op"], &ops[2]["values"]["releasedBy"]),
         (&json!("attach"), &json!("ann"))
     );
 }

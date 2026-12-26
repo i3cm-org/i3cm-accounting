@@ -48,9 +48,9 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
   prevent.
 - If the account `ledger` cannot read the entry `seal` is to freeze, the order is refused with
   `accounting.not_sealable` (409). Entries lie in the rooms of the module, where it reads them.
-- Freezing needs `freeze` on each explicit type of the entry. The account `ledger` has it on
-  entries and lines; if another module attaches a type of its own to an entry, finalizing the entry
-  fails unless that account may freeze that type as well.
+- Freezing needs `freeze` on a type the object was created with. The account `ledger` has it on
+  entries and lines, so a type another module attaches to an entry later does not stand in the way
+  of finalizing it.
 
 | Error | Status | When |
 |---|---|---|
@@ -73,6 +73,10 @@ for every identity, administrators included, and reads as the module's account `
 | `Account` | only without journal lines; set `active` to false instead |
 | `FiscalYear` | only without entries, drafts included |
 | `Debtor`, `Creditor` | only as long as no finalized entry names it; so neither is the person or company it belongs to |
+
+Beyond that the kernel refuses to delete whatever a live object still refers to (`object.referenced`, 409): the debtor,
+supplier or accounts of a draft, the clerk of a desk, the advisor of a mandate, the account a draft names in `issuedBy`,
+and what other modules point at. Unlink the reference or delete the object that holds it first.
 
 A tax rate is not deleted from its first day on (see [Tax rates](#tax-rates)).
 

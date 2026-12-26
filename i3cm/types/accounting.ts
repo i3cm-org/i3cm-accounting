@@ -247,7 +247,8 @@ export class PaymentReleased {
   @indexed date!: LocalDate;
   /** Why, if somebody else's block was taken off. */
   reason?: string;
-  by?: Ref<Carrier, "releasedPayments">;
+  /** The account that did, by its ID: a link would keep the account from ever being deleted. */
+  releasedBy?: string;
 }
 
 /**
@@ -297,7 +298,7 @@ export class TaxRate {
   category!: Enum<"S" | "Z" | "E" | "G" | "O">;
   @indexed validFrom!: LocalDate;
   /** The wrong row this one takes the place of; that one no longer counts. */
-  replaces?: Ref<TaxRate, "replacedBy", "0..1">;
+  @noClone replaces?: Ref<TaxRate, "replacedBy", "0..1">;
   /** Why the other row was wrong. */
   correction?: string;
 }

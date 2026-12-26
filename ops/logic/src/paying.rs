@@ -106,16 +106,10 @@ fn text<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
     param(params, key).filter(|s| !s.trim().is_empty())
 }
 
-/// Take an earlier release off, its link first: detaching a type leaves its links, and the kernel
-/// refuses an end that has lost its type.
-fn not_released(item: &str, view: &Value) -> Vec<Value> {
-    if part(view, PAYMENT_RELEASED).is_none() {
-        return vec![];
-    }
-    vec![
-        json!({ "op": "unlink", "id": item, "end": "by" }),
-        json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }),
-    ]
+/// Take an earlier release off.
+fn not_released(item: &str, view: &Value) -> Option<Value> {
+    part(view, PAYMENT_RELEASED)?;
+    Some(json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }))
 }
 
 /// Operation `blockPayment` (`{item, reason}`): the payable is not paid until the caller takes the block
@@ -143,7 +137,7 @@ pub fn block(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut blocks = blocks_of(&view);
     blocks.retain(|b| b["by"] != me.as_str());
     blocks.push(json!({ "by": me, "reason": reason, "since": host.today()? }));
-    let mut ops = not_released(&item, &view);
+    let mut ops = Vec::from_iter(not_released(&item, &view));
     ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_BLOCK, "values": { "blocks": blocks } }));
     sys.order(&Value::Array(ops))?;
     Ok(json!({ "item": item, "blocks": blocks.len() }))
@@ -195,7 +189,7 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
         Some(w) => w,
         None => &me,
     };
-    let mut values = json!({ "date": host.today()? });
+    let mut values = json!({ "date": host.today()?, "releasedBy": who });
     if let Some(r) = reason {
         values["reason"] = json!(r);
     }
@@ -203,7 +197,6 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
     // an earlier release stays if the block was attached directly
     ops.extend(not_released(&item, &view));
     ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_RELEASED, "values": values }));
-    ops.push(json!({ "op": "link", "reference": "accounting:PaymentReleased.by", "from": item, "to": who }));
     sys.order(&Value::Array(ops))?;
     Ok(json!({ "item": item, "blocks": 0 }))
 }

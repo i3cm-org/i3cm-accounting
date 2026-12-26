@@ -250,6 +250,10 @@ its debtor. No data changes.
 - The copy of an entry (`clone` in an order) is a draft: it is not booked, no invoice and reverses nothing. Clearings, open
   items, desks and fiscal years cannot be copied (`object.no_clone`). The copy of a person or company is neither debtor nor
   creditor.
+- `PaymentReleased` names the account in the attribute `releasedBy`, no longer by the reference `by`, which would keep the
+  account from ever being deleted. Releases made before this version no longer show who made them.
+- Kernel 0.13.0-beta.1 refuses to delete what a live object refers to, such as the debtor of a draft or the clerk of a desk
+  ([What is never deleted](docs/developer/operations.md#what-is-never-deleted)).
 - Upgrade the kernel first, then the module: kernels before 0.13.0-beta.1 do not take this version.
 
 **Changes in 0.12.0.** No data changes.

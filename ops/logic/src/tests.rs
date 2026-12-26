@@ -230,14 +230,11 @@ impl FakeLedger<'_> {
                 .any(|t| op["type"] == *t),
             "update" => self.carries(id, &[OPEN_ITEM]),
             "link" => op["reference"].as_str().is_some_and(|r| {
-                ["OpenItem.", "Clearing.", "PaymentReleased."]
-                    .iter()
-                    .any(|t| {
-                        r.strip_prefix("accounting:")
-                            .is_some_and(|r| r.starts_with(t))
-                    })
+                ["OpenItem.", "Clearing."].iter().any(|t| {
+                    r.strip_prefix("accounting:")
+                        .is_some_and(|r| r.starts_with(t))
+                })
             }),
-            "unlink" => op["end"] == "by" && self.carries(id, &[PAYMENT_RELEASED]),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
             "hold" => self.carries(id, &[LINE, OPEN_ITEM]),
             _ => false,

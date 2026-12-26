@@ -21,7 +21,7 @@ fiscal year (see [../architecture.md](../architecture.md#rooms)).
 | `accounting:OpenItem` | `dueDate` (LocalDate, indexed), `amount` (Money), `openAmount` (Money), `status` (`open`, `partial`, `cleared`; indexed), `direction?` (`receivable`, `payable`; indexed), `reversed?` (boolean, indexed), `discounts?` (list of `until`, `amount`) | `line` → `JournalLine` (`openItem`, 0..1), `debtor?` → `Debtor` (`openItems`), `creditor?` → `Creditor` (`payables`) |
 | `accounting:Clearing` | `amount` (Money), `date?` (LocalDate, indexed), `kind?` (`reversal`, `discount`; indexed) | `item` → `OpenItem` (`clearings`), `by` → `JournalLine` (`clearings`) |
 | `accounting:PaymentBlock` (part of an `OpenItem`) | `blocks` (list of `by`, an account, `reason`, `since`) | — |
-| `accounting:PaymentReleased` (part of an `OpenItem`) | `date` (LocalDate, indexed), `reason?` (string) | `by?` → `base:Carrier` (`releasedPayments`) |
+| `accounting:PaymentReleased` (part of an `OpenItem`) | `date` (LocalDate, indexed), `reason?` (string), `releasedBy?` (string, the ID of an account) | – |
 | `accounting:PaymentInstructed` (part of an `OpenItem`) | `date` (LocalDate, indexed), `amount` (Money), `discount?` (Money), `key` (string, unique, indexed) | — |
 | `accounting:PaymentWithdrawn` (part of an `OpenItem`) | `withdrawals` (list of `key`, `amount`, `discount?`, `by`, an account, `reason`, `date`) | — |
 | `accounting:TaxRate` | `taxClass` (`standard`, `reduced`, `none`; indexed), `reason?` (`exempt`, `outside`; indexed), `rate` (Decimal<5,2>, percent), `category` (`S`, `Z`, `E`, `G`, `O`), `validFrom` (LocalDate, indexed), `correction?` (string) | `replaces?` → `TaxRate` (`replacedBy`, 0..1) |
