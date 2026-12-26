@@ -295,7 +295,7 @@ Wrong parameters are refused with `accounting.bad_search` (400).
 
 ## Copying
 
-An order can copy an entry with its lines (`clone`, from kernel 0.13.0-beta.1). The copy is a draft whatever its source
+An order can copy an entry with its lines (`clone`). The copy is a draft whatever its source
 is: `status` is `draft`, `invoiceState`, `issuedBy` and `paymentKey` are empty, and it reverses nothing. For another
 invoice set `invoiceState` to `pending` again. Number, dates and receipt are those of the source; change them before
 finalizing. The copy of an entry of a closed year gets today as `documentDate` and `postingDate` and the fiscal year open
@@ -304,8 +304,9 @@ today (`accounting.no_open_year` if there is none).
 The copy links to its source (`clonedFrom`), so the kernel refuses to delete a draft while a copy of it lives
 (`object.referenced`); unlink that end of the copy first.
 
-A clearing cannot be copied (`accounting.not_clonable`, 409); use `clear`. Desks and fiscal years cannot be copied either,
-because each has a room of its own; the kernel refuses it.
+Clearings, open items, desks and fiscal years cannot be copied; the kernel refuses it (`object.no_clone`, 409). For a
+further clearing use `clear`. The copy of a person or company is neither debtor nor creditor, because a number belongs to
+one of them only, and the copy of an account does not take over up to which day its payments are booked.
 
 ## Reversing
 

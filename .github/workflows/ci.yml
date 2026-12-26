@@ -21,7 +21,7 @@ jobs:
       rust-toolchain: stable
       lint-command: sh .github/check-wit.sh   # ops/wit is the WIT of kernel-ref, which is v<minKernel>
       typecat: true
-      kernel-ref: v0.13.0-alpha.3
+      kernel-ref: v0.13.0-beta.1
 
   release:
     needs: ci

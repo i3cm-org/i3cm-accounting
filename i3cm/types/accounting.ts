@@ -1,4 +1,4 @@
-import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted, Struct } from "@i3cm/lib";
+import { ns, defaultView, partOf, autoFreeze, indexed, searchable, unique, hasContent, requires, iconWeight, noClone, notClonable, Ref, Enum, LocalDate, Money, Int, Decimal, Formatted, Struct } from "@i3cm/lib";
 import { Carrier, Company, ModuleConfig, Person, Room } from "@i3cm/base";
 
 /** A ledger account of the chart of accounts. */
@@ -27,7 +27,7 @@ export class Account {
  * its own, created by the module: finalized entries of the year lie there too, and the advisors of
  * the year's mandates read them there.
  */
-@ns("accounting") @defaultView({ icon: "fiscal-year.svg", views: ["accounting:journal"] }) @iconWeight(50)
+@ns("accounting") @notClonable @defaultView({ icon: "fiscal-year.svg", views: ["accounting:journal"] }) @iconWeight(50)
 export class FiscalYear {
   @unique @indexed year!: Int;
   startDate!: LocalDate;
@@ -44,7 +44,7 @@ export class FiscalYear {
  * Only the head of accounting creates, changes and deletes desks. Deleting a desk ends the clerk's
  * assignment; the room stays with its entries.
  */
-@ns("accounting") @defaultView({ icon: "desk.svg", views: ["accounting:desks"] }) @iconWeight(50)
+@ns("accounting") @notClonable @defaultView({ icon: "desk.svg", views: ["accounting:desks"] }) @iconWeight(50)
 export class Desk {
   @indexed @searchable name!: string;
   /** Who books at this desk: a person, or the account of a module that books. */
@@ -125,7 +125,7 @@ export class Mandate {
  * Billing data of a person or a company that receives invoices: a part of that object itself, so the
  * debtor is the person or the company.
  */
-@ns("accounting") @requires(Person, Company) @iconWeight(10)
+@ns("accounting") @noClone @requires(Person, Company) @iconWeight(10)
 export class Debtor {
   /** The debtor's number at the issuer, e.g. a customer or member number. */
   @indexed number?: string;
@@ -177,7 +177,7 @@ export class Issuer extends ModuleConfig {
  * A supplier in our books: a part of the person or company itself, as with `Debtor`. One object can be
  * both.
  */
-@ns("accounting") @requires(Person, Company) @iconWeight(10)
+@ns("accounting") @noClone @requires(Person, Company) @iconWeight(10)
 export class Creditor {
   /** The number of the supplier in our books. */
   @indexed number?: string;
@@ -199,7 +199,7 @@ export class Creditor {
  * for a credit line on an account with `payables`. Created when its entry is finalized; only the
  * module changes it, from its clearings.
  */
-@ns("accounting") @defaultView({ icon: "open-item.svg", views: ["accounting:openItems", "accounting:payables"] }) @iconWeight(50)
+@ns("accounting") @notClonable @defaultView({ icon: "open-item.svg", views: ["accounting:openItems", "accounting:payables"] }) @iconWeight(50)
 export class OpenItem {
   @indexed dueDate!: LocalDate;
   amount!: Money;
@@ -222,7 +222,7 @@ export class OpenItem {
  * A clearing is frozen when it is created and never changes; a negative amount reverses an earlier
  * one.
  */
-@ns("accounting") @autoFreeze @defaultView({ icon: "clearing.svg" }) @iconWeight(50)
+@ns("accounting") @notClonable @autoFreeze @defaultView({ icon: "clearing.svg" }) @iconWeight(50)
 export class Clearing {
   amount!: Money;
   @indexed date?: LocalDate;
@@ -277,7 +277,7 @@ export class PaymentWithdrawn {
  * Up to which day the payments of an account are booked. A part of the account itself; only for
  * accounts with `payment`.
  */
-@ns("accounting") @requires(Account) @iconWeight(10)
+@ns("accounting") @noClone @requires(Account) @iconWeight(10)
 export class PaymentsBooked {
   @indexed through!: LocalDate;
 }

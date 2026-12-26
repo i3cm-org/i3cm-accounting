@@ -77,11 +77,3 @@ fn the_copy_of_an_entry_of_a_closed_year_goes_to_the_open_one() {
     f.objects.get_mut("e").unwrap()["references"]["clonedFrom"] = json!([]);
     assert!(guard_year(&f, &leave).is_err());
 }
-
-#[test]
-fn a_clearing_is_not_copied() {
-    let view = json!({ "references": { "clonedFrom": ["c"] } });
-    let e = crate::copying::no_copy("c2", &view).unwrap_err();
-    assert_eq!(error_id(&e), "accounting.not_clonable");
-    crate::copying::no_copy("c2", &json!({ "references": {} })).unwrap();
-}

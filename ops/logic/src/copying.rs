@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{ENTRY, Host, closed_years, error, first_end, is_finalized, param, part};
+use crate::{ENTRY, Host, closed_years, first_end, is_finalized, param, part};
 
 /// Hook `after` on `create` of entries: the copy of an entry is a draft of its own. It is not
 /// booked, waits for no invoice number, names nobody who issued it and reverses nothing, whatever its
@@ -49,18 +49,4 @@ pub fn draft_copy(host: &dyn Host, params: &Value) -> Result<Value, String> {
 /// Is the entry a draft made as a copy? It took its fiscal year over without a hook.
 pub(crate) fn is_draft_copy(view: &Value) -> bool {
     first_end(view, "clonedFrom").is_some() && part(view, ENTRY).is_some_and(|e| !is_finalized(e))
-}
-
-/// Refuse the copy of a clearing: no hook of its links has run, so the open item would not follow.
-pub(crate) fn no_copy(id: &str, view: &Value) -> Result<(), String> {
-    if first_end(view, "clonedFrom").is_none() {
-        return Ok(());
-    }
-    Err(error(
-        "accounting.not_clonable",
-        409,
-        "a clearing cannot be copied",
-        "Use the operation `clear` for a further clearing.",
-        json!({ "id": id }),
-    ))
 }

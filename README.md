@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.3) or later and only the module `base`. It uses assignments as
+The module requires kernel 0.13.0 (from its pre-release 0.13.0-beta.1) or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
@@ -240,18 +240,17 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
-**Changes in 0.13.0.** No data changes.
+**Changes in 0.13.0.** No data changes. Needs kernel 0.13.0-beta.1 or later.
 
 - `withdrawPayment` asks a person for a `reason`, which stays at the open item (new type `PaymentWithdrawn`).
   Accounts of modules withdraw as before. `accounting:chief` loses the right `delete` on `PaymentInstructed`: the head
   of accounting withdraws through the operation, no longer by detaching the type.
 - `suggestItems` finds the open items a payment may be meant for, by document number, bank account and amount. `Debtor` and
   `Creditor` can carry an `iban` for it.
-
-**Changes in 0.12.1.** No data changes.
-
-- The copy of an entry (`clone` in an order, from kernel 0.13.0-beta.1) is a draft: it is not booked, no invoice
-  and reverses nothing. Clearings cannot be copied (`accounting.not_clonable`).
+- The copy of an entry (`clone` in an order) is a draft: it is not booked, no invoice and reverses nothing. Clearings, open
+  items, desks and fiscal years cannot be copied (`object.no_clone`). The copy of a person or company is neither debtor nor
+  creditor.
+- Upgrade the kernel first, then the module: kernels before 0.13.0-beta.1 do not take this version.
 
 **Changes in 0.12.0.** No data changes.
 
