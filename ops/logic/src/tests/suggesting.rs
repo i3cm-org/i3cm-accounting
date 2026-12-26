@@ -101,12 +101,35 @@ fn a_search_names_something_to_look_for() {
         json!({ "amount": "119.00" }),
         json!({ "amount": eur("-1") }),
         json!({ "text": "x1", "direction": "both" }),
+        json!({ "text": "x1", "direction": 7 }),
+        json!({ "text": "x1", "limit": "ten" }),
+        json!({ "text": "x1", "limit": 0 }),
+        json!({ "text": 12345, "amount": eur("1") }),
+        json!({ "iban": 1, "text": "x1" }),
     ] {
         assert_eq!(
             error_id(&suggest(&f, &q).unwrap_err()),
             "accounting.bad_search"
         );
     }
+}
+
+#[test]
+fn a_rare_number_comes_before_a_common_one() {
+    let mut f = two();
+    // `other` is due earlier, but two entries have its number
+    for (entry, line) in [("e1", "l1"), ("e2", "l2")] {
+        let mut e = f.objects["inv"].clone();
+        e["parts"][0]["attributes"]["documentNumber"] = json!("2026-11");
+        e["references"]["lines"] = json!([line]);
+        f.objects.insert(entry.into(), e);
+        let mut l = f.objects["i1"].clone();
+        l["references"]["openItem"] = json!(["other"]);
+        f.objects.insert(line.into(), l);
+    }
+    let items = found(&f, json!({ "text": "2026-11, RE 2026-17" }));
+    let ids: Vec<_> = items.iter().map(|(i, _)| i.as_str()).collect();
+    assert_eq!(ids, ["oi", "other"]);
 }
 
 /// More entries with the number than may be read, none of them with an open item.

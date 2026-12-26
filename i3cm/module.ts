@@ -94,7 +94,9 @@ export const profiles: ProfileDef[] = [
     { sign: "+", art: ["freeze"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:Clearing"], room: "accounting" },
     { sign: "+", art: ["read", "create"], types: ["base:Room"], room: "accounting" },
     { sign: "+", art: ["read", "grant"], types: ["base:Assignment"], room: "accounting" },
-    { sign: "+", art: ["place", "remove"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:FiscalYear", "accounting:Desk"], room: "accounting" },
+    { sign: "+", art: ["remove"], types: ["accounting:JournalEntry", "accounting:JournalLine", "accounting:FiscalYear", "accounting:Desk"], room: "accounting" },
+    /* of all types: a finalized entry goes to the room of its year with whatever other modules attached, such as a task */
+    { sign: "+", art: ["place"], types: ["*"], room: "accounting" },
     /* a holder's assignments are found through its end `assignments` */
     { sign: "+", art: ["read"], types: ["base:Carrier"], room: "root" } ] },
   /**

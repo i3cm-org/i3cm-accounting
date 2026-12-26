@@ -50,7 +50,7 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
   `accounting.not_sealable` (409). Entries lie in the rooms of the module, where it reads them.
 - Freezing needs `freeze` on a type the object was created with. The account `ledger` has it on
   entries and lines, so a type another module attaches to an entry later does not stand in the way
-  of finalizing it.
+  of finalizing it, unless that type forbids freezing, as an open task does (`object.no_freeze`).
 
 | Error | Status | When |
 |---|---|---|
@@ -242,7 +242,7 @@ items it pays, all or nothing, with the caller's rights: those of booking at a d
 | Parameter | |
 |---|---|
 | `account`, `date`, `documentNumber` | the payment account (marked with `payment`), the day of the payment, the number of the bank statement |
-| `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }` (an item with a discount counts twice, so 20 with discounts), all receivables or all payables of one currency; without `amount` all that is open less the discount |
+| `items` | 1 to 30 of `{ "item", "amount"?, "discount"? }` (an item with a discount counts twice, so 15 with discounts), all receivables or all payables of one currency; without `amount` all that is open less the discount |
 | `instruction` | instead of `items`: the key of an instruction. Books the amount and the discount instructed, also when the day of the discount has passed since; the instruction goes, also if a part stays open |
 | `amount` | what the bank booked; may exceed the items if they have one account and one party, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` another amount than instructed is refused: somebody looks into it and names the `items` |
 | `key` | the reference of the bank, unique per payment account (see below) |
@@ -290,7 +290,7 @@ Whoever reads open items may call it, and gets only items they read.
 
 `direction` is `receivable` (default, money coming in) or `payable`. The answer is `{ "items": [{ "item",
 "openAmount", "dueDate", "by" }], "more" }`: a document number weighs more than a bank account, and that more than the
-amount; the earliest due first among equals. `limit` is 20, at most 100. With `more` there are others, or
+amount; among equals a number few entries have before a common one, then the earliest due. `limit` is 20, at most 100. With `more` there are others, or
 too many to look at. An amount many owe, such as a yearly fee, says little on its own. At most 60 texts are looked up as
 document numbers, 300 entries and lines read for them, the latest 200 items of a debtor taken, and 300 items read, the
 likeliest first.
@@ -342,9 +342,9 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
   If the entry of such an item was itself reversed before, the credit kept there settles it.
   If that credit is used up, the item stays open: the customer owes the amount.
 - The debit lines of the reversing entry make no open items.
-- Everything happens in one order, within the kernel's 10 seconds. Measured on kernels 0.13.0-alpha.1 and alpha.3, a
-  payment that cleared up to about 40 open items can be reversed; with more, the order is refused and
-  nothing changes. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
+- Everything happens in one order, within the kernel's 10 seconds. Measured on kernel 0.13.0-beta.1, a
+  payment that cleared 30 open items is reversed in 4 to 8 seconds; with 40 the order is sometimes refused
+  (`module.timeout`). Then nothing changes, and it can be sent again. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
   lower (measured: 20 items passed, 30 did not). Take back the clearings of such a payment in several orders first (`clear` with negative
   amounts), then reverse it.
 - The open items of the reversed entry are marked `reversed`.

@@ -254,6 +254,10 @@ its debtor. No data changes.
   account from ever being deleted. Releases made before this version no longer show who made them.
 - Kernel 0.13.0-beta.1 refuses to delete what a live object refers to, such as the debtor of a draft or the clerk of a desk
   ([What is never deleted](docs/developer/operations.md#what-is-never-deleted)).
+- `bookPayment` takes at most 30 open items, 15 with a discount (before: 40 and 20), as reversing a payment of 40 sometimes
+  took longer than the kernel allows.
+- **Fixed:** an entry carrying a type of another module, such as a task that is done, could not be finalized
+  (`placement.denied`).
 - Upgrade the kernel first, then the module: kernels before 0.13.0-beta.1 do not take this version.
 
 **Changes in 0.12.0.** No data changes.

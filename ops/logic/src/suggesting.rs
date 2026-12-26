@@ -76,8 +76,8 @@ fn ibans(iban: &str) -> Vec<String> {
 }
 
 /// The open items of the entries whose document number stands in the text, and whether all were looked at.
-/// Read as `ledger`: a module's account reads the open items, but only its own entries.
-fn by_number(sys: &dyn Host, text: &str) -> Result<(Vec<String>, bool), String> {
+/// Each with how many entries have its number. Read as `ledger`: a module's account reads the open items, but only its own entries.
+fn by_number(sys: &dyn Host, text: &str) -> Result<(Vec<(String, usize)>, bool), String> {
     let numbers = numbers(text);
     let mut all = numbers.len() <= MOST_NUMBERS;
     let mut hits = vec![];
@@ -91,6 +91,7 @@ fn by_number(sys: &dyn Host, text: &str) -> Result<(Vec<String>, bool), String> 
     hits.sort_by_key(Vec::len);
     let (mut items, mut seen, mut read) = (vec![], BTreeSet::new(), 0);
     for entries in hits {
+        let common = entries.len();
         for entry in entries {
             if !seen.insert(entry.clone()) {
                 continue;
@@ -104,7 +105,7 @@ fn by_number(sys: &dyn Host, text: &str) -> Result<(Vec<String>, bool), String> 
                     return Ok((items, false));
                 }
                 read += 1;
-                items.extend(first_end(&sys.get(&line)?, "openItem"));
+                items.extend(first_end(&sys.get(&line)?, "openItem").map(|i| (i, common)));
             }
         }
     }
@@ -123,10 +124,16 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
             json!({}),
         )
     };
-    let payable = match param(params, "direction") {
-        None | Some("receivable") => false,
-        Some("payable") => true,
-        Some(_) => return Err(bad("`direction` is `receivable` or `payable`")),
+    for key in ["text", "iban"] {
+        if !params[key].is_null() && !params[key].is_string() {
+            return Err(bad(&format!("`{key}` is not a text")));
+        }
+    }
+    let payable = match &params["direction"] {
+        Value::Null => false,
+        Value::String(d) if d == "receivable" => false,
+        Value::String(d) if d == "payable" => true,
+        _ => return Err(bad("`direction` is `receivable` or `payable`")),
     };
     let amount = match params.get("amount").filter(|v| !v.is_null()) {
         None => None,
@@ -140,7 +147,13 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if amount.is_none() && text.is_none() && iban.is_none() {
         return Err(bad("it names nothing to look for"));
     }
-    let limit = params["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
+    let limit = match &params["limit"] {
+        Value::Null => 20,
+        l => match l.as_u64() {
+            Some(l) if l > 0 => l.min(100) as usize,
+            _ => return Err(bad("`limit` is not a positive whole number")),
+        },
+    };
 
     // nothing is looked up for who reads no open item
     if ids_of(&host.query(OPEN_ITEM, &json!({ "limit": 1 }))?).is_empty() {
@@ -148,6 +161,8 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
 
     let mut found: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    // how many entries share the number an item was found by
+    let mut common: BTreeMap<String, usize> = BTreeMap::new();
     let mut more = false;
     let mut add = |items: Vec<String>, why: &'static str| {
         for item in items {
@@ -160,7 +175,14 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
     if let Some(text) = text {
         let (items, all) = by_number(host.ledger()?.as_ref(), text)?;
         more |= !all;
-        add(items, "documentNumber");
+        // the rarest number comes first and counts
+        for (item, n) in &items {
+            common.entry(item.clone()).or_insert(*n);
+        }
+        add(
+            items.into_iter().map(|(i, _)| i).collect(),
+            "documentNumber",
+        );
     }
     if let Some(iban) = iban {
         let (t, end) = if payable {
@@ -197,7 +219,7 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
     }
 
     // the likeliest are read first, in case not all can be
-    let mut ranked: Vec<(u8, String, Vec<&str>)> = found
+    let mut ranked: Vec<(u8, usize, String, Vec<&str>)> = found
         .into_iter()
         .map(|(item, by)| {
             let weight = |b: &&str| match *b {
@@ -205,13 +227,14 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
                 "iban" => 2,
                 _ => 1,
             };
-            (by.iter().map(weight).sum(), item, by)
+            let common = common.get(&item).copied().unwrap_or(0);
+            (by.iter().map(weight).sum(), common, item, by)
         })
         .collect();
-    ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
+    ranked.sort_by_key(|r| (std::cmp::Reverse(r.0), r.1));
     more |= ranked.len() > MOST_READ;
     let mut out = vec![];
-    for (score, item, by) in ranked.into_iter().take(MOST_READ) {
+    for (score, common, item, by) in ranked.into_iter().take(MOST_READ) {
         let Ok(view) = host.get(&item) else {
             continue;
         };
@@ -223,12 +246,12 @@ pub fn suggest(host: &dyn Host, params: &Value) -> Result<Value, String> {
         }
         let due = i.get("dueDate").and_then(Value::as_str).unwrap_or_default();
         out.push((
-            std::cmp::Reverse(score),
+            (std::cmp::Reverse(score), common),
             due.to_string(),
             json!({ "item": item, "openAmount": i.get("openAmount"), "dueDate": i.get("dueDate"), "by": by }),
         ));
     }
-    // the oldest first among equals, as a payment without a purpose settles the oldest debt
+    // a rare number before a common one, then the oldest first, as a payment without a purpose settles the oldest debt
     out.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     more |= out.len() > limit;
     out.truncate(limit);
