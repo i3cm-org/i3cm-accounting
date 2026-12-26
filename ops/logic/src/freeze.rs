@@ -81,11 +81,39 @@ const SECTION: usize = 100;
 /// The steps of the lifecycle hook, in this order.
 const STEPS: [&str; 5] = ["entries", "clearings", "years", "advisors", "issuers"];
 
-/// Freeze the next objects that match, and say how many: fewer than `SECTION` are the last ones.
-fn freeze_some(host: &dyn Host, t: &str, filter: &str) -> Result<usize, String> {
+/// Since this version whatever is finalized or cleared is frozen in the same order, and the upgrade to it
+/// froze what was there before.
+const FROZEN_SINCE: [u64; 3] = [0, 5, 1];
+
+/// Does an upgrade from this version find nothing to freeze? Looking for it reads every entry.
+fn nothing_unfrozen(from: Option<&str>) -> bool {
+    let numbers = from
+        .unwrap_or_default()
+        .split(['-', '+'])
+        .next()
+        .unwrap_or_default()
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<Vec<u64>, _>>();
+    numbers.is_ok_and(|v| v.len() == 3 && v.as_slice() >= FROZEN_SINCE.as_slice())
+}
+
+/// Freeze the next objects that match, and say how many: fewer than `SECTION` are the last ones. `last` is
+/// the first one of the section before: found again, it did not become frozen, and the hook would not end.
+fn freeze_some(host: &dyn Host, t: &str, filter: &str, last: &mut Value) -> Result<usize, String> {
     let page = host.query(t, &json!({ "where": filter, "limit": SECTION }))?;
     let ids = crate::rooms::ids_of(&page);
-    if !ids.is_empty() {
+    if let Some(id) = ids.first() {
+        if last == id.as_str() {
+            return Err(error(
+                "accounting.not_frozen",
+                409,
+                "an object was frozen in the upgrade and is not frozen",
+                "Look for a hook of another module that keeps it from being frozen.",
+                json!({ "id": id }),
+            ));
+        }
+        *last = json!(id);
         let ops = ids.iter().map(|id| json!({ "op": "freeze", "id": id }));
         host.order(&Value::Array(ops.collect()))?;
     }
@@ -99,6 +127,9 @@ fn freeze_some(host: &dyn Host, t: &str, filter: &str) -> Result<usize, String> 
 /// configuration: a tenant has at most one. Data from before that rule may hold several; it deletes
 /// none and names them under `issuers` (empty when there is at most one), so the head of accounting
 /// keeps one by hand. A second run finds nothing and writes nothing.
+///
+/// Coming from 0.5.1 or later it does not look for anything to freeze: there is none, and to find that out
+/// takes a search through all entries.
 ///
 /// It works in sections, each an order of its own with the kernel's full time limit: every step of an
 /// upgrade is one, and each `SECTION` objects frozen. An activation stays in one order as long as
@@ -118,16 +149,23 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
         _ => json!({ "step": STEPS[0], "frozenEntries": 0, "frozenClearings": 0,
             "yearRooms": 0, "assigned": 0, "ended": 0 }),
     };
-    let first = STEPS.iter().position(|s| done["step"] == *s).unwrap_or(0);
+    let mut first = STEPS.iter().position(|s| done["step"] == *s).unwrap_or(0);
+    if on == "upgrade" && nothing_unfrozen(param(params, "from")) {
+        first = first.max(2);
+    }
+    let mut last = done["last"].take();
     for (i, step) in STEPS.iter().enumerate().skip(first) {
         let frozen = match *step {
             "entries" => {
                 let filter = "status = 'finalized' and _frozen = false";
-                Some(("frozenEntries", freeze_some(host, ENTRY, filter)?))
+                Some((
+                    "frozenEntries",
+                    freeze_some(host, ENTRY, filter, &mut last)?,
+                ))
             }
             "clearings" => Some((
                 "frozenClearings",
-                freeze_some(host, CLEARING, "_frozen = false")?,
+                freeze_some(host, CLEARING, "_frozen = false", &mut last)?,
             )),
             "years" => {
                 done["yearRooms"] = json!(crate::rooms::upgrade_years(host)?);
@@ -161,11 +199,13 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
             && (wrote || on == "upgrade")
         {
             done["step"] = json!(step);
+            done["last"] = last;
             return Ok(json!({ "more": true, "state": done }));
         }
     }
     if let Some(d) = done.as_object_mut() {
         d.remove("step");
+        d.remove("last");
     }
     Ok(done)
 }

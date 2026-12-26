@@ -242,7 +242,8 @@ its debtor. No data changes.
 
 **Changes in 0.13.1.** No data changes.
 
-- The upgrade works in sections with 10 seconds each, instead of 10 seconds for all of it. After restoring a database
+- The upgrade works in sections with 10 seconds each, instead of 10 seconds for all of it, and coming from 0.5.1 or later
+  it no longer searches all entries for something to freeze. After restoring a database
   from a dump run `ANALYZE` first (see [Upgrades](docs/operator/README.md#upgrades)).
 
 **Changes in 0.13.0.** No data changes. Needs kernel 0.13.0-beta.1 or later.

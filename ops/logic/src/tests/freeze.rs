@@ -208,3 +208,35 @@ fn an_activation_with_nothing_to_freeze_is_one_order() {
     assert!(out.get("more").is_none());
     assert_eq!(out["issuers"], json!([]));
 }
+
+#[test]
+fn an_upgrade_from_a_version_that_froze_everything_does_not_look_for_more() {
+    for (from, looks) in [
+        ("0.4.0", true),
+        ("0.5.0", true),
+        ("0.5.1", false),
+        ("0.13.0", false),
+        ("1.0.0-beta.1", false),
+        ("unknown", true),
+    ] {
+        let f = Fake::default();
+        all_sections(&f, &json!({ "on": "upgrade", "from": from })).unwrap();
+        assert_eq!(
+            f.queries.borrow().iter().any(|q| q == ENTRY),
+            looks,
+            "{from}"
+        );
+    }
+}
+
+/// The fake does not freeze by itself: the next section finds the same entries again.
+#[test]
+fn an_upgrade_that_gets_nowhere_ends() {
+    let mut f = Fake::default();
+    for i in 0..150 {
+        f.objects
+            .insert(format!("e{i:04}"), entry("finalized", &[]));
+    }
+    let e = all_sections(&f, &json!({ "on": "upgrade" })).unwrap_err();
+    assert_eq!(error_id(&e), "accounting.not_frozen");
+}
