@@ -95,9 +95,9 @@ finalized entries in the rooms of their fiscal years. An upgrade works in sectio
 kernel's 10 seconds: one per step, and one per 20 objects frozen (up to 0.13.0 the whole run had
 10 seconds). Coming from 0.5.1 or later there is nothing to freeze, and since 0.13.1 the hook does not look for it.
 An entry finalized before 0.5.1 outside the rooms of the module and brought there later is no longer frozen by an upgrade;
-an identity with the right `freeze` on entries freezes it by hand. **Before upgrading from
+an identity with the right `freeze` on entries freezes it by hand. At most about 200,000 objects can be frozen this way (10,000 sections). **Before upgrading from
 0.5.0 or earlier, or activating the module where there are finalized entries not frozen yet, complete the tasks at old
-entries:** an open one stops the section with `object.no_freeze`, and the module stays held in that tenant. The kernel then
+entries and clearings:** an open one stops the section with `object.no_freeze`, and the module stays held in that tenant. The kernel then
 refuses to complete the task (`module.upgrade_pending`); the way out is to unlink the `assignees` of the task, detach
 `tasks:Task` from the entry and sync again. After any other failure (`module.timeout`) what earlier sections did stays as
 well, and the next sync goes on there; do not activate again. **After restoring a database from a dump run `ANALYZE`

@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{Host, YEAR, end_of, error, first_end, param, part};
+use crate::{Host, YEAR, all_ends, end_of, error, first_end, param, part};
 
 pub const DESK: &str = "accounting:Desk";
 pub const MANDATE: &str = "accounting:Mandate";
@@ -73,6 +73,11 @@ pub(crate) fn all_of(host: &dyn Host, t: &str) -> Result<Vec<String>, String> {
 /// All objects of a type the identity reads that match a filter expression (none: all), page by
 /// page.
 pub(crate) fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
+    Ok(ids_of(&Value::Array(all_views(host, t, filter)?)))
+}
+
+/// The same with their views, which carry the parts but no references.
+fn all_views(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<Value>, String> {
     let mut out = vec![];
     let mut after: Option<String> = None;
     loop {
@@ -83,12 +88,24 @@ pub(crate) fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<St
         if let Some(a) = &after {
             q["after"] = json!(a);
         }
-        let page = host.query(t, &q)?;
-        out.extend(ids_of(&page));
+        let mut page = host.query(t, &q)?;
+        if let Some(items) = page["items"].as_array_mut() {
+            out.append(items);
+        }
         match page["next"].as_str() {
             Some(n) if Some(n) != after.as_deref() => after = Some(n.to_string()),
             _ => return Ok(out),
         }
+    }
+}
+
+/// The ids at one end of an object; none if the identity cannot read it. For accounts and years: the
+/// view of such an object brings along the entries that point at it, which takes seconds in a
+/// database without statistics.
+fn end_ids(host: &dyn Host, id: &str, end: &str) -> Result<Vec<String>, String> {
+    match all_ends(host, id, end) {
+        Err(e) if e.contains("\"object.not_found\"") => Ok(vec![]),
+        r => r,
     }
 }
 
@@ -123,11 +140,8 @@ fn held(
     profiles: &[&str],
     main_room: Option<&str>,
 ) -> Result<Vec<Held>, String> {
-    let Ok(view) = sys.get(holder) else {
-        return Ok(vec![]);
-    };
     let mut out = vec![];
-    for a in end_of(sys, &view, holder, "assignments")? {
+    for a in end_ids(sys, holder, "assignments")? {
         let Ok(aview) = sys.get(&a) else { continue };
         let Some(attrs) = part(&aview, ASSIGNMENT) else {
             continue;
@@ -304,13 +318,11 @@ fn other_at(params: &Value, end: &str) -> Option<String> {
 /// desk whose `clerk` they are.
 fn sync_clerk(sys: &dyn Host, clerk: &str, changes: &mut Changes) -> Result<(), String> {
     let mut want = BTreeSet::new();
-    if let Ok(view) = sys.get(clerk) {
-        for d in end_of(sys, &view, clerk, "desks")? {
-            if let Ok(dview) = sys.get(&d)
-                && part(&dview, DESK).is_some()
-            {
-                want.extend(first_end(&dview, "room"));
-            }
+    for d in end_ids(sys, clerk, "desks")? {
+        if let Ok(dview) = sys.get(&d)
+            && part(&dview, DESK).is_some()
+        {
+            want.extend(first_end(&dview, "room"));
         }
     }
     let have = held(sys, clerk, &[P_DESK], None)?;
@@ -330,20 +342,17 @@ fn sync_advisor(
     let mut mandates = 0;
     let mut rooms = BTreeSet::new();
     let mut seen: BTreeMap<String, Option<String>> = BTreeMap::new();
-    if let Ok(aview) = sys.get(advisor) {
-        for m in end_of(sys, &aview, advisor, "mandates")? {
-            let Ok(mview) = sys.get(&m) else { continue };
-            if part(&mview, MANDATE).is_none() {
-                continue;
+    for m in end_ids(sys, advisor, "mandates")? {
+        let Ok(mview) = sys.get(&m) else { continue };
+        if part(&mview, MANDATE).is_none() {
+            continue;
+        }
+        mandates += 1;
+        for y in end_of(sys, &mview, &m, "fiscalYears")? {
+            if !seen.contains_key(&y) {
+                seen.insert(y.clone(), room_of_year(sys, &y)?);
             }
-            mandates += 1;
-            for y in end_of(sys, &mview, &m, "fiscalYears")? {
-                let room = seen
-                    .entry(y.clone())
-                    .or_insert_with(|| room_of_year(sys, &y))
-                    .clone();
-                rooms.extend(room);
-            }
+            rooms.extend(seen[&y].clone());
         }
     }
     let have = held(sys, advisor, &[P_ADVISOR, P_ADVISOR_BASE], Some(main_room))?;
@@ -485,10 +494,9 @@ pub fn sync_mandate(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(changes.answer(id))
 }
 
-/// The room of a fiscal year. Asks for this end only: the view of a year brings along every entry
-/// that points at it, which takes seconds in a database without statistics.
-fn room_of_year(sys: &dyn Host, year: &str) -> Option<String> {
-    sys.ends(year, "room", 0, 1).ok()?.into_iter().next()
+/// The room of a fiscal year, asking for this end only.
+fn room_of_year(sys: &dyn Host, year: &str) -> Result<Option<String>, String> {
+    Ok(end_ids(sys, year, "room")?.into_iter().next())
 }
 
 /// Step of the lifecycle hook, as the carrier: a room for every fiscal year without one. Creates no
@@ -496,12 +504,11 @@ fn room_of_year(sys: &dyn Host, year: &str) -> Option<String> {
 pub(crate) fn upgrade_years(sys: &dyn Host) -> Result<usize, String> {
     let mut ops = vec![];
     let mut parent: Option<String> = None;
-    for y in all_of(sys, YEAR)? {
-        if room_of_year(sys, &y).is_some() {
+    for view in all_views(sys, YEAR, "")? {
+        let Some(y) = view["id"].as_str().map(String::from) else {
             continue;
-        }
-        let Ok(view) = sys.get(&y) else { continue };
-        if part(&view, YEAR).is_none() {
+        };
+        if room_of_year(sys, &y)?.is_some() {
             continue;
         }
         if parent.is_none() {

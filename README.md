@@ -242,7 +242,8 @@ its debtor. No data changes.
 
 **Changes in 0.13.1.** No data changes.
 
-- The upgrade no longer reads every entry of a fiscal year to find the year's room; in a database restored from a dump,
+- The upgrade and the hooks on desks, mandates and years no longer read every entry of a fiscal year or an account to find
+  its room or assignments; in a database restored from a dump,
   without statistics, that could take longer than the kernel allows (`module.timeout`).
 - It works in sections with 10 seconds each, instead of 10 seconds for all of it, and coming from 0.5.1 or later it no
   longer searches all entries for something to freeze. See [Upgrades](docs/operator/README.md#upgrades).

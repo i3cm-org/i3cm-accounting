@@ -211,7 +211,7 @@ impl World {
                 .filter(|(_, v)| {
                     part(v, t).is_some_and(|p| eq.iter().all(|(k, x)| p.get(k) == Some(x)))
                 })
-                .map(|(id, _)| json!({ "id": id }))
+                .map(|(id, v)| json!({ "id": id, "parts": v["parts"] }))
                 .collect();
             return Value::Array(hits);
         }
@@ -245,7 +245,7 @@ impl World {
         let more = ids.len() > limit;
         ids.truncate(limit);
         let next = if more { json!(ids.last()) } else { Value::Null };
-        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": next })
+        json!({ "items": ids.iter().map(|id| json!({ "id": id, "parts": objects[*id]["parts"] })).collect::<Vec<_>>(), "next": next })
     }
 
     /// Writes so far, by anyone.
@@ -932,6 +932,8 @@ fn an_upgrade_does_not_read_a_year_that_has_its_room() {
     let reads = w.reads.borrow();
     assert!(reads.iter().any(|r| r == "m1"));
     assert!(!reads.iter().any(|r| r == "y25" || r == "y26"));
+    // the same holds for the account of the advisor, who may have issued entries
+    assert!(!reads.iter().any(|r| r == "adv1"));
 }
 
 // --- several hook runs in one order: local names do not collide

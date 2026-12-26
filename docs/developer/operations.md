@@ -57,6 +57,7 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
 | `object.frozen` | 409 | a frozen entry, line or clearing is to be changed, or a line of a frozen entry is to be deleted (kernel error) |
 | `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
 | `accounting.not_sealable` | 409 | the module's account cannot read the finalized entry it is to freeze |
+| `accounting.not_frozen` | 409 | an object the upgrade froze is not frozen (`params.id`), so the upgrade would not end |
 
 ## What is never deleted
 
