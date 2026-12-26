@@ -14,6 +14,7 @@
 
 pub mod booking;
 mod cached;
+pub mod copying;
 pub mod freeze;
 pub mod guard;
 pub mod invoice;
@@ -23,6 +24,7 @@ pub mod paying;
 pub mod payments;
 pub mod reversal;
 pub mod rooms;
+pub mod suggesting;
 pub mod tax;
 
 use serde_json::{Map, Value, json};
@@ -37,6 +39,7 @@ pub const OPEN_ITEM: &str = "accounting:OpenItem";
 pub const PAYMENT_BLOCK: &str = "accounting:PaymentBlock";
 pub const PAYMENT_RELEASED: &str = "accounting:PaymentReleased";
 pub const PAYMENT_INSTRUCTED: &str = "accounting:PaymentInstructed";
+pub const PAYMENT_WITHDRAWN: &str = "accounting:PaymentWithdrawn";
 pub const CLEARING: &str = "accounting:Clearing";
 pub const DEBTOR: &str = "accounting:Debtor";
 pub const CREDITOR: &str = "accounting:Creditor";
@@ -384,6 +387,14 @@ pub fn guard_year(host: &dyn Host, params: &Value) -> Result<Value, String> {
     };
     match year {
         Some(y) if closed_years(ledger.as_ref())?.contains(&y) => {
+            // a copy taken from a closed year leaves it again
+            if param(params, "end") == Some("fiscalYear")
+                && ledger.get(entry).is_ok_and(|v| {
+                    copying::is_draft_copy(&v) && first_end(&v, "fiscalYear").as_ref() == Some(&y)
+                })
+            {
+                return Ok(json!({}));
+            }
             // the reason only for a caller who can read the entry
             host.get(entry)?;
             Err(year_closed(ledger.as_ref(), entry, &y))

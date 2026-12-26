@@ -130,7 +130,7 @@ fn each_account_has_a_block_of_its_own() {
     attach(&mut f, PAYMENT_RELEASED, json!({ "date": "2026-12-20" }));
     block(&f, &json!({ "item": "oi", "reason": "x" })).unwrap();
     assert_eq!(
-        written(&f)[1],
+        written(&f)[0],
         json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
     );
 }
@@ -163,9 +163,10 @@ fn a_block_is_taken_off_by_its_owner_or_with_a_reason_by_the_head() {
     );
     assert_eq!(
         ops[1]["values"],
-        json!({ "date": "2026-12-25", "reason": "settled by phone" })
+        json!({ "date": "2026-12-25", "reason": "settled by phone", "releasedBy": "caller" })
     );
-    assert_eq!(ops[2]["to"], "caller");
+    // no link: it would keep the account from ever being deleted
+    assert_eq!(ops.len(), 2);
 }
 
 #[test]
@@ -232,13 +233,77 @@ fn a_receivable_is_neither_blocked_nor_instructed() {
 
 #[test]
 fn an_instruction_is_withdrawn_by_its_key() {
-    let f = instructed("119.00");
+    let mut f = instructed("119.00");
+    account(&mut f, "base:AgentAccount");
     fails(
         withdraw(&f, &json!({ "item": "oi", "key": "K2" })),
         "accounting.not_instructed",
     );
     withdraw(&f, &json!({ "item": "oi", "key": "K1" })).unwrap();
     assert_eq!(f.orders.borrow()[0][0]["op"], "detach");
+    assert!(written(&f).is_empty(), "a module needs no reason");
+}
+
+/// The caller as an account of this type.
+fn account(f: &mut Fake, t: &str) {
+    f.objects.insert("caller".into(), json!({ "types": [{ "type": t }], "parts": [{ "type": "base:Carrier", "attributes": {} }], "references": {} }));
+}
+
+#[test]
+fn a_person_withdraws_an_instruction_only_with_a_reason_that_stays() {
+    let mut f = instructed("119.00");
+    account(&mut f, "base:UserAccount");
+    f.no_delete = true;
+    for reason in [Value::Null, json!("  ")] {
+        fails(
+            withdraw(&f, &json!({ "item": "oi", "key": "K1", "reason": reason })),
+            "accounting.missing_param",
+        );
+    }
+    let why = json!({ "item": "oi", "key": "K1", "reason": "the bank refused it" });
+    withdraw(&f, &why).unwrap();
+    assert!(f.orders.borrow().is_empty(), "the module takes it off");
+    let entry = json!({ "key": "K1", "amount": "119.00", "by": "caller", "reason": "the bank refused it", "date": "2026-12-25" });
+    let ops = written(&f);
+    assert_eq!(
+        ops[0],
+        json!({ "op": "detach", "id": "oi", "type": PAYMENT_INSTRUCTED })
+    );
+    assert_eq!(
+        (&ops[1]["op"], &ops[1]["values"]["withdrawals"]),
+        (&json!("attach"), &json!([entry]))
+    );
+
+    // an earlier one stays; the right to delete does not spare a person the reason
+    let mut f = owed("119.00", "open", &[]);
+    attach(
+        &mut f,
+        PAYMENT_INSTRUCTED,
+        json!({ "date": "2026-12-20", "amount": eur("116.62"), "discount": eur("2.38"), "key": "K1" }),
+    );
+    account(&mut f, "base:UserAccount");
+    attach(
+        &mut f,
+        PAYMENT_WITHDRAWN,
+        json!({ "withdrawals": [{ "key": "K0" }] }),
+    );
+    fails(
+        withdraw(&f, &json!({ "item": "oi", "key": "K1" })),
+        "accounting.missing_param",
+    );
+    withdraw(&f, &why).unwrap();
+    assert_eq!(f.orders.borrow()[0][0]["op"], "detach");
+    assert_eq!(
+        written(&f)[0]["types"][PAYMENT_WITHDRAWN]["withdrawals"],
+        json!([{ "key": "K0" }, { "key": "K1", "amount": "116.62", "discount": "2.38", "by": "caller", "reason": "the bank refused it", "date": "2026-12-25" }])
+    );
+
+    // neither a module that pays nor the head; without an instruction the rights do not matter
+    f.may_write = false;
+    fails(withdraw(&f, &why), "accounting.not_allowed");
+    let mut f = owed("119.00", "open", &[]);
+    f.may_write = false;
+    fails(withdraw(&f, &why), "accounting.not_instructed");
 }
 
 #[test]
@@ -345,14 +410,11 @@ fn a_release_replaces_an_earlier_one_and_only_a_module_names_somebody() {
     release(&f, &json!({ "item": "oi", "releasedBy": "ann" })).unwrap();
     let ops = written(&f);
     assert_eq!(
-        (&ops[1]["op"], &ops[2]),
-        (
-            &json!("unlink"),
-            &json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
-        )
+        ops[1],
+        json!({ "op": "detach", "id": "oi", "type": PAYMENT_RELEASED })
     );
     assert_eq!(
-        (&ops[3]["op"], &ops[4]["to"]),
+        (&ops[2]["op"], &ops[2]["values"]["releasedBy"]),
         (&json!("attach"), &json!("ann"))
     );
 }

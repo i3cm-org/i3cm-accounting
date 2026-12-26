@@ -14,6 +14,7 @@ fn eur(a: &str) -> Value {
 pub(super) fn ledger() -> Fake {
     let mut f = Fake {
         may_write: true,
+        no_delete: false,
         ..Default::default()
     };
     f.objects.insert("y".into(), year("open"));

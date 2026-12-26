@@ -16,7 +16,7 @@ were paid, and a payment sent twice was booked twice.
 3. An instruction carries the discount taken with it. Booking the payment takes it over, whenever the bank books, so
    a discount taken in time is not lost and a part payment is not mistaken for one.
 4. A payment may carry a key, unique per payment account. Booked again, the answer names the payment booked before.
-5. At most 40 clearings per payment: 40 items, or 20 with a discount each.
+5. At most 30 clearings per payment: 30 items, or 15 with a discount each (40 before 0.13.0).
 6. An invoice paid with a discount is reversed only after its payment.
 
 ## Alternatives considered
@@ -30,5 +30,5 @@ were paid, and a payment sent twice was booked twice.
 ## Consequences
 
 - The caller names the accounts for discounts and VAT; the module has no defaults for them.
-- Reversing a payment of 40 clearings takes most of the time the kernel allows.
+- Reversing a payment of 30 clearings takes most of the time the kernel allows.
 - A direct order can do the same; the hooks check both alike.

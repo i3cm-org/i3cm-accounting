@@ -9,8 +9,8 @@ use crate::items::{hook_only, is_payable, open_of};
 use crate::money::{self, parse_money};
 use crate::payments::{bad_date, is_day};
 use crate::{
-    ACCOUNT, Host, LINE, OPEN_ITEM, PAYMENT_BLOCK, PAYMENT_INSTRUCTED, PAYMENT_RELEASED, changed,
-    end_of, error, first_end, param, part,
+    ACCOUNT, Host, LINE, OPEN_ITEM, PAYMENT_BLOCK, PAYMENT_INSTRUCTED, PAYMENT_RELEASED,
+    PAYMENT_WITHDRAWN, changed, end_of, error, first_end, param, part,
 };
 
 fn missing(what: &str) -> String {
@@ -106,16 +106,10 @@ fn text<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
     param(params, key).filter(|s| !s.trim().is_empty())
 }
 
-/// Take an earlier release off, its link first: detaching a type leaves its links, and the kernel
-/// refuses an end that has lost its type.
-fn not_released(item: &str, view: &Value) -> Vec<Value> {
-    if part(view, PAYMENT_RELEASED).is_none() {
-        return vec![];
-    }
-    vec![
-        json!({ "op": "unlink", "id": item, "end": "by" }),
-        json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }),
-    ]
+/// Take an earlier release off.
+fn not_released(item: &str, view: &Value) -> Option<Value> {
+    part(view, PAYMENT_RELEASED)?;
+    Some(json!({ "op": "detach", "id": item, "type": PAYMENT_RELEASED }))
 }
 
 /// Operation `blockPayment` (`{item, reason}`): the payable is not paid until the caller takes the block
@@ -143,7 +137,7 @@ pub fn block(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let mut blocks = blocks_of(&view);
     blocks.retain(|b| b["by"] != me.as_str());
     blocks.push(json!({ "by": me, "reason": reason, "since": host.today()? }));
-    let mut ops = not_released(&item, &view);
+    let mut ops = Vec::from_iter(not_released(&item, &view));
     ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_BLOCK, "values": { "blocks": blocks } }));
     sys.order(&Value::Array(ops))?;
     Ok(json!({ "item": item, "blocks": blocks.len() }))
@@ -160,9 +154,7 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let owner = param(params, "by").unwrap_or(&me);
     let reason = text(params, "reason");
     if owner != me {
-        let line = first_end(&view, "line").ok_or_else(|| not_an_item(&item))?;
-        let account = first_end(&sys.get(&line)?, "account").ok_or_else(|| not_an_item(&item))?;
-        if !host.may(&account, &format!("write@{ACCOUNT}"))? {
+        if !heads(host, sys.as_ref(), &item, &view)? {
             return Err(not_allowed(&item));
         }
         if reason.is_none() {
@@ -197,7 +189,7 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
         Some(w) => w,
         None => &me,
     };
-    let mut values = json!({ "date": host.today()? });
+    let mut values = json!({ "date": host.today()?, "releasedBy": who });
     if let Some(r) = reason {
         values["reason"] = json!(r);
     }
@@ -205,7 +197,6 @@ pub fn release(host: &dyn Host, params: &Value) -> Result<Value, String> {
     // an earlier release stays if the block was attached directly
     ops.extend(not_released(&item, &view));
     ops.push(json!({ "op": "attach", "id": item, "type": PAYMENT_RELEASED, "values": values }));
-    ops.push(json!({ "op": "link", "reference": "accounting:PaymentReleased.by", "from": item, "to": who }));
     sys.order(&Value::Array(ops))?;
     Ok(json!({ "item": item, "blocks": 0 }))
 }
@@ -255,22 +246,68 @@ pub fn instruct(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// Operation `withdrawPayment` (`{item, key}`): the instruction does not hold any more. Detached as the
-/// caller, who needs `delete` on the type.
+/// May the caller write the account the item lies on, as the head of accounting does?
+fn heads(host: &dyn Host, sys: &dyn Host, item: &str, view: &Value) -> Result<bool, String> {
+    let line = first_end(view, "line").ok_or_else(|| not_an_item(item))?;
+    let account = first_end(&sys.get(&line)?, "account").ok_or_else(|| not_an_item(item))?;
+    host.may(&account, &format!("write@{ACCOUNT}"))
+}
+
+/// Operation `withdrawPayment` (`{item, key, reason?}`): the instruction does not hold any more. For who may
+/// delete it, the modules that pay, and for the head of accounting. A person says why: the bank may have the
+/// payment already. A reason given stays at the item, in `PaymentWithdrawn`.
 pub fn withdraw(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let key = text(params, "key").ok_or_else(|| missing("key"))?;
+    let reason = text(params, "reason");
     let sys = host.ledger()?;
     let (item, view) = held(host, sys.as_ref(), params)?;
-    if part(&view, PAYMENT_INSTRUCTED).and_then(|p| p.get("key")?.as_str()) != Some(key) {
-        return Err(error(
+    let gone = || {
+        error(
             "accounting.not_instructed",
             409,
             "the open item has no instruction with this key",
             "It was withdrawn before, or the item is settled.",
             json!({ "item": item, "key": key }),
-        ));
+        )
+    };
+    // before the rights: the kernel answers `may` for a type the item carries
+    let p = part(&view, PAYMENT_INSTRUCTED).ok_or_else(gone)?;
+    let pays = host.may(&item, &format!("delete@{PAYMENT_INSTRUCTED}"))?;
+    if !pays && !heads(host, sys.as_ref(), &item, &view)? {
+        return Err(not_allowed(&item));
     }
-    host.order(&json!([{ "op": "detach", "id": item, "type": PAYMENT_INSTRUCTED }]))?;
+    if p.get("key") != Some(&json!(key)) {
+        return Err(gone());
+    }
+    let me = host.me();
+    if reason.is_none() && !(pays && sys.get(&me).is_ok_and(|v| crate::is_agent(&v))) {
+        return Err(missing("reason"));
+    }
+    let off = json!([{ "op": "detach", "id": item, "type": PAYMENT_INSTRUCTED }]);
+    if pays {
+        host.order(&off)?;
+    } else {
+        sys.order(&off)?;
+    }
+    if let Some(reason) = reason {
+        let earlier = part(&view, PAYMENT_WITHDRAWN);
+        let mut list = earlier
+            .and_then(|w| w.get("withdrawals")?.as_array().cloned())
+            .unwrap_or_default();
+        let mut entry = json!({ "key": key, "by": me, "reason": reason, "date": host.today()? });
+        for k in ["amount", "discount"] {
+            if let Some((v, _)) = p.get(k).and_then(|v| parse_money(v).ok()) {
+                entry[k] = json!(money::format_decimal(v));
+            }
+        }
+        list.push(entry);
+        let values = json!({ "withdrawals": list });
+        sys.order(&if earlier.is_some() {
+            json!([{ "op": "update", "id": item, "types": { PAYMENT_WITHDRAWN: values } }])
+        } else {
+            json!([{ "op": "attach", "id": item, "type": PAYMENT_WITHDRAWN, "values": values }])
+        })?;
+    }
     Ok(json!({ "item": item, "key": key }))
 }
 

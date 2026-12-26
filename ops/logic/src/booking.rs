@@ -18,7 +18,7 @@ use crate::{
 pub const DISCOUNT: &str = "discount";
 /// More would run into the kernel's time limit, first when the payment is reversed. An item with a
 /// discount takes two.
-const MOST_CLEARINGS: usize = 40;
+const MOST_CLEARINGS: usize = 30;
 
 fn bad(reason: &str, params: Value) -> String {
     error(

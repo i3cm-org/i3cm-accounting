@@ -48,9 +48,9 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
   prevent.
 - If the account `ledger` cannot read the entry `seal` is to freeze, the order is refused with
   `accounting.not_sealable` (409). Entries lie in the rooms of the module, where it reads them.
-- Freezing needs `freeze` on each explicit type of the entry. The account `ledger` has it on
-  entries and lines; if another module attaches a type of its own to an entry, finalizing the entry
-  fails unless that account may freeze that type as well.
+- Freezing needs `freeze` on a type the object was created with. The account `ledger` has it on
+  entries and lines, so a type another module attaches to an entry later does not stand in the way
+  of finalizing it, unless that type forbids freezing, as an open task does (`object.no_freeze`).
 
 | Error | Status | When |
 |---|---|---|
@@ -73,6 +73,10 @@ for every identity, administrators included, and reads as the module's account `
 | `Account` | only without journal lines; set `active` to false instead |
 | `FiscalYear` | only without entries, drafts included |
 | `Debtor`, `Creditor` | only as long as no finalized entry names it; so neither is the person or company it belongs to |
+
+Beyond that the kernel refuses to delete whatever a live object still refers to (`object.referenced`, 409): the debtor,
+supplier or accounts of a draft, the clerk of a desk, the advisor of a mandate, the account a draft names in `issuedBy`,
+and what other modules point at. Unlink the reference or delete the object that holds it first.
 
 A tax rate is not deleted from its first day on (see [Tax rates](#tax-rates)).
 
@@ -238,7 +242,7 @@ items it pays, all or nothing, with the caller's rights: those of booking at a d
 | Parameter | |
 |---|---|
 | `account`, `date`, `documentNumber` | the payment account (marked with `payment`), the day of the payment, the number of the bank statement |
-| `items` | 1 to 40 of `{ "item", "amount"?, "discount"? }` (an item with a discount counts twice, so 20 with discounts), all receivables or all payables of one currency; without `amount` all that is open less the discount |
+| `items` | 1 to 30 of `{ "item", "amount"?, "discount"? }` (an item with a discount counts twice, so 15 with discounts), all receivables or all payables of one currency; without `amount` all that is open less the discount |
 | `instruction` | instead of `items`: the key of an instruction. Books the amount and the discount instructed, also when the day of the discount has passed since; the instruction goes, also if a part stays open |
 | `amount` | what the bank booked; may exceed the items if they have one account and one party, and the rest stays on the line of the payment to be cleared later. Default: the sum of the items. With `instruction` another amount than instructed is refused: somebody looks into it and names the `items` |
 | `key` | the reference of the bank, unique per payment account (see below) |
@@ -272,6 +276,42 @@ The answer is `{ "payment", "existing", "amount", "left", "items": [{ "item", "a
 | `accounting.no_open_year` | 422 | no open fiscal year holds the day |
 | `accounting.discount_taken` | 409 | on reversing an invoice paid with a discount (`params.payment`) |
 
+### Which items a payment is for
+
+`suggestItems` `{ "amount"?, "text"?, "iban"?, "direction"?, "limit"? }` finds open items a payment may be meant for. It
+books nothing: a person, or the module that reads the bank statement, decides. At least one of the first three is needed.
+Whoever reads open items may call it, and gets only items they read.
+
+| Parameter | Finds | Name in `by` |
+|---|---|---|
+| `text` | items whose entry has a document number that stands in the text as written there, in capitals, or broken by a space; up to three words in a row. The number has a digit, and at least four characters if it is digits alone | `documentNumber` |
+| `iban` | the items of the debtor (or creditor) with this `iban` | `iban` |
+| `amount` `{ "amount", "currency" }` | items of which exactly this much is open; items made before 0.13.0 only if their line has at most two decimal places | `amount` |
+
+`direction` is `receivable` (default, money coming in) or `payable`. The answer is `{ "items": [{ "item",
+"openAmount", "dueDate", "by" }], "more" }`: a document number weighs more than a bank account, and that more than the
+amount; among equals a number few entries have before a common one, then the earliest due. `limit` is a whole number from 1, by default 20, at most 100. With `more` there are others, or
+too many to look at. An amount many owe, such as a yearly fee, says little on its own. At most 60 texts are looked up as
+document numbers, 300 entries and lines read for them, the latest 200 items of a debtor taken, and 300 items read, the
+likeliest first.
+
+Wrong parameters are refused with `accounting.bad_search` (400).
+
+## Copying
+
+An order can copy an entry with its lines (`clone`). The copy is a draft whatever its source
+is: `status` is `draft`, `invoiceState`, `issuedBy` and `paymentKey` are empty, and it reverses nothing. For another
+invoice set `invoiceState` to `pending` again. Number, dates and receipt are those of the source; change them before
+finalizing. The copy of an entry of a closed year gets today as `documentDate` and `postingDate` and the fiscal year open
+today (`accounting.no_open_year` if there is none).
+
+The copy links to its source (`clonedFrom`), so the kernel refuses to delete a draft while a copy of it lives
+(`object.referenced`); unlink that end of the copy first.
+
+Clearings, open items, desks and fiscal years cannot be copied; the kernel refuses it (`object.no_clone`, 409). For a
+further clearing use `clear`. The copy of a person or company is neither debtor nor creditor, because a number belongs to
+one of them only, and the copy of an account does not take over up to which day its payments are booked.
+
 ## Reversing
 
 `POST /v1/modules/accounting/ops/reverse` with `{ "id": "<finalized entry>", "postingDate": "<date>",
@@ -302,9 +342,10 @@ does the rest when an entry with `reverses` is finalized, acting as `ledger`
   If the entry of such an item was itself reversed before, the credit kept there settles it.
   If that credit is used up, the item stays open: the customer owes the amount.
 - The debit lines of the reversing entry make no open items.
-- Everything happens in one order, within the kernel's 10 seconds. Measured on kernels 0.13.0-alpha.1 and alpha.3, a
-  payment that cleared up to about 40 open items can be reversed; with more, the order is refused and
-  nothing changes. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
+- Everything happens in one order, within the kernel's 10 seconds. Measured on kernel 0.13.0-beta.1, a
+  payment that cleared 30 open items is reversed in 4 to 8 seconds; with 40 the order is sometimes refused
+  (`module.timeout`). Then nothing changes; send it again when the server is less busy. This concerns payments of
+  31 to 40 items booked before 0.13.0. While any object of the tenant is hidden, the kernel reads more slowly and the limit is
   lower (measured: 20 items passed, 30 did not). Take back the clearings of such a payment in several orders first (`clear` with negative
   amounts), then reverse it.
 - The open items of the reversed entry are marked `reversed`.
@@ -411,7 +452,7 @@ does not deduct them itself; `bookPayment` does with `discount: true`.
 | `blockPayment` `{ "item", "reason" }` | `create` on `PaymentBlock`: `accounting:paying`, `accounting:chief` | adds the caller's block, or changes its reason |
 | `releasePayment` `{ "item", "by"?, "reason"?, "releasedBy"? }` | the owner of the block; any block (`by`) with a reason: the head of accounting | takes one block off; after the last one `PaymentReleased` names the day and the caller, or the account `releasedBy`, which only a module's account may give |
 | `instructPayment` `{ "item", "key", "amount"?, "discount"?, "date"? }` | `create` on `PaymentInstructed`: `accounting:paying` | the payment is on its way; without `amount` all that is open less the discount. `discount` is an amount, or `true` for the best one that holds on `date`, only when it settles the item |
-| `withdrawPayment` `{ "item", "key" }` | `delete` on `PaymentInstructed`: `accounting:paying`, `accounting:chief` | takes the instruction back |
+| `withdrawPayment` `{ "item", "key", "reason"? }` | `delete` on `PaymentInstructed`: `accounting:paying`; with a reason: the head of accounting | takes the instruction back. Only a module's account may leave out the reason |
 
 The owner of a block is the account that acts in the order. A module that blocks and releases must do both with its own
 account. All four take part in the caller's order and in explicit transactions.
@@ -420,6 +461,10 @@ An item is paid only once the payment is booked and cleared. When nothing is lef
 itself. If a payment leaves something open, withdraw the instruction before the rest is instructed. In one
 transaction, clear first and instruct then: the amount is checked against what is open at the end. A block stays
 when an item is cleared, in case the clearing is taken back; the view of blocked payments leaves such items out.
+
+The bank may have a payment already when it is withdrawn; the module cannot know. So a person says why, and each
+reason stays at the item with day, key, amount, discount and account (`PaymentWithdrawn`), also when the payment is instructed
+again. A module that hands payments to the bank reads there what was withdrawn without it.
 
 A key is unique among the instructions in force. It is free again once the instruction is gone, so never use one
 twice: a late answer of the bank would meet the wrong item. An instruction may also be attached directly, with the
@@ -434,7 +479,7 @@ same rights and checks.
 | `value.not_unique` (kernel) | 409 | another item is instructed with the same key; `value.reserved` (409) while an open transaction does so |
 | `accounting.not_instructed` | 409 | the item has no instruction with this key |
 | `accounting.no_block` | 409 | the account has no block at the item |
-| `accounting.not_allowed` | 422 | the caller may not block, or not take off this block |
+| `accounting.not_allowed` | 422 | the caller may not block, not take off this block, or not withdraw |
 | `accounting.bad_block` | 422 | a block attached directly names another account, or no reason |
 | `accounting.bad_terms` | 422 | `paymentBlock` or `discounts` on an entry without a payable, or a discount without a valid day or amount, or a block without a reason |
 | `accounting.two_parties` | 422 | the entry names a debtor and a creditor |

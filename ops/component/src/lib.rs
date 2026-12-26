@@ -111,6 +111,7 @@ impl Guest for Accounting {
         let out = match op.as_str() {
             "finalize" => accounting_logic::finalize(&host, &params),
             "checkEntry" => accounting_logic::check_entry(&host, &params),
+            "draftCopy" => accounting_logic::copying::draft_copy(&host, &params),
             "seal" => accounting_logic::freeze::seal(&host, &params),
             "upgrade" => accounting_logic::freeze::upgrade(&host, &params),
             "yearRoom" => accounting_logic::rooms::year_room(&host, &params),
@@ -118,6 +119,7 @@ impl Guest for Accounting {
             "syncMandate" => accounting_logic::rooms::sync_mandate(&host, &params),
             "reverse" => accounting_logic::reversal::reverse(&host, &params),
             "bookPayment" => accounting_logic::booking::book_payment(&host, &params),
+            "suggestItems" => accounting_logic::suggesting::suggest(&host, &params),
             "clear" => accounting_logic::items::clear(&host, &params),
             "invoiceData" => accounting_logic::invoice::invoice_data(&host, &params),
             "openItems" => accounting_logic::items::open_items(&host, &params),

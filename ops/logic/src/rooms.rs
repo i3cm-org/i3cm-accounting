@@ -55,7 +55,7 @@ pub fn module_room(host: &dyn Host, name: &str) -> Result<String, String> {
         })
 }
 
-fn ids_of(answer: &Value) -> Vec<String> {
+pub(crate) fn ids_of(answer: &Value) -> Vec<String> {
     answer
         .as_array()
         .or_else(|| answer["items"].as_array())

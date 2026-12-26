@@ -167,7 +167,7 @@ fn what_is_paid_beyond_the_items_stays_on_the_line() {
         "accounting.bad_payment",
     );
     fails(
-        pay(&f, json!({ "items": vec![json!({ "item": "oi" }); 41] })),
+        pay(&f, json!({ "items": vec![json!({ "item": "oi" }); 31] })),
         "accounting.bad_payment",
     );
 }

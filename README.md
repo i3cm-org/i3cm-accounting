@@ -60,7 +60,7 @@ each with a room of its own; a tax advisor reads the fiscal years covered by the
 Receivables are kept as open items, settled by clearings, and the operation `invoiceData` answers
 the data of an e-invoice for an open item.
 
-The module requires kernel 0.13.0 (from its pre-release 0.13.0-alpha.3) or later and only the module `base`. It uses assignments as
+The module requires kernel 0.13.0 (from its pre-release 0.13.0-beta.1) or later and only the module `base`. It uses assignments as
 objects (`base:Assignment`), placement rules (`placements`), `assign` on profiles, rights without a
 room in profiles, pages per level, the module configuration type `base:ModuleConfig` (with the error
 `config.exists` and `GET /v1/modules/accounting/config`), default views and icon weights on types,
@@ -239,6 +239,26 @@ rebuilds the index of the module's types in the background after the upgrade. No
 **Changes in 0.6.1.** Linking or unlinking the debtor of an entry the module's account cannot read is
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
+
+**Changes in 0.13.0.** No data changes. Needs kernel 0.13.0-beta.1 or later.
+
+- `withdrawPayment` asks a person for a `reason`, which stays at the open item (new type `PaymentWithdrawn`).
+  Accounts of modules withdraw as before. `accounting:chief` loses the right `delete` on `PaymentInstructed`: the head
+  of accounting withdraws through the operation, no longer by detaching the type.
+- `suggestItems` finds the open items a payment may be meant for, by document number, bank account and amount. `Debtor` and
+  `Creditor` can carry an `iban` for it.
+- The copy of an entry (`clone` in an order) is a draft: it is not booked, no invoice and reverses nothing. Clearings, open
+  items, desks and fiscal years cannot be copied (`object.no_clone`). The copy of a person or company is neither debtor nor
+  creditor.
+- `PaymentReleased` names the account in the attribute `releasedBy`, no longer by the reference `by`, which would keep the
+  account from ever being deleted. Releases made before this version no longer show who made them.
+- Kernel 0.13.0-beta.1 refuses to delete what a live object refers to, such as the debtor of a draft or the clerk of a desk
+  ([What is never deleted](docs/developer/operations.md#what-is-never-deleted)).
+- `bookPayment` takes at most 30 open items, 15 with a discount (before: 40 and 20), as reversing a payment of 40 sometimes
+  took longer than the kernel allows.
+- **Fixed:** an entry carrying a type of another module, such as a task that is done, could not be finalized
+  (`placement.denied`).
+- Upgrade the kernel first, then the module: kernels before 0.13.0-beta.1 do not take this version.
 
 **Changes in 0.12.0.** No data changes.
 

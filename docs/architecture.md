@@ -5,7 +5,7 @@
 | Part | Path | Content |
 |---|---|---|
 | Manifest | `i3cm/module.ts` | name, colour start number, required modules, rooms, profiles, the module's own accounts, placement rules, named filters, operations, hooks, pages |
-| Types | `i3cm/types/accounting.ts` | with their default views and icon weights: accounts, fiscal years, desks, journal entries and lines, mandates, debtors, creditors, the issuer, open items with payment blocks, releases and instructions, clearings, tax rates, payments booked |
+| Types | `i3cm/types/accounting.ts` | with their default views and icon weights: accounts, fiscal years, desks, journal entries and lines, mandates, debtors, creditors, the issuer, open items with payment blocks, releases, instructions and withdrawals, clearings, tax rates, payments booked |
 | Aspects | `i3cm/aspects/accounting.ts` | the views `journal`, `drafts`, `accounts`, `mandates`, `openItems`, `payables`, `blockedPayments`, `instructedPayments`, `desks`, `payments`, `paymentDays`, `taxRates`, each with the icons of the types it shows |
 | Texts | `i3cm/i18n/{de,en}.ftl` | labels in German and English (error texts come from the code) |
 | UI templates | `i3cm/ui/accounting.html` | snippets for journal entries, with the button "Finalize"; the pages `access` and `setup` |
@@ -102,7 +102,8 @@ checks do not depend on what the caller can see and nobody else can create or ch
 
 - **`system`** (profile `accounting:keeper`) comes first: the kernel runs the placement rules and
   the module's `activate` and `upgrade` hook as this account. It is the only account that places
-  and assigns: its profile carries `place` and `remove` on entries, lines, fiscal years and desks,
+  and assigns: its profile carries `place` on every type, because an entry goes to the room of its
+  year with whatever other modules attached, and `remove` on entries, lines, fiscal years and desks,
   writes desks and fiscal years to link their rooms, creates rooms (`create` on `base:Room` in the
   room `accounting`, which covers the module rooms below it; a new room needs no `place` or `remove`
   on rooms) and assignments (`grant` on `base:Assignment`), and reads carriers in the root room to
@@ -110,9 +111,9 @@ checks do not depend on what the caller can see and nobody else can create or ch
   the kernel requires of whoever assigns a profile, and `freeze` on entries, lines and clearings
   for the upgrade.
 - **`ledger`** (profile `accounting:ledger`) grants nothing. The hooks on entries, open items and
-  clearings and the operation `backfillOpenItems` act as it, and `clear` reads as it: it reads accounts, fiscal years,
+  clearings and the operation `backfillOpenItems` act as it, and `clear` and `suggestItems` read as it: it reads accounts, fiscal years,
   entries, lines, clearings, tax rates, the days payments are booked up to, desks and their rooms in the room `accounting` and debtors, creditors and carriers in the root room, creates and
-  writes open items and their payment blocks and releases, takes instructions off cleared items, creates the clearings of reversing entries, holds credit lines while they are
+  writes open items and their payment blocks, releases and withdrawals, takes instructions off cleared items and for the head of accounting, creates the clearings of reversing entries, holds credit lines while they are
   cleared (the kernel asks for `write` on lines for that; the module writes none), and freezes finalized entries with
   their lines.
 
@@ -220,5 +221,5 @@ colours.
   templates name none yet.
 - **`invoiceData` at the state of finalizing.** The operation is to read the debtor of a frozen entry
   in its state when the entry was frozen, as soon as module code can read links at that state.
-- **Personal data.** The debtor's `number`, `name`, `contactName`, address, `email` and `vatId` are personal data;
+- **Personal data.** The debtor's `number`, `name`, `contactName`, address, `email`, `vatId` and `iban` are personal data;
   they can be blanked on request as the kernel provides.

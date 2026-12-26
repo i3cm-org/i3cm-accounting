@@ -170,19 +170,19 @@ fn open_items_for(sys: &dyn Host, entry: &str, accounts: &ItemAccounts) -> Resul
             _ => continue,
         };
         // a line of zero or less claims nothing and could never be cleared
-        if !parse_money(l.get("amount").unwrap_or(&Value::Null)).is_ok_and(|(v, _)| v > 0) {
+        let amount = l.get("amount").cloned().unwrap_or(Value::Null);
+        let Some((value, currency)) = parse_money(&amount).ok().filter(|(v, _)| *v > 0) else {
             continue;
-        }
+        };
         let Some(account) = first_end(&lview, "account") else {
             continue;
         };
         if !with_items.contains(&account) {
             continue;
         }
-        let amount = l.get("amount").cloned().unwrap_or(Value::Null);
         // a name from the line: two entries finalized in one order each run this hook
         let r = crate::rooms::local_name("item", &line);
-        let mut types = json!({ OPEN_ITEM: { "dueDate": due, "amount": amount, "openAmount": amount,
+        let mut types = json!({ OPEN_ITEM: { "dueDate": due, "amount": amount, "openAmount": money(value, &currency),
             "status": "open", "direction": direction } });
         if direction == "payable" {
             crate::paying::from_entry(sys, e, &by, received, &mut types)?;

@@ -45,7 +45,8 @@ that assignment and assign the profile again without a room.
   read; the version in which an entry was frozen is read without it. To link the clerk of a desk and
   the advisor of a mandate, the profile reads carriers (`base:Carrier` in the root room). The head
   of accounting keeps debtors and creditors: the profile reads, creates and writes both in the
-  root room. It blocks payments, takes any block off with a reason, and withdraws instructions.
+  root room. It blocks payments, and with a reason takes any block off and withdraws
+  instructions.
 
 Profiles the module assigns from its data (`assign: "data"`; the kernel's page of profiles does not
 offer them, and you do not assign them by hand):
@@ -65,7 +66,9 @@ confirms these days, and `accounting:chief` keeps the tax rates and marks the pa
 `accounting:booking` is for modules that book: the profile of the other module's account includes it. It
 reads accounts, fiscal years, the issuer, debtors, open items and clearings and creates clearings; do not
 assign it to people. `accounting:paying` (includes `booking`) is for modules that pay: their account also
-blocks payables, takes its own block off, instructs payments and withdraws them.
+blocks payables, takes its own block off, instructs payments and withdraws them. Do not
+assign it to people, and give nobody else `delete` on `PaymentInstructed`: whoever holds it can take an instruction
+off directly, without a reason.
 
 The module's own profiles, each for one of its own accounts:
 
@@ -114,6 +117,8 @@ no profile by hand.
 - A module that books with its own account gets a desk in the same way, with the module's account as
   `clerk`. Its entries name in `issuedBy` who caused them. If an account named there is deleted, a
   finalized entry still shows it as it was to those who may read accounts.
+- Before an account is deleted, give its desk another clerk or delete the desk, end its mandates, and finalize or
+  delete the drafts that name it in `issuedBy`; until then the kernel refuses (`object.referenced`).
 - Changing the clerk of a desk moves the assignment to the new clerk; the drafts stay at the desk.
 - Deleting a desk ends the clerk's assignment. The room stays with its entries, and the head of
   accounting reaches them there.
@@ -181,9 +186,7 @@ through `includes`. For this module:
    year can be created or changed, drafts included.
 
 A finalized entry is never deleted, nor are open items, clearings, and accounts and fiscal years with
-entries (`accounting.not_deletable`); set an account that is no longer used to inactive. If another module attaches a type of its own
-to journal entries, the module's account `ledger` needs the right `freeze` on that type as well, or
-finalizing such an entry fails. Activating the module, and every upgrade of
+entries (`accounting.not_deletable`); set an account that is no longer used to inactive. Activating the module, and every upgrade of
 it, freezes the entries finalized before and all clearings (see
 [../operator/README.md](../operator/README.md#upgrades)).
 

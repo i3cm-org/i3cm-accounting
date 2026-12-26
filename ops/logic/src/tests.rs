@@ -1,6 +1,7 @@
 use super::*;
 
 mod booking;
+mod copying;
 mod freeze;
 mod guard;
 mod invoice;
@@ -10,6 +11,7 @@ mod paying;
 mod payments;
 mod reversal;
 mod rooms;
+mod suggesting;
 mod tax;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,6 +30,8 @@ struct Fake {
     /// Outside the rooms of the module: the account `ledger` cannot read them.
     outside: Vec<String>,
     may_write: bool,
+    /// Without the right to delete, which modules that pay hold and the head of accounting does not.
+    no_delete: bool,
     orders: RefCell<Vec<Value>>,
     system_orders: RefCell<Vec<Value>>,
     queries: RefCell<Vec<String>>,
@@ -167,10 +171,11 @@ impl Host for FakeSystem<'_> {
 }
 
 /// The types the profile `ledger` reads (and its rooms hold them all).
-const LEDGER_READS: [&str; 16] = [
+const LEDGER_READS: [&str; 17] = [
     PAYMENT_BLOCK,
     PAYMENT_RELEASED,
     PAYMENT_INSTRUCTED,
+    PAYMENT_WITHDRAWN,
     CREDITOR,
     TAX_RATE,
     PAYMENTS_BOOKED,
@@ -217,7 +222,7 @@ impl FakeLedger<'_> {
                 t.keys()
                     .all(|k| [OPEN_ITEM, CLEARING, PAYMENT_BLOCK].contains(&k.as_str()))
             }),
-            "attach" => [PAYMENT_BLOCK, PAYMENT_RELEASED]
+            "attach" => [PAYMENT_BLOCK, PAYMENT_RELEASED, PAYMENT_WITHDRAWN]
                 .iter()
                 .any(|t| op["type"] == *t),
             "detach" => [PAYMENT_BLOCK, PAYMENT_RELEASED, PAYMENT_INSTRUCTED]
@@ -225,14 +230,11 @@ impl FakeLedger<'_> {
                 .any(|t| op["type"] == *t),
             "update" => self.carries(id, &[OPEN_ITEM]),
             "link" => op["reference"].as_str().is_some_and(|r| {
-                ["OpenItem.", "Clearing.", "PaymentReleased."]
-                    .iter()
-                    .any(|t| {
-                        r.strip_prefix("accounting:")
-                            .is_some_and(|r| r.starts_with(t))
-                    })
+                ["OpenItem.", "Clearing."].iter().any(|t| {
+                    r.strip_prefix("accounting:")
+                        .is_some_and(|r| r.starts_with(t))
+                })
             }),
-            "unlink" => op["end"] == "by" && self.carries(id, &[PAYMENT_RELEASED]),
             "freeze" => self.carries(id, &[ENTRY, LINE]),
             "hold" => self.carries(id, &[LINE, OPEN_ITEM]),
             _ => false,
@@ -336,7 +338,7 @@ impl Host for Fake {
                 return Ok(false);
             }
         }
-        Ok(self.may_write)
+        Ok(self.may_write && !(self.no_delete && art.starts_with("delete@")))
     }
     fn query(&self, t: &str, filter: &Value) -> Result<Value, String> {
         self.queries.borrow_mut().push(t.to_string());
@@ -378,6 +380,7 @@ fn line(entry: &str, side: &str, amount: &str, currency: &str) -> Value {
 fn books(status: &str, year_status: &str, lines: &[(&str, &str, &str)]) -> Fake {
     let mut f = Fake {
         may_write: true,
+        no_delete: false,
         ..Default::default()
     };
     f.objects.insert("y".into(), year(year_status));

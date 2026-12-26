@@ -192,6 +192,8 @@ accounting-PaymentReleased-name = Zur Zahlung frei { $date }
 accounting-PaymentReleased-description = Zur Zahlung frei
 accounting-PaymentInstructed-name = Zahlung angewiesen { $date }
 accounting-PaymentInstructed-description = Zahlung angewiesen
+accounting-PaymentWithdrawn-name = Zahlung zurückgezogen
+accounting-PaymentWithdrawn-description = Eine angewiesene Zahlung wurde zurückgezogen
 
 accounting-blockedPayments--label-_name = Gesperrte Zahlungen
 accounting-blockedPayments--label-dueDate = Fällig
