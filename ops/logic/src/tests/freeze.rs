@@ -82,7 +82,7 @@ fn freezing_checks_the_status_only() {
 fn upgrade_freezes_finalized_entries_and_clearings_in_one_go() {
     let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
     f.objects.insert("d".into(), entry("draft", &[]));
-    let out = upgrade(
+    let out = all_sections(
         &f,
         &json!({ "on": "upgrade", "module": "accounting", "from": "0.3.1", "to": "0.4.0" }),
     )
@@ -101,9 +101,9 @@ fn a_second_upgrade_writes_nothing() {
     let mut f = with_item(&[("c1", "50.00")], "69.00", "partial");
     // the fiscal year has its room already; rooms and assignments are tested with `rooms`
     f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
-    upgrade(&f, &json!({ "on": "activate" })).unwrap();
+    all_sections(&f, &json!({ "on": "activate" })).unwrap();
     end_order(&mut f);
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["frozenEntries"], 0);
     assert_eq!(out["frozenClearings"], 0);
     assert!(f.orders.borrow().is_empty());
@@ -113,7 +113,7 @@ fn a_second_upgrade_writes_nothing() {
 fn upgrade_names_several_issuers_and_deletes_none() {
     let mut f = with_item(&[], "69.00", "open");
     f.objects.get_mut("y").unwrap()["references"]["room"] = json!(["room-y"]);
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["issuers"], json!([]));
     for id in ["iss1", "iss2"] {
         f.objects.insert(
@@ -122,7 +122,7 @@ fn upgrade_names_several_issuers_and_deletes_none() {
         );
     }
     f.orders.borrow_mut().clear();
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["issuers"], json!(["iss1", "iss2"]));
     let deleted = f
         .orders
@@ -150,7 +150,7 @@ fn upgrade_writes_nothing_for_the_issuer() {
         "iss".into(),
         obj(ISSUER, json!({ "name": "A", "country": "DE" }), json!({})),
     );
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&f, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["issuers"], json!([]));
     assert!(out.get("moduleUnset").is_none());
     assert!(
@@ -169,28 +169,42 @@ fn seal_refuses_an_entry_the_carrier_cannot_read() {
 }
 
 #[test]
-fn upgrade_pages_through_many_entries_and_freezes_in_chunks() {
+fn an_upgrade_freezes_many_entries_in_sections() {
     let mut f = Fake::default();
-    for i in 0..1201 {
+    for i in 0..230 {
         f.objects
             .insert(format!("e{i:04}"), entry("finalized", &[]));
     }
     f.objects.insert("d".into(), entry("draft", &[]));
-    let out = upgrade(&f, &json!({ "on": "upgrade" })).unwrap();
-    assert_eq!(out["frozenEntries"], 1201);
-    let sizes: Vec<usize> = f
-        .orders
-        .borrow()
-        .iter()
-        .map(|o| o.as_array().unwrap().len())
-        .collect();
-    assert_eq!(sizes, vec![500, 500, 201]);
-    let mut ids = frozen(&f.orders.borrow());
-    ids.sort();
-    ids.dedup();
-    assert_eq!(ids.len(), 1201);
-    // three pages of entries, one of clearings
-    let queries = f.queries.borrow();
-    assert_eq!(queries.iter().filter(|q| q.as_str() == ENTRY).count(), 3);
-    assert_eq!(queries.iter().filter(|q| q.as_str() == CLEARING).count(), 1);
+    for on in ["activate", "upgrade"] {
+        let mut p = json!({ "on": on });
+        let mut sizes = vec![];
+        let out = loop {
+            let out = upgrade(&f, &p).unwrap();
+            sizes.push(frozen(&f.orders.borrow()).len());
+            end_order(&mut f);
+            if out["more"] != true {
+                break out;
+            }
+            p["state"] = out["state"].clone();
+        };
+        if on == "activate" {
+            // full sections first; what finds nothing needs none of its own
+            assert_eq!(sizes, [100, 100, 30, 0]);
+            assert_eq!(out["frozenEntries"], 230);
+        } else {
+            // each step looks through the stock with a time limit of its own
+            assert_eq!(sizes, [0; 5]);
+            assert_eq!(out["frozenEntries"], 0);
+        }
+        assert!(out.get("step").is_none());
+    }
+    assert!(f.objects["d"]["frozen"].is_null());
+}
+
+#[test]
+fn an_activation_with_nothing_to_freeze_is_one_order() {
+    let out = upgrade(&Fake::default(), &json!({ "on": "activate" })).unwrap();
+    assert!(out.get("more").is_none());
+    assert_eq!(out["issuers"], json!([]));
 }

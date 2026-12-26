@@ -240,6 +240,11 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.13.1.** No data changes.
+
+- The upgrade works in sections with 10 seconds each, instead of 10 seconds for all of it. After restoring a database
+  from a dump run `ANALYZE` first (see [Upgrades](docs/operator/README.md#upgrades)).
+
 **Changes in 0.13.0.** No data changes. Needs kernel 0.13.0-beta.1 or later.
 
 - `withdrawPayment` asks a person for a `reason`, which stays at the open item (new type `PaymentWithdrawn`).

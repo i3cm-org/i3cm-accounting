@@ -161,10 +161,10 @@ fn held(
 
 /// The orders a hook writes: assignments made (`profile`, `holder`, `room`) and ended (ids).
 #[derive(Default)]
-struct Changes {
+pub(crate) struct Changes {
     ops: Vec<Value>,
-    assigned: Vec<Value>,
-    ended: Vec<String>,
+    pub(crate) assigned: Vec<Value>,
+    pub(crate) ended: Vec<String>,
 }
 
 impl Changes {
@@ -485,10 +485,9 @@ pub fn sync_mandate(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(changes.answer(id))
 }
 
-/// Part A of the lifecycle hook `upgrade`, as the carrier and in one go: a room for every fiscal
-/// year without one, then the advisors' assignments for all mandates. Creates no desks. A second
-/// run finds nothing to do and writes nothing.
-pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
+/// Step of the lifecycle hook, as the carrier: a room for every fiscal year without one. Creates no
+/// desks. Answers how many; a second run finds nothing to do.
+pub(crate) fn upgrade_years(sys: &dyn Host) -> Result<usize, String> {
     let mut ops = vec![];
     let mut parent: Option<String> = None;
     for y in all_of(sys, YEAR)? {
@@ -511,15 +510,16 @@ pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
     if !ops.is_empty() {
         sys.order(&Value::Array(ops))?;
     }
+    Ok(year_rooms)
+}
+
+/// Step of the lifecycle hook, as the carrier, after the rooms of the years: the advisors' assignments
+/// for all mandates. A second run writes nothing.
+pub(crate) fn upgrade_advisors(sys: &dyn Host) -> Result<Changes, String> {
     let mandates = all_of(sys, MANDATE)?;
     let mut advisors = advisors_of(sys, &mandates);
     // also who still holds an advisor's assignment without a mandate, and duplicates of
     // `advisor-base` that versions before 0.5.1 made on every sync: the sync ends them
     advisors.extend(advisor_holders(sys)?);
-    let changes = sync_advisors(sys, &advisors)?;
-    Ok(json!({
-        "yearRooms": year_rooms,
-        "assigned": changes.assigned.len(),
-        "ended": changes.ended.len(),
-    }))
+    sync_advisors(sys, &advisors)
 }

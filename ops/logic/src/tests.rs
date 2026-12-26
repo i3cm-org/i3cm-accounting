@@ -786,3 +786,16 @@ fn the_ledger_fake_holds_only_the_ledger_profile() {
         .is_err()
     );
 }
+
+/// The upgrade hook to its last section, as the kernel calls it.
+fn all_sections(host: &dyn Host, params: &Value) -> Result<Value, String> {
+    let mut params = params.clone();
+    for _ in 0..20 {
+        let out = crate::freeze::upgrade(host, &params)?;
+        if out["more"] != true {
+            return Ok(out);
+        }
+        params["state"] = out["state"].clone();
+    }
+    panic!("the upgrade does not end: {params}");
+}

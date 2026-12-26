@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::freeze::upgrade;
+use super::all_sections;
 use crate::rooms::*;
 use crate::{CLEARING, ENTRY, Host, YEAR, part};
 
@@ -789,7 +789,7 @@ fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
         system: true,
         read_only: false,
     };
-    let out = upgrade(
+    let out = all_sections(
         &host,
         &json!({ "on": "upgrade", "module": "accounting", "from": "0.3.1", "to": "0.5.0" }),
     )
@@ -818,7 +818,7 @@ fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
     assert!(w.view("d-old").unwrap()["references"]["room"].is_null());
     // a second run writes nothing
     let before = w.writes();
-    let out = upgrade(&host, &json!({ "on": "activate" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "activate" })).unwrap();
     assert_eq!(w.writes(), before);
     assert_eq!(out["frozenEntries"], 0);
     assert_eq!(out["yearRooms"], 0);
@@ -901,13 +901,13 @@ fn upgrade_ends_duplicates_and_assignments_without_a_mandate() {
         system: true,
         read_only: false,
     };
-    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["assigned"], 0);
     assert_eq!(out["ended"], 4);
     assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[R_MAIN]));
     assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r26]));
     let before = w.writes();
-    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(w.writes(), before, "a second run writes nothing");
     assert_eq!(out["ended"], 0);
 }
@@ -1014,7 +1014,7 @@ fn upgrade_passes_over_assignments_the_carrier_cannot_read() {
         system: true,
         read_only: false,
     };
-    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["ended"], 0);
     assert!(w.view("in-root").is_some());
 }
