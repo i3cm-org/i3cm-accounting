@@ -171,7 +171,7 @@ fn seal_refuses_an_entry_the_carrier_cannot_read() {
 #[test]
 fn an_upgrade_freezes_many_entries_in_sections() {
     let mut f = Fake::default();
-    for i in 0..230 {
+    for i in 0..50 {
         f.objects
             .insert(format!("e{i:04}"), entry("finalized", &[]));
     }
@@ -190,8 +190,8 @@ fn an_upgrade_freezes_many_entries_in_sections() {
         };
         if on == "activate" {
             // full sections first; what finds nothing needs none of its own
-            assert_eq!(sizes, [100, 100, 30, 0]);
-            assert_eq!(out["frozenEntries"], 230);
+            assert_eq!(sizes, [20, 20, 10, 0]);
+            assert_eq!(out["frozenEntries"], 50);
         } else {
             // each step looks through the stock with a time limit of its own
             assert_eq!(sizes, [0; 5]);

@@ -17,7 +17,12 @@ fn parse(text: Result<String, String>) -> Result<Value, String> {
 
 impl Host for Kernel<'_> {
     fn get(&self, id: &str) -> Result<Value, String> {
-        parse(self.0.get(id))
+        let view = parse(self.0.get(id))?;
+        // from kernel 0.13.0-beta.2 on, what the open order deleted is still answered, marked
+        if view["deleted"] == true {
+            return Err(accounting_logic::error("object.not_found", 404, "not allowed or not found", "", json!({ "id": id })));
+        }
+        Ok(view)
     }
 
     fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {

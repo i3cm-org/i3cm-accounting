@@ -584,7 +584,7 @@ what the account `system` reads, the objects in the rooms of the module. The ker
 it has carried over the assignments of the tenant and before it applies the placement rules, so
 the rules then find the rooms of the fiscal years and place the finalized entries there.
 
-An upgrade works in sections, each an order of its own with the kernel's 10 seconds: one per step above, and one per 100
+An upgrade works in sections, each an order of its own with the kernel's 10 seconds: one per step above, and one per 20
 objects frozen. Coming from 0.5.1 or later it leaves out steps 1 and 2: everything is frozen already.
 An activation needs further sections only if there is something to freeze. An object that does not become frozen ends the
 upgrade with `accounting.not_frozen` (409). If a section fails with

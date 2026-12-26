@@ -76,7 +76,8 @@ pub(crate) fn all(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>,
 }
 
 /// How many objects a section of the upgrade freezes; an entry brings its lines along.
-const SECTION: usize = 100;
+/// Small, because a database without statistics takes long for each line.
+const SECTION: usize = 20;
 
 /// The steps of the lifecycle hook, in this order.
 const STEPS: [&str; 5] = ["entries", "clearings", "years", "advisors", "issuers"];

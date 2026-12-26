@@ -173,7 +173,7 @@ identity that may write it, administrators included; the kernel enforces this, n
 - **Existing data.** The module's `activate` and `upgrade` hook freezes, in each tenant, every
   finalized entry not frozen yet and then every clearing not frozen yet, as the account `system`.
   Then it creates a room for every fiscal year without one and assigns the advisors from their
-  mandates. It creates no desks. A second run finds nothing and writes nothing. An upgrade works in sections, each an order with the kernel's 10 seconds: one per step and per 100 objects frozen.
+  mandates. It creates no desks. A second run finds nothing and writes nothing. An upgrade works in sections, each an order with the kernel's 10 seconds: one per step and per 20 objects frozen.
 
 The head of accounting (`accounting:chief`) holds the right `history` (earlier versions) on entries,
 lines, open items and clearings; no other profile does. The kernel asks for it when earlier

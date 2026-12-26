@@ -340,7 +340,7 @@ fn sync_advisor(
             for y in end_of(sys, &mview, &m, "fiscalYears")? {
                 let room = seen
                     .entry(y.clone())
-                    .or_insert_with(|| sys.get(&y).ok().and_then(|v| first_end(&v, "room")))
+                    .or_insert_with(|| room_of_year(sys, &y))
                     .clone();
                 rooms.extend(room);
             }
@@ -485,14 +485,23 @@ pub fn sync_mandate(host: &dyn Host, params: &Value) -> Result<Value, String> {
     Ok(changes.answer(id))
 }
 
+/// The room of a fiscal year. Asks for this end only: the view of a year brings along every entry
+/// that points at it, which takes seconds in a database without statistics.
+fn room_of_year(sys: &dyn Host, year: &str) -> Option<String> {
+    sys.ends(year, "room", 0, 1).ok()?.into_iter().next()
+}
+
 /// Step of the lifecycle hook, as the carrier: a room for every fiscal year without one. Creates no
 /// desks. Answers how many; a second run finds nothing to do.
 pub(crate) fn upgrade_years(sys: &dyn Host) -> Result<usize, String> {
     let mut ops = vec![];
     let mut parent: Option<String> = None;
     for y in all_of(sys, YEAR)? {
+        if room_of_year(sys, &y).is_some() {
+            continue;
+        }
         let Ok(view) = sys.get(&y) else { continue };
-        if part(&view, YEAR).is_none() || first_end(&view, "room").is_some() {
+        if part(&view, YEAR).is_none() {
             continue;
         }
         if parent.is_none() {

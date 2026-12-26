@@ -32,6 +32,8 @@ struct World {
     names: RefCell<BTreeSet<String>>,
     /// Several calls of `order` belong to one order; otherwise each call is an order of its own.
     one_order: Cell<bool>,
+    /// The objects read as a whole, with everything that points at them.
+    reads: RefCell<Vec<String>>,
 }
 
 /// The reverse end of a reference, where the code reads one.
@@ -305,6 +307,7 @@ impl Host for Hand<'_> {
     /// The object as the kernel shows it: `rooms` without the room `accounting`, which nobody
     /// here reads (the carrier reads only the rooms below it).
     fn get(&self, id: &str) -> Result<Value, String> {
+        self.world.reads.borrow_mut().push(id.to_string());
         let mut v = self.world.view(id).ok_or_else(not_found)?;
         if !readable(&v) {
             return Err(not_found());
@@ -315,7 +318,7 @@ impl Host for Hand<'_> {
         Ok(v)
     }
     fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
-        let v = self.get(id)?;
+        let v = self.world.view(id).filter(readable).ok_or_else(not_found)?;
         Ok(v["references"][end]
             .as_array()
             .into_iter()
@@ -910,6 +913,25 @@ fn upgrade_ends_duplicates_and_assignments_without_a_mandate() {
     let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(w.writes(), before, "a second run writes nothing");
     assert_eq!(out["ended"], 0);
+}
+
+/// The view of a year carries every entry of the year: without statistics in the database that
+/// read alone takes longer than a section may.
+#[test]
+fn an_upgrade_does_not_read_a_year_that_has_its_room() {
+    let w = books();
+    years(&w);
+    add_mandate(&w, "m1", "adv1", &["y25", "y26"]);
+    let host = Hand {
+        world: &w,
+        system: true,
+        read_only: false,
+    };
+    w.reads.borrow_mut().clear(); // the hooks that made the rooms read the years
+    all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
+    let reads = w.reads.borrow();
+    assert!(reads.iter().any(|r| r == "m1"));
+    assert!(!reads.iter().any(|r| r == "y25" || r == "y26"));
 }
 
 // --- several hook runs in one order: local names do not collide
