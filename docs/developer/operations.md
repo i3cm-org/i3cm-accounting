@@ -301,6 +301,9 @@ invoice set `invoiceState` to `pending` again. Number, dates and receipt are tho
 finalizing. The copy of an entry of a closed year gets today as `documentDate` and `postingDate` and the fiscal year open
 today (`accounting.no_open_year` if there is none).
 
+The copy links to its source (`clonedFrom`), so the kernel refuses to delete a draft while a copy of it lives
+(`object.referenced`); unlink that end of the copy first.
+
 A clearing cannot be copied (`accounting.not_clonable`, 409); use `clear`. Desks and fiscal years cannot be copied either,
 because each has a room of its own; the kernel refuses it.
 
