@@ -93,7 +93,9 @@ the module's own account reads: the objects in the rooms of the module. The kern
 carrying over the tenant's assignments and before applying the placement rules, which then place
 finalized entries in the rooms of their fiscal years. An upgrade works in sections, each an order of its own with the
 kernel's 10 seconds: one per step, and one per 100 objects frozen (up to 0.13.0 the whole run had
-10 seconds). Coming from 0.5.1 or later there is nothing to freeze, and since 0.13.1 the hook does not look for it. If a
+10 seconds). Coming from 0.5.1 or later there is nothing to freeze, and since 0.13.1 the hook does not look for it.
+An entry finalized before 0.5.1 outside the rooms of the module and brought there later is no longer frozen by an upgrade;
+an identity with the right `freeze` on entries freezes it by hand. If a
 section fails (an open task at an old entry: `object.no_freeze`; `module.timeout`), the module stays held in that tenant,
 what earlier sections did stays, and the next sync goes on there. The same holds for activating the module where there
 are old entries to freeze: remove what is in the way and sync again, do not activate again. **After restoring a database
