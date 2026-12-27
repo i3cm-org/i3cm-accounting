@@ -34,6 +34,9 @@ struct World {
     one_order: Cell<bool>,
     /// The objects read as a whole, with everything that points at them.
     reads: RefCell<Vec<String>>,
+    /// Deleted by the open order: `get` finds them no more, `ends` still lists their links (kernel
+    /// 0.13.0-beta.2), and nothing can be linked to them.
+    gone: RefCell<BTreeSet<String>>,
 }
 
 /// The reverse end of a reference, where the code reads one.
@@ -176,6 +179,15 @@ impl World {
                 "link" => {
                     let to = resolve(&locals, &op["to"]);
                     assert!(self.view(&to).is_some(), "link to an unknown object {to}");
+                    if self.gone.borrow().contains(&to) {
+                        return Err(crate::error(
+                            "object.deleted",
+                            409,
+                            "deleted",
+                            "",
+                            json!({}),
+                        ));
+                    }
                     self.link(
                         op["reference"].as_str().unwrap(),
                         &resolve(&locals, &op["from"]),
@@ -309,7 +321,7 @@ impl Host for Hand<'_> {
     fn get(&self, id: &str) -> Result<Value, String> {
         self.world.reads.borrow_mut().push(id.to_string());
         let mut v = self.world.view(id).ok_or_else(not_found)?;
-        if !readable(&v) {
+        if !readable(&v) || self.world.gone.borrow().contains(id) {
             return Err(not_found());
         }
         if let Some(rooms) = v["rooms"].as_array_mut() {
@@ -965,6 +977,63 @@ fn two_desks_for_one_clerk_in_one_order() {
         w.assigned(P_DESK),
         pairs("clerk1", &[w.room_of("d1"), w.room_of("d2")])
     );
+}
+
+/// `[delete clerk1, unlink d1.clerk, unlink d2.clerk]`: at the first unlink the other desk still names
+/// the deleted clerk, whose assignments ended with the delete. The same with an advisor's mandates.
+#[test]
+fn a_holder_deleted_in_the_same_order_gets_no_assignment() {
+    let w = books();
+    add_desk(&w, "d1", "One", "clerk1");
+    add_desk(&w, "d2", "Two", "clerk1");
+    for d in ["d1", "d2"] {
+        run(&w, sync_desk, &hook("create", DESK, d)).unwrap();
+    }
+    assert_eq!(w.assigned("accounting:desk").len(), 2);
+    add_year(&w, "y1", 2026);
+    run(&w, year_room, &hook("create", YEAR, "y1")).unwrap();
+    add_mandate(&w, "m1", "adv1", &["y1"]);
+    add_mandate(&w, "m2", "adv1", &["y1"]);
+    run(&w, sync_mandate, &hook("create", MANDATE, "m1")).unwrap();
+    assert_eq!(w.assigned("accounting:advisor").len(), 1);
+
+    let assignments: Vec<String> = w
+        .objects
+        .borrow()
+        .iter()
+        .filter(|(_, v)| part(v, ASSIGNMENT).is_some())
+        .map(|(id, _)| id.clone())
+        .collect();
+    for a in &assignments {
+        w.delete(a);
+    }
+    w.gone
+        .borrow_mut()
+        .extend(["clerk1".to_string(), "adv1".to_string()]);
+    for (f, t, reference, end, from, to) in [
+        (
+            sync_desk as Hook,
+            DESK,
+            "accounting:Desk.clerk",
+            "clerk",
+            "d1",
+            "clerk1",
+        ),
+        (
+            sync_mandate as Hook,
+            MANDATE,
+            "accounting:Mandate.advisor",
+            "advisor",
+            "m1",
+            "adv1",
+        ),
+    ] {
+        w.unlink(reference, from, to);
+        run(&w, f, &json!({ "phase": "after", "on": "unlink", "type": t, "id": from, "end": end, "other": to })).unwrap();
+    }
+    assert!(w.assigned("accounting:desk").is_empty());
+    assert!(w.assigned("accounting:advisor").is_empty());
+    assert!(w.assigned("accounting:advisor-base").is_empty());
 }
 
 #[test]

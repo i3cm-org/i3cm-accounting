@@ -314,6 +314,16 @@ fn other_at(params: &Value, end: &str) -> Option<String> {
     }
 }
 
+/// Has the open order deleted this holder? From kernel 0.13.0-beta.2 on, `ends` still lists the desks
+/// and mandates of such a holder, and the kernel refuses an assignment to it. Asked only before the
+/// first assignment of a holder: reading a user account brings along everything that points at it.
+fn is_gone(sys: &dyn Host, holder: &str) -> Result<bool, String> {
+    match sys.get(holder) {
+        Err(e) if e.contains("\"object.not_found\"") => Ok(true),
+        r => r.map(|_| false),
+    }
+}
+
 /// Bring a clerk's `desk` assignments in step with the desks they book at: one at the room of each
 /// desk whose `clerk` they are.
 fn sync_clerk(sys: &dyn Host, clerk: &str, changes: &mut Changes) -> Result<(), String> {
@@ -326,6 +336,9 @@ fn sync_clerk(sys: &dyn Host, clerk: &str, changes: &mut Changes) -> Result<(), 
         }
     }
     let have = held(sys, clerk, &[P_DESK], None)?;
+    if have.is_empty() && !want.is_empty() && is_gone(sys, clerk)? {
+        return Ok(());
+    }
     changes.reconcile(&have, P_DESK, clerk, &want);
     Ok(())
 }
@@ -337,6 +350,7 @@ fn sync_advisor(
     sys: &dyn Host,
     main_room: &str,
     advisor: &str,
+    in_hook: bool,
     changes: &mut Changes,
 ) -> Result<(), String> {
     let mut mandates = 0;
@@ -356,6 +370,9 @@ fn sync_advisor(
         }
     }
     let have = held(sys, advisor, &[P_ADVISOR, P_ADVISOR_BASE], Some(main_room))?;
+    if in_hook && have.is_empty() && mandates > 0 && is_gone(sys, advisor)? {
+        return Ok(());
+    }
     changes.reconcile(&have, P_ADVISOR, advisor, &rooms);
     let base: BTreeSet<String> = if mandates > 0 {
         BTreeSet::from([main_room.to_string()])
@@ -366,15 +383,20 @@ fn sync_advisor(
     Ok(())
 }
 
-/// Sync the advisors given, in one order.
-fn sync_advisors(sys: &dyn Host, advisors: &BTreeSet<String>) -> Result<Changes, String> {
+/// Sync the advisors given, in one order. `in_hook`: in a caller's order, which may have deleted one
+/// of them; the upgrade deletes no holder and does not ask.
+fn sync_advisors(
+    sys: &dyn Host,
+    advisors: &BTreeSet<String>,
+    in_hook: bool,
+) -> Result<Changes, String> {
     let mut changes = Changes::default();
     if advisors.is_empty() {
         return Ok(changes);
     }
     let main_room = module_room(sys, MAIN_ROOM)?;
     for advisor in advisors {
-        sync_advisor(sys, &main_room, advisor, &mut changes)?;
+        sync_advisor(sys, &main_room, advisor, in_hook, &mut changes)?;
     }
     changes.write(sys)?;
     Ok(changes)
@@ -435,6 +457,7 @@ pub fn year_room(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let changes = sync_advisors(
         sys.as_ref(),
         &advisors_of(sys.as_ref(), &refs(&view, "mandates")),
+        true,
     )?;
     Ok(json!({ "id": id, "room": room, "created": created,
         "assigned": changes.assigned, "ended": changes.ended }))
@@ -490,7 +513,7 @@ pub fn sync_mandate(host: &dyn Host, params: &Value) -> Result<Value, String> {
         advisors.extend(refs(&view, "advisor"));
     }
     advisors.extend(other_at(params, "advisor"));
-    let changes = sync_advisors(sys.as_ref(), &advisors)?;
+    let changes = sync_advisors(sys.as_ref(), &advisors, true)?;
     Ok(changes.answer(id))
 }
 
@@ -537,5 +560,5 @@ pub(crate) fn upgrade_advisors(sys: &dyn Host) -> Result<Changes, String> {
     // also who still holds an advisor's assignment without a mandate, and duplicates of
     // `advisor-base` that versions before 0.5.1 made on every sync: the sync ends them
     advisors.extend(advisor_holders(sys)?);
-    sync_advisors(sys, &advisors)
+    sync_advisors(sys, &advisors, false)
 }
