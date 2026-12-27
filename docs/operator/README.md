@@ -104,7 +104,8 @@ refuses to complete the task (`module.upgrade_pending`); the way out is to unlin
 `tasks:Task` from the entry and sync again. After any other failure (`module.timeout`) what earlier sections did stays as
 well, and the next sync goes on there; do not activate again. **After restoring a database from a dump run `ANALYZE`
 before the first start of the kernel:** without statistics PostgreSQL searches slowly, and the upgrade to 0.13.0 failed on
-a restored tenant with 3,000 entries. If it did, run `ANALYZE` and start the kernel again.
+a restored tenant with 3,000 entries. If it did, run `ANALYZE` and start the kernel again. Without statistics a change of the clerk of a
+desk or the advisor of a mandate can end with `module.timeout` as well, if many entries point at that user account.
 Until the hook has run for the installed version, the kernel answers the module's operations
 in that tenant with `module.upgrade_pending` (409). Callers that matched on `accounting.finalized`
 or `accounting.clearing_fixed` must match on the kernel's `object.frozen` instead.
