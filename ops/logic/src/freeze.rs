@@ -75,28 +75,68 @@ pub(crate) fn all(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>,
     }
 }
 
-/// Freeze the objects, at most 500 operations per order call, all in the open order.
-fn freeze_all(host: &dyn Host, ids: &[String]) -> Result<(), String> {
-    for chunk in ids.chunks(500) {
-        let ops: Vec<Value> = chunk
-            .iter()
-            .map(|id| json!({ "op": "freeze", "id": id }))
-            .collect();
-        host.order(&Value::Array(ops))?;
-    }
-    Ok(())
+/// How many objects a section of the upgrade freezes; an entry brings its lines along.
+/// Small, because a database without statistics takes long for each line.
+const SECTION: usize = 20;
+
+/// The steps of the lifecycle hook, in this order.
+const STEPS: [&str; 5] = ["entries", "clearings", "years", "advisors", "issuers"];
+
+/// Since this version whatever is finalized or cleared is frozen in the same order, and the upgrade to it
+/// froze what was there before.
+const FROZEN_SINCE: [u64; 3] = [0, 5, 1];
+
+/// Does an upgrade from this version find nothing to freeze? Looking for it reads every entry.
+fn nothing_unfrozen(from: Option<&str>) -> bool {
+    let numbers = from
+        .unwrap_or_default()
+        .split(['-', '+'])
+        .next()
+        .unwrap_or_default()
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<Vec<u64>, _>>();
+    numbers.is_ok_and(|v| v.len() == 3 && v.as_slice() >= FROZEN_SINCE.as_slice())
 }
 
-/// Lifecycle hook on `activate` and `upgrade`, as the carrier and in one go. Part B freezes every
-/// finalized entry not frozen yet, then every clearing not frozen yet; balance is not checked again,
-/// every finalized entry was checked when it was finalized. Part A then creates a room for every
-/// fiscal year without one and assigns the advisors from their mandates (see `rooms`). Part C looks
-/// at the issuer, which is the module's configuration: a tenant has at most one. Data from before
-/// that rule may hold several; part C deletes none and names them under `issuers` (empty when there
-/// is at most one), so the head of accounting keeps one by hand. It writes nothing for the issuer.
-/// A second run finds nothing and writes nothing.
+/// Freeze the next objects that match, and say how many: fewer than `SECTION` are the last ones. `last` is
+/// the first one of the section before: found again, it did not become frozen, and the hook would not end.
+fn freeze_some(host: &dyn Host, t: &str, filter: &str, last: &mut Value) -> Result<usize, String> {
+    let page = host.query(t, &json!({ "where": filter, "limit": SECTION }))?;
+    let ids = crate::rooms::ids_of(&page);
+    if let Some(id) = ids.first() {
+        if last == id.as_str() {
+            return Err(error(
+                "accounting.not_frozen",
+                409,
+                "an object was frozen in the upgrade and is not frozen",
+                "Look for a hook of another module that keeps it from being frozen.",
+                json!({ "id": id }),
+            ));
+        }
+        *last = json!(id);
+        let ops = ids.iter().map(|id| json!({ "op": "freeze", "id": id }));
+        host.order(&Value::Array(ops.collect()))?;
+    }
+    Ok(ids.len())
+}
+
+/// Lifecycle hook on `activate` and `upgrade`, as the carrier. First it freezes every finalized entry not
+/// frozen yet, then every clearing; balance is not checked again, every finalized entry was checked
+/// when it was finalized. Then it creates a room for every fiscal year without one and assigns the
+/// advisors from their mandates (see `rooms`). Last it looks at the issuer, which is the module's
+/// configuration: a tenant has at most one. Data from before that rule may hold several; it deletes
+/// none and names them under `issuers` (empty when there is at most one), so the head of accounting
+/// keeps one by hand. A second run finds nothing and writes nothing.
+///
+/// Coming from 0.5.1 or later it does not look for anything to freeze: there is none, and to find that out
+/// takes a search through all entries.
+///
+/// It works in sections, each an order of its own with the kernel's full time limit: every step of an
+/// upgrade is one, and each `SECTION` objects frozen. An activation stays in one order as long as
+/// there is nothing to freeze. `state` carries the step and the counts; a section may run twice.
 pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
-    if params.get("on").and_then(Value::as_str).is_none() {
+    let Some(on) = params.get("on").and_then(Value::as_str) else {
         return Err(error(
             "accounting.hook_only",
             400,
@@ -104,22 +144,69 @@ pub fn upgrade(host: &dyn Host, params: &Value) -> Result<Value, String> {
             "Use the module's operations instead.",
             json!({ "op": "upgrade" }),
         ));
+    };
+    let mut done = match params.get("state") {
+        Some(state) if state.is_object() => state.clone(),
+        _ => json!({ "step": STEPS[0], "frozenEntries": 0, "frozenClearings": 0,
+            "yearRooms": 0, "assigned": 0, "ended": 0 }),
+    };
+    let mut first = STEPS.iter().position(|s| done["step"] == *s).unwrap_or(0);
+    if on == "upgrade" && nothing_unfrozen(param(params, "from")) {
+        first = first.max(2);
     }
-    let entries = all(host, ENTRY, "status = 'finalized' and _frozen = false")?;
-    freeze_all(host, &entries)?;
-    let clearings = all(host, CLEARING, "_frozen = false")?;
-    freeze_all(host, &clearings)?;
-    let rooms = crate::rooms::upgrade_rooms(host)?;
-    let mut issuers = all(host, ISSUER, "name.exists()")?;
-    if issuers.len() < 2 {
-        issuers.clear();
+    let mut last = done["last"].take();
+    for (i, step) in STEPS.iter().enumerate().skip(first) {
+        let frozen = match *step {
+            "entries" => {
+                let filter = "status = 'finalized' and _frozen = false";
+                Some((
+                    "frozenEntries",
+                    freeze_some(host, ENTRY, filter, &mut last)?,
+                ))
+            }
+            "clearings" => Some((
+                "frozenClearings",
+                freeze_some(host, CLEARING, "_frozen = false", &mut last)?,
+            )),
+            "years" => {
+                done["yearRooms"] = json!(crate::rooms::upgrade_years(host)?);
+                None
+            }
+            "advisors" => {
+                let changes = crate::rooms::upgrade_advisors(host)?;
+                done["assigned"] = json!(changes.assigned.len());
+                done["ended"] = json!(changes.ended.len());
+                None
+            }
+            _ => {
+                let mut issuers = all(host, ISSUER, "name.exists()")?;
+                if issuers.len() < 2 {
+                    issuers.clear();
+                }
+                done["issuers"] = json!(issuers);
+                None
+            }
+        };
+        let mut next = i + 1;
+        let mut wrote = false;
+        if let Some((count, n)) = frozen {
+            done[count] = json!(done[count].as_u64().unwrap_or(0) + n as u64);
+            wrote = n > 0;
+            if n == SECTION {
+                next = i;
+            }
+        }
+        if let Some(step) = STEPS.get(next)
+            && (wrote || on == "upgrade")
+        {
+            done["step"] = json!(step);
+            done["last"] = last;
+            return Ok(json!({ "more": true, "state": done }));
+        }
     }
-    Ok(json!({
-        "frozenEntries": entries.len(),
-        "frozenClearings": clearings.len(),
-        "yearRooms": rooms["yearRooms"],
-        "assigned": rooms["assigned"],
-        "ended": rooms["ended"],
-        "issuers": issuers,
-    }))
+    if let Some(d) = done.as_object_mut() {
+        d.remove("step");
+        d.remove("last");
+    }
+    Ok(done)
 }

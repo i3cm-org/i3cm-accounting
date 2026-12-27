@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::items::hook_only;
-use crate::{Host, YEAR, end_of, error, first_end, param, part};
+use crate::{Host, YEAR, all_ends, end_of, error, first_end, param, part};
 
 pub const DESK: &str = "accounting:Desk";
 pub const MANDATE: &str = "accounting:Mandate";
@@ -73,6 +73,11 @@ pub(crate) fn all_of(host: &dyn Host, t: &str) -> Result<Vec<String>, String> {
 /// All objects of a type the identity reads that match a filter expression (none: all), page by
 /// page.
 pub(crate) fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<String>, String> {
+    Ok(ids_of(&Value::Array(all_views(host, t, filter)?)))
+}
+
+/// The same with their views, which carry the parts but no references.
+fn all_views(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<Value>, String> {
     let mut out = vec![];
     let mut after: Option<String> = None;
     loop {
@@ -83,12 +88,24 @@ pub(crate) fn all_where(host: &dyn Host, t: &str, filter: &str) -> Result<Vec<St
         if let Some(a) = &after {
             q["after"] = json!(a);
         }
-        let page = host.query(t, &q)?;
-        out.extend(ids_of(&page));
+        let mut page = host.query(t, &q)?;
+        if let Some(items) = page["items"].as_array_mut() {
+            out.append(items);
+        }
         match page["next"].as_str() {
             Some(n) if Some(n) != after.as_deref() => after = Some(n.to_string()),
             _ => return Ok(out),
         }
+    }
+}
+
+/// The ids at one end of an object; none if the identity cannot read it. For accounts and years: the
+/// view of such an object brings along the entries that point at it, which takes seconds in a
+/// database without statistics.
+fn end_ids(host: &dyn Host, id: &str, end: &str) -> Result<Vec<String>, String> {
+    match all_ends(host, id, end) {
+        Err(e) if e.contains("\"object.not_found\"") => Ok(vec![]),
+        r => r,
     }
 }
 
@@ -123,11 +140,8 @@ fn held(
     profiles: &[&str],
     main_room: Option<&str>,
 ) -> Result<Vec<Held>, String> {
-    let Ok(view) = sys.get(holder) else {
-        return Ok(vec![]);
-    };
     let mut out = vec![];
-    for a in end_of(sys, &view, holder, "assignments")? {
+    for a in end_ids(sys, holder, "assignments")? {
         let Ok(aview) = sys.get(&a) else { continue };
         let Some(attrs) = part(&aview, ASSIGNMENT) else {
             continue;
@@ -161,10 +175,10 @@ fn held(
 
 /// The orders a hook writes: assignments made (`profile`, `holder`, `room`) and ended (ids).
 #[derive(Default)]
-struct Changes {
+pub(crate) struct Changes {
     ops: Vec<Value>,
-    assigned: Vec<Value>,
-    ended: Vec<String>,
+    pub(crate) assigned: Vec<Value>,
+    pub(crate) ended: Vec<String>,
 }
 
 impl Changes {
@@ -300,20 +314,31 @@ fn other_at(params: &Value, end: &str) -> Option<String> {
     }
 }
 
+/// Has the open order deleted this holder? From kernel 0.13.0-beta.2 on, `ends` still lists the desks
+/// and mandates of such a holder, and the kernel refuses an assignment to it. Asked only before the
+/// first assignment of a holder: reading a user account brings along everything that points at it.
+fn is_gone(sys: &dyn Host, holder: &str) -> Result<bool, String> {
+    match sys.get(holder) {
+        Err(e) if e.contains("\"object.not_found\"") => Ok(true),
+        r => r.map(|_| false),
+    }
+}
+
 /// Bring a clerk's `desk` assignments in step with the desks they book at: one at the room of each
 /// desk whose `clerk` they are.
 fn sync_clerk(sys: &dyn Host, clerk: &str, changes: &mut Changes) -> Result<(), String> {
     let mut want = BTreeSet::new();
-    if let Ok(view) = sys.get(clerk) {
-        for d in end_of(sys, &view, clerk, "desks")? {
-            if let Ok(dview) = sys.get(&d)
-                && part(&dview, DESK).is_some()
-            {
-                want.extend(first_end(&dview, "room"));
-            }
+    for d in end_ids(sys, clerk, "desks")? {
+        if let Ok(dview) = sys.get(&d)
+            && part(&dview, DESK).is_some()
+        {
+            want.extend(first_end(&dview, "room"));
         }
     }
     let have = held(sys, clerk, &[P_DESK], None)?;
+    if have.is_empty() && !want.is_empty() && is_gone(sys, clerk)? {
+        return Ok(());
+    }
     changes.reconcile(&have, P_DESK, clerk, &want);
     Ok(())
 }
@@ -325,28 +350,29 @@ fn sync_advisor(
     sys: &dyn Host,
     main_room: &str,
     advisor: &str,
+    in_hook: bool,
     changes: &mut Changes,
 ) -> Result<(), String> {
     let mut mandates = 0;
     let mut rooms = BTreeSet::new();
     let mut seen: BTreeMap<String, Option<String>> = BTreeMap::new();
-    if let Ok(aview) = sys.get(advisor) {
-        for m in end_of(sys, &aview, advisor, "mandates")? {
-            let Ok(mview) = sys.get(&m) else { continue };
-            if part(&mview, MANDATE).is_none() {
-                continue;
+    for m in end_ids(sys, advisor, "mandates")? {
+        let Ok(mview) = sys.get(&m) else { continue };
+        if part(&mview, MANDATE).is_none() {
+            continue;
+        }
+        mandates += 1;
+        for y in end_of(sys, &mview, &m, "fiscalYears")? {
+            if !seen.contains_key(&y) {
+                seen.insert(y.clone(), room_of_year(sys, &y)?);
             }
-            mandates += 1;
-            for y in end_of(sys, &mview, &m, "fiscalYears")? {
-                let room = seen
-                    .entry(y.clone())
-                    .or_insert_with(|| sys.get(&y).ok().and_then(|v| first_end(&v, "room")))
-                    .clone();
-                rooms.extend(room);
-            }
+            rooms.extend(seen[&y].clone());
         }
     }
     let have = held(sys, advisor, &[P_ADVISOR, P_ADVISOR_BASE], Some(main_room))?;
+    if in_hook && have.is_empty() && mandates > 0 && is_gone(sys, advisor)? {
+        return Ok(());
+    }
     changes.reconcile(&have, P_ADVISOR, advisor, &rooms);
     let base: BTreeSet<String> = if mandates > 0 {
         BTreeSet::from([main_room.to_string()])
@@ -357,15 +383,20 @@ fn sync_advisor(
     Ok(())
 }
 
-/// Sync the advisors given, in one order.
-fn sync_advisors(sys: &dyn Host, advisors: &BTreeSet<String>) -> Result<Changes, String> {
+/// Sync the advisors given, in one order. `in_hook`: in a caller's order, which may have deleted one
+/// of them; the upgrade deletes no holder and does not ask.
+fn sync_advisors(
+    sys: &dyn Host,
+    advisors: &BTreeSet<String>,
+    in_hook: bool,
+) -> Result<Changes, String> {
     let mut changes = Changes::default();
     if advisors.is_empty() {
         return Ok(changes);
     }
     let main_room = module_room(sys, MAIN_ROOM)?;
     for advisor in advisors {
-        sync_advisor(sys, &main_room, advisor, &mut changes)?;
+        sync_advisor(sys, &main_room, advisor, in_hook, &mut changes)?;
     }
     changes.write(sys)?;
     Ok(changes)
@@ -426,6 +457,7 @@ pub fn year_room(host: &dyn Host, params: &Value) -> Result<Value, String> {
     let changes = sync_advisors(
         sys.as_ref(),
         &advisors_of(sys.as_ref(), &refs(&view, "mandates")),
+        true,
     )?;
     Ok(json!({ "id": id, "room": room, "created": created,
         "assigned": changes.assigned, "ended": changes.ended }))
@@ -481,19 +513,25 @@ pub fn sync_mandate(host: &dyn Host, params: &Value) -> Result<Value, String> {
         advisors.extend(refs(&view, "advisor"));
     }
     advisors.extend(other_at(params, "advisor"));
-    let changes = sync_advisors(sys.as_ref(), &advisors)?;
+    let changes = sync_advisors(sys.as_ref(), &advisors, true)?;
     Ok(changes.answer(id))
 }
 
-/// Part A of the lifecycle hook `upgrade`, as the carrier and in one go: a room for every fiscal
-/// year without one, then the advisors' assignments for all mandates. Creates no desks. A second
-/// run finds nothing to do and writes nothing.
-pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
+/// The room of a fiscal year, asking for this end only.
+fn room_of_year(sys: &dyn Host, year: &str) -> Result<Option<String>, String> {
+    Ok(end_ids(sys, year, "room")?.into_iter().next())
+}
+
+/// Step of the lifecycle hook, as the carrier: a room for every fiscal year without one. Creates no
+/// desks. Answers how many; a second run finds nothing to do.
+pub(crate) fn upgrade_years(sys: &dyn Host) -> Result<usize, String> {
     let mut ops = vec![];
     let mut parent: Option<String> = None;
-    for y in all_of(sys, YEAR)? {
-        let Ok(view) = sys.get(&y) else { continue };
-        if part(&view, YEAR).is_none() || first_end(&view, "room").is_some() {
+    for view in all_views(sys, YEAR, "")? {
+        let Some(y) = view["id"].as_str().map(String::from) else {
+            continue;
+        };
+        if room_of_year(sys, &y)?.is_some() {
             continue;
         }
         if parent.is_none() {
@@ -511,15 +549,16 @@ pub fn upgrade_rooms(sys: &dyn Host) -> Result<Value, String> {
     if !ops.is_empty() {
         sys.order(&Value::Array(ops))?;
     }
+    Ok(year_rooms)
+}
+
+/// Step of the lifecycle hook, as the carrier, after the rooms of the years: the advisors' assignments
+/// for all mandates. A second run writes nothing.
+pub(crate) fn upgrade_advisors(sys: &dyn Host) -> Result<Changes, String> {
     let mandates = all_of(sys, MANDATE)?;
     let mut advisors = advisors_of(sys, &mandates);
     // also who still holds an advisor's assignment without a mandate, and duplicates of
     // `advisor-base` that versions before 0.5.1 made on every sync: the sync ends them
     advisors.extend(advisor_holders(sys)?);
-    let changes = sync_advisors(sys, &advisors)?;
-    Ok(json!({
-        "yearRooms": year_rooms,
-        "assigned": changes.assigned.len(),
-        "ended": changes.ended.len(),
-    }))
+    sync_advisors(sys, &advisors, false)
 }

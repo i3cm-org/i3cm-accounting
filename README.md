@@ -240,6 +240,16 @@ rebuilds the index of the module's types in the background after the upgrade. No
 refused as well (`accounting.not_checkable`); until now such an entry in a closed year could still change
 its debtor. No data changes.
 
+**Changes in 0.13.1.** No data changes.
+
+- The upgrade and the hooks on desks, mandates and years no longer read every entry of a fiscal year, or of the user
+  account of a clerk or advisor, to find its room or assignments (a hook still does before the first assignment of an
+  account); in a database restored from a dump, without statistics, that could take longer than the kernel allows
+  (`module.timeout`).
+- It works in sections with 10 seconds each, instead of 10 seconds for all of it, and coming from 0.5.1 or later it no
+  longer searches all entries for something to freeze. See [Upgrades](docs/operator/README.md#upgrades).
+- Kernel 0.13.0-beta.2 still answers module code for an object its order deleted; the module treats it as deleted.
+
 **Changes in 0.13.0.** No data changes. Needs kernel 0.13.0-beta.1 or later.
 
 - `withdrawPayment` asks a person for a `reason`, which stays at the open item (new type `PaymentWithdrawn`).

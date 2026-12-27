@@ -57,6 +57,7 @@ Corrections are made by a reversing entry (see [Reversing](#reversing)).
 | `object.frozen` | 409 | a frozen entry, line or clearing is to be changed, or a line of a frozen entry is to be deleted (kernel error) |
 | `accounting.not_finalized` | 409 | an entry is frozen that is not finalized at the end of the order |
 | `accounting.not_sealable` | 409 | the module's account cannot read the finalized entry it is to freeze |
+| `accounting.not_frozen` | 409 | an object the upgrade froze is not frozen (`params.id`), so the upgrade would not end |
 
 ## What is never deleted
 
@@ -558,7 +559,7 @@ the right to write them gets the kernel's `placement.end_reserved` (409).
 ## Upgrade
 
 The hook `upgrade` runs once per tenant when the module is activated (`activate`) and when a newer
-version of it is brought into the tenant (`upgrade`), as the module's account `system`, in one go: nothing to
+version of it is brought into the tenant (`upgrade`), as the module's account `system`: nothing to
 call by hand.
 
 1. It freezes every finalized entry that is not frozen yet (with its lines and receipt).
@@ -584,9 +585,11 @@ what the account `system` reads, the objects in the rooms of the module. The ker
 it has carried over the assignments of the tenant and before it applies the placement rules, so
 the rules then find the rooms of the fiscal years and place the finalized entries there.
 
-The hook has the kernel's deadline for module code, 10 seconds for the whole run. A tenant with very
-many finalized entries and clearings not yet frozen may need more; the upgrade then fails with
-`module.timeout`, and the module stays held in that tenant (`module.upgrade_pending`).
+An upgrade works in sections, each an order of its own with the kernel's 10 seconds: one per step above, and one per 20
+objects frozen. Coming from 0.5.1 or later it leaves out steps 1 and 2: everything is frozen already.
+An activation needs further sections only if there is something to freeze. An object that does not become frozen ends the
+upgrade with `accounting.not_frozen` (409). If a section fails with
+`module.timeout`, the module stays held in that tenant (`module.upgrade_pending`), and the next sync goes on there.
 
 `checkEntry`, `seal`, `openItems`, `syncItem`, `holdLine`, `checkClearing`, `checkItem`, `yearRoom`,
 `syncDesk`, `syncMandate` and `upgrade` run only as hooks of the module (`hookOnly`): the kernel

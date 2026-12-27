@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::freeze::upgrade;
+use super::all_sections;
 use crate::rooms::*;
 use crate::{CLEARING, ENTRY, Host, YEAR, part};
 
@@ -32,6 +32,11 @@ struct World {
     names: RefCell<BTreeSet<String>>,
     /// Several calls of `order` belong to one order; otherwise each call is an order of its own.
     one_order: Cell<bool>,
+    /// The objects read as a whole, with everything that points at them.
+    reads: RefCell<Vec<String>>,
+    /// Deleted by the open order: `get` finds them no more, `ends` still lists their links (kernel
+    /// 0.13.0-beta.2), and nothing can be linked to them.
+    gone: RefCell<BTreeSet<String>>,
 }
 
 /// The reverse end of a reference, where the code reads one.
@@ -174,6 +179,15 @@ impl World {
                 "link" => {
                     let to = resolve(&locals, &op["to"]);
                     assert!(self.view(&to).is_some(), "link to an unknown object {to}");
+                    if self.gone.borrow().contains(&to) {
+                        return Err(crate::error(
+                            "object.deleted",
+                            409,
+                            "deleted",
+                            "",
+                            json!({}),
+                        ));
+                    }
                     self.link(
                         op["reference"].as_str().unwrap(),
                         &resolve(&locals, &op["from"]),
@@ -209,7 +223,7 @@ impl World {
                 .filter(|(_, v)| {
                     part(v, t).is_some_and(|p| eq.iter().all(|(k, x)| p.get(k) == Some(x)))
                 })
-                .map(|(id, _)| json!({ "id": id }))
+                .map(|(id, v)| json!({ "id": id, "parts": v["parts"] }))
                 .collect();
             return Value::Array(hits);
         }
@@ -243,7 +257,7 @@ impl World {
         let more = ids.len() > limit;
         ids.truncate(limit);
         let next = if more { json!(ids.last()) } else { Value::Null };
-        json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>(), "next": next })
+        json!({ "items": ids.iter().map(|id| json!({ "id": id, "parts": objects[*id]["parts"] })).collect::<Vec<_>>(), "next": next })
     }
 
     /// Writes so far, by anyone.
@@ -305,8 +319,9 @@ impl Host for Hand<'_> {
     /// The object as the kernel shows it: `rooms` without the room `accounting`, which nobody
     /// here reads (the carrier reads only the rooms below it).
     fn get(&self, id: &str) -> Result<Value, String> {
+        self.world.reads.borrow_mut().push(id.to_string());
         let mut v = self.world.view(id).ok_or_else(not_found)?;
-        if !readable(&v) {
+        if !readable(&v) || self.world.gone.borrow().contains(id) {
             return Err(not_found());
         }
         if let Some(rooms) = v["rooms"].as_array_mut() {
@@ -315,7 +330,7 @@ impl Host for Hand<'_> {
         Ok(v)
     }
     fn ends(&self, id: &str, end: &str, offset: u32, limit: u32) -> Result<Vec<String>, String> {
-        let v = self.get(id)?;
+        let v = self.world.view(id).filter(readable).ok_or_else(not_found)?;
         Ok(v["references"][end]
             .as_array()
             .into_iter()
@@ -789,7 +804,7 @@ fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
         system: true,
         read_only: false,
     };
-    let out = upgrade(
+    let out = all_sections(
         &host,
         &json!({ "on": "upgrade", "module": "accounting", "from": "0.3.1", "to": "0.5.0" }),
     )
@@ -818,7 +833,7 @@ fn upgrade_freezes_then_builds_rooms_and_mandates_in_one_go() {
     assert!(w.view("d-old").unwrap()["references"]["room"].is_null());
     // a second run writes nothing
     let before = w.writes();
-    let out = upgrade(&host, &json!({ "on": "activate" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "activate" })).unwrap();
     assert_eq!(w.writes(), before);
     assert_eq!(out["frozenEntries"], 0);
     assert_eq!(out["yearRooms"], 0);
@@ -901,15 +916,36 @@ fn upgrade_ends_duplicates_and_assignments_without_a_mandate() {
         system: true,
         read_only: false,
     };
-    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["assigned"], 0);
     assert_eq!(out["ended"], 4);
     assert_eq!(w.assigned(P_ADVISOR_BASE), pairs("adv1", &[R_MAIN]));
     assert_eq!(w.assigned(P_ADVISOR), pairs("adv1", &[&r26]));
     let before = w.writes();
-    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(w.writes(), before, "a second run writes nothing");
     assert_eq!(out["ended"], 0);
+}
+
+/// The view of a year carries every entry of the year: without statistics in the database that
+/// read alone takes longer than a section may.
+#[test]
+fn an_upgrade_does_not_read_a_year_that_has_its_room() {
+    let w = books();
+    years(&w);
+    add_mandate(&w, "m1", "adv1", &["y25", "y26"]);
+    let host = Hand {
+        world: &w,
+        system: true,
+        read_only: false,
+    };
+    w.reads.borrow_mut().clear(); // the hooks that made the rooms read the years
+    all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
+    let reads = w.reads.borrow();
+    assert!(reads.iter().any(|r| r == "m1"));
+    assert!(!reads.iter().any(|r| r == "y25" || r == "y26"));
+    // the same holds for the account of the advisor, who may have issued entries
+    assert!(!reads.iter().any(|r| r == "adv1"));
 }
 
 // --- several hook runs in one order: local names do not collide
@@ -941,6 +977,63 @@ fn two_desks_for_one_clerk_in_one_order() {
         w.assigned(P_DESK),
         pairs("clerk1", &[w.room_of("d1"), w.room_of("d2")])
     );
+}
+
+/// `[delete clerk1, unlink d1.clerk, unlink d2.clerk]`: at the first unlink the other desk still names
+/// the deleted clerk, whose assignments ended with the delete. The same with an advisor's mandates.
+#[test]
+fn a_holder_deleted_in_the_same_order_gets_no_assignment() {
+    let w = books();
+    add_desk(&w, "d1", "One", "clerk1");
+    add_desk(&w, "d2", "Two", "clerk1");
+    for d in ["d1", "d2"] {
+        run(&w, sync_desk, &hook("create", DESK, d)).unwrap();
+    }
+    assert_eq!(w.assigned("accounting:desk").len(), 2);
+    add_year(&w, "y1", 2026);
+    run(&w, year_room, &hook("create", YEAR, "y1")).unwrap();
+    add_mandate(&w, "m1", "adv1", &["y1"]);
+    add_mandate(&w, "m2", "adv1", &["y1"]);
+    run(&w, sync_mandate, &hook("create", MANDATE, "m1")).unwrap();
+    assert_eq!(w.assigned("accounting:advisor").len(), 1);
+
+    let assignments: Vec<String> = w
+        .objects
+        .borrow()
+        .iter()
+        .filter(|(_, v)| part(v, ASSIGNMENT).is_some())
+        .map(|(id, _)| id.clone())
+        .collect();
+    for a in &assignments {
+        w.delete(a);
+    }
+    w.gone
+        .borrow_mut()
+        .extend(["clerk1".to_string(), "adv1".to_string()]);
+    for (f, t, reference, end, from, to) in [
+        (
+            sync_desk as Hook,
+            DESK,
+            "accounting:Desk.clerk",
+            "clerk",
+            "d1",
+            "clerk1",
+        ),
+        (
+            sync_mandate as Hook,
+            MANDATE,
+            "accounting:Mandate.advisor",
+            "advisor",
+            "m1",
+            "adv1",
+        ),
+    ] {
+        w.unlink(reference, from, to);
+        run(&w, f, &json!({ "phase": "after", "on": "unlink", "type": t, "id": from, "end": end, "other": to })).unwrap();
+    }
+    assert!(w.assigned("accounting:desk").is_empty());
+    assert!(w.assigned("accounting:advisor").is_empty());
+    assert!(w.assigned("accounting:advisor-base").is_empty());
 }
 
 #[test]
@@ -1014,7 +1107,7 @@ fn upgrade_passes_over_assignments_the_carrier_cannot_read() {
         system: true,
         read_only: false,
     };
-    let out = upgrade(&host, &json!({ "on": "upgrade" })).unwrap();
+    let out = all_sections(&host, &json!({ "on": "upgrade" })).unwrap();
     assert_eq!(out["ended"], 0);
     assert!(w.view("in-root").is_some());
 }

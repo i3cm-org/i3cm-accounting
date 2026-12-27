@@ -81,7 +81,7 @@ page by page (see [../developer/operations.md](../developer/operations.md#open-i
 **Upgrading to 0.5.0 freezes old data and sets up rooms.** The module has a hook that runs when it
 is activated in a tenant and when a newer version is brought into the tenant (version 0.4.0 is the
 first with it, and froze old data only; 0.5.0 adds rooms and assignments, so a tenant on 0.4.0 runs
-the hook again). In one go per tenant, as the module's own account `system`, it freezes every
+the hook again). In each tenant, as the module's own account `system`, it freezes every
 journal entry finalized before, with its lines and receipt, and then every clearing. From then on
 nobody can change them, administrators included. Then it creates the room of every fiscal year that
 has none and assigns the tax advisors from their mandates; it also syncs every holder of an
@@ -91,10 +91,22 @@ changes nothing. Drafts are not touched and no desks are created: drafts from be
 room `accounting`, where the head of accounting reaches them and works on them. The hook sees what
 the module's own account reads: the objects in the rooms of the module. The kernel runs it after
 carrying over the tenant's assignments and before applying the placement rules, which then place
-finalized entries in the rooms of their fiscal years. It has the kernel's deadline for module code,
-10 seconds for the whole run; a tenant with very many finalized entries and clearings not yet frozen
-may need more, and then the upgrade fails (`module.timeout`) and the module stays held in that
-tenant. Until the hook has run for the installed version, the kernel answers the module's operations
+finalized entries in the rooms of their fiscal years. An upgrade works in sections, each an order of its own with the
+kernel's 10 seconds: one per step, and one per 20 objects frozen (up to 0.13.0 the whole run had
+10 seconds). Coming from 0.5.1 or later there is nothing to freeze, and since 0.13.1 the hook does not look for it.
+An entry finalized before 0.5.1 outside the rooms of the module and brought there later is no longer frozen by an upgrade;
+an identity with the right `freeze` on entries freezes it by hand. At most about 200,000 objects can be frozen this way (10,000 sections). Without database statistics
+the search for them gets slow after a few thousand entries: if the upgrade ends with `module.timeout`, run `ANALYZE` on the
+database and sync again; it goes on where it stopped. **Before upgrading from
+0.5.0 or earlier, or activating the module where there are finalized entries not frozen yet, complete the tasks at old
+entries and clearings:** an open one stops the section with `object.no_freeze`, and the module stays held in that tenant. The kernel then
+refuses to complete the task (`module.upgrade_pending`); the way out is to unlink the `assignees` of the task, detach
+`tasks:Task` from the entry and sync again. After any other failure (`module.timeout`) what earlier sections did stays as
+well, and the next sync goes on there; do not activate again. **After restoring a database from a dump run `ANALYZE`
+before the first start of the kernel:** without statistics PostgreSQL searches slowly, and the upgrade to 0.13.0 failed on
+a restored tenant with 3,000 entries. If it did, run `ANALYZE` and start the kernel again. Without statistics a change of the clerk of a
+desk or the advisor of a mandate can end with `module.timeout` as well, if many entries point at that user account.
+Until the hook has run for the installed version, the kernel answers the module's operations
 in that tenant with `module.upgrade_pending` (409). Callers that matched on `accounting.finalized`
 or `accounting.clearing_fixed` must match on the kernel's `object.frozen` instead.
 
@@ -104,7 +116,7 @@ in its result under `issuers`, and the head of accounting deletes all but one. T
 nothing for the issuer. The kernel does not enforce one issuer in such a tenant: the server starts
 and warns at every start, naming the tenant and the type, until all but one are deleted.
 
-From 0.5.1 to 0.5.2, 0.5.3, 0.6.0, 0.6.1, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0 or 0.13.0 the hook finds everything in place and writes nothing.
+From 0.5.1 to 0.5.2, 0.5.3, 0.6.0, 0.6.1, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.13.0 or 0.13.1 the hook finds everything in place and writes nothing.
 
 When a tenant moves to kernel 0.12, the kernel does not carry over assignments of
 `accounting:clerk`, `accounting:chief` and `accounting:advisor`. The upgrade rebuilds
