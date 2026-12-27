@@ -20,7 +20,13 @@ impl Host for Kernel<'_> {
         let view = parse(self.0.get(id))?;
         // from kernel 0.13.0-beta.2 on, what the open order deleted is still answered, marked
         if view["deleted"] == true {
-            return Err(accounting_logic::error("object.not_found", 404, "not allowed or not found", "", json!({ "id": id })));
+            return Err(accounting_logic::error(
+                "object.not_found",
+                404,
+                "not allowed or not found",
+                "",
+                json!({ "id": id }),
+            ));
         }
         Ok(view)
     }
